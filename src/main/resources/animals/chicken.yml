@@ -1,0 +1,16 @@
+# Haywire — chicken config file (animals/chicken.yml)
+# ======================================================
+# BEGINNER NOTE — how to use this file:
+# This file holds the numbers for ONE animal: the chicken.
+# Every animal gets its own file like this one, so when the pig
+# is added later, it will get animals/pig.yml and the chicken's
+# numbers will never get mixed up with the pig's.
+#
+# Every option is on its own line. Above each option is a comment
+# (lines starting with #) that explains what it does and lists its
+# default value.
+
+# How fast the chicken moves, compared to normal walking speed.
+# 1.0 means normal speed. Higher is faster, lower is slower.
+# Default: 1.0
+speed: 1.0

@@ -1,0 +1,97 @@
+# Haywire — main config file (config.yml)
+# =======================================
+# BEGINNER NOTE — how to use this file:
+# Change a number, save the file, restart the server, and the game
+# plays differently. You do NOT need to change any Java code to
+# change these numbers, and you do NOT need to rebuild the plugin.
+#
+# Every option is on its own line. Above each option is a comment
+# (lines starting with #) that explains what it does and lists its
+# default value, so you can always put it back if you change your mind.
+#
+# Numbers marked "Draft" were agreed as starting values for now and
+# will be revisited after playtesting. Numbers marked "Locked" were
+# decided in the finalised V1 plan.
+
+# How long a match lasts, in minutes.
+# Default: 10
+timer_minutes: 10
+
+# How many animals are needed to start a game.
+# Default: 3
+min_animals: 3
+
+# How many animals can be in a game at most.
+# Default: 8
+max_animals: 8
+
+# How long the scramble lasts, in seconds, before the farmer is released.
+# During the scramble, animals run and hide and tasks are locked.
+# Default: 15
+scramble_seconds: 15
+
+# How long a teammate must hold interact on a pen to rescue a penned animal, in seconds.
+# Default: 5
+rescue_hold_seconds: 5
+
+# How long the lobby countdown lasts, in seconds, once enough players are queued.
+# Default: 60
+lobby_countdown_seconds: 60
+
+# How many seconds the lobby countdown jumps to when the lobby fills to max players.
+# Default: 10
+lobby_countdown_full_seconds: 10
+
+# How many good timed hits it takes to finish one task station.
+# Default: 3
+# Draft: may be revisited if it feels bad in game.
+task_hits_to_complete: 3
+
+# How many successful struggle skill-checks in a row it takes for a carried animal to break free.
+# A failed check resets progress back to 0.
+# Default: 4
+struggle_hits_to_break_free: 4
+
+# How many task stations are on the map when 3-4 animals are playing.
+# Default: 4
+task_stations_3_to_4_animals: 4
+
+# How many tasks must be completed to fill the damage meter when 3-4 animals are playing.
+# Default: 3
+tasks_needed_3_to_4_animals: 3
+
+# How many task stations are on the map when 5-6 animals are playing.
+# Default: 5
+task_stations_5_to_6_animals: 5
+
+# How many tasks must be completed to fill the damage meter when 5-6 animals are playing.
+# Default: 4
+tasks_needed_5_to_6_animals: 4
+
+# How many task stations are on the map when 7-8 animals are playing.
+# Default: 6
+task_stations_7_to_8_animals: 6
+
+# How many tasks must be completed to fill the damage meter when 7-8 animals are playing.
+# Default: 5
+tasks_needed_7_to_8_animals: 5
+
+# Points earned for finishing one task.
+# Default: 50
+# Draft: revisit after playtesting.
+points_per_task: 50
+
+# Points earned for escaping through an exit gate.
+# Default: 100
+# Draft: revisit after playtesting.
+points_per_escape: 100
+
+# Points earned by the farmer for penning one animal.
+# Default: 100
+# Draft: revisit after playtesting.
+points_per_pen: 100
+
+# Small consolation points for a penned animal at the end of a game, so losing sucks less.
+# Default: 25
+# Draft: the plan agreed on a small consolation, but did not pick a number — 25 is a starting guess.
+points_consolation_penned: 25

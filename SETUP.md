@@ -1,0 +1,181 @@
+# Haywire — Setup Walkthrough (for a total beginner)
+
+This guide assumes you have never programmed before and have never used Git, Java, or Maven. Follow it in order, one step at a time. If a step fails, stop there and read the error message — it usually tells you exactly what is missing.
+
+**What you are setting up:** a copy of the Haywire code on your computer, a way to turn that code into a file Hytale can run (a JAR file), and a local Hytale test server to try it on.
+
+---
+
+## Step 0 — What each program is for
+
+| Program | What it does | Why you need it |
+|---|---|---|
+| Git | Downloads code from GitHub and uploads your changes back. | To get the Haywire code and to save your work. |
+| GitHub Desktop (optional) | A friendly window for Git, instead of typing commands. | Makes cloning and committing much easier if you dislike the command line. |
+| Java 25 JDK | The language Haywire is written in, plus the tools to compile it. You need the **JDK** (Development Kit), not just the JRE — the JRE can only *run* Java, the JDK can also *build* it. | Without it, nothing compiles. Hytale needs Java 25 specifically. |
+| Maven | A build tool. It reads `pom.xml`, downloads Hytale's code, compiles ours, and makes the JAR file. | Without it, you would have to do all of that by hand. |
+| IntelliJ IDEA Community (or VS Code) | A code editor that understands Java. It shows errors as you type and lets you jump between files. | You *can* edit code in Notepad, but you will be much slower and errors will be much harder to find. |
+
+You do not need to install Hytale itself on this computer to *write* the code, but you do need Hytale (the game) and a Hytale server to *test* it — see Step 5.
+
+---
+
+## Step 1 — Install Git
+
+**Windows:** go to https://git-scm.com/download/win and run the installer. Accept the defaults. When it asks about the default editor, any choice is fine.
+
+**Mac:** open Terminal and run `git --version`. If Git is not there, macOS will offer to install it. Alternatively, install it from https://git-scm.com/download/mac.
+
+**Linux (Ubuntu/Debian):** run `sudo apt install git`.
+
+**Check it worked:** open a terminal / command prompt and type:
+
+```
+git --version
+```
+
+You should see something like `git version 2.43.0`. Any recent version is fine.
+
+### Optional: GitHub Desktop
+
+If you would rather click buttons than type Git commands, install GitHub Desktop from https://desktop.github.com. It is free. It does the same things as Git, just with a window. The rest of this guide uses typed commands, because they work the same on every computer — but every `git clone` / commit step below has an equivalent button in GitHub Desktop.
+
+---
+
+## Step 2 — Install Java 25 (JDK)
+
+This is the step people get wrong most often, so read it carefully.
+
+1. Go to https://adoptium.net/temurin/releases/ (Adoptium Temurin is the free, standard way to get Java).
+2. Pick **Version 25**, **Operating System** = yours (Windows / macOS / Linux), **Architecture** = x64 (unless you know you have an ARM computer), **Package Type** = **JDK** (not JRE).
+3. Download and run the installer. On Windows, tick the box that says "Set JAVA_HOME" if you see it — it saves you a step later.
+4. Close and reopen your terminal / command prompt after installing. (This matters: a terminal that was already open will not see the new Java.)
+
+**Check it worked:** in a fresh terminal, type:
+
+```
+java -version
+```
+
+You should see `25` somewhere in the output, for example `openjdk version "25.0.5"`. If you see 21, 17, 8, or "java is not recognized", Java 25 did not install correctly, or an older Java is being found first — go back and check the installer finished, and that you opened a *new* terminal.
+
+**Linux (Ubuntu/Debian) shortcut:** `sudo apt install openjdk-25-jdk`, then check with `java -version` as above.
+
+---
+
+## Step 3 — Install Maven
+
+**Windows:** go to https://maven.apache.org/download.cgi, download the binary zip, unzip it somewhere sensible (for example `C:\Program Files\Apache\maven`), and add its `bin` folder to your PATH. If that sentence meant nothing to you, the easier route is to install Maven through IntelliJ IDEA (Step 4): IntelliJ can download and manage Maven for you.
+
+**Mac:** in Terminal, run `brew install maven` (this needs Homebrew — https://brew.sh — installed first).
+
+**Linux (Ubuntu/Debian):** run `sudo apt install maven`.
+
+**Check it worked:**
+
+```
+mvn -version
+```
+
+You should see a Maven version and a line saying `Java version: 25`. If Maven reports an older Java, your `JAVA_HOME` is pointing at the old one — fix that before going on, or Maven will try to compile Java 25 code with an old compiler and fail.
+
+---
+
+## Step 4 — Get the code and open it
+
+### 4a. Clone the repo
+
+In a terminal, go to the folder where you keep projects (for example `Documents` or `Desktop`), then run:
+
+```
+git clone https://github.com/ShatterpointStudio/Haywire.git
+cd Haywire
+```
+
+That downloads the code into a new folder called `Haywire` and moves you into it. If you use GitHub Desktop instead: File → Clone Repository → paste the same URL.
+
+### 4b. Open it in IntelliJ IDEA Community (recommended)
+
+1. Download IntelliJ IDEA **Community Edition** (free) from https://www.jetbrains.com/idea/download/ — Community, not Ultimate.
+2. Open IntelliJ, choose **Open**, and pick the `Haywire` folder you just cloned.
+3. IntelliJ will notice `pom.xml` and ask to import it as a Maven project — say yes. It will download the Hytale server code in the background (this can take a few minutes the first time). Wait until that finishes before judging anything.
+4. Set the project JDK to 25: File → Project Structure → Project → SDK → 25. If 25 is not in the list, point it at the JDK you installed in Step 2.
+
+### 4b (alternative). Open it in VS Code
+
+1. Install VS Code from https://code.visualstudio.com, plus the "Extension Pack for Java" from Microsoft in the Extensions tab.
+2. Open the `Haywire` folder (File → Open Folder).
+3. VS Code will also notice `pom.xml` and offer to import the Maven project — say yes.
+
+### 4c. Look around
+
+Open these files first, in this order — they are the map of the whole project:
+
+1. `README.md` — what the project is.
+2. `docs/Barn-Escape-V1-Plan.md` — the full V1 plan. Every number in the code comes from here.
+3. `src/main/resources/config.yml` — the game numbers you can change without coding.
+4. `src/main/java/com/shatterpointstudio/haywire/HaywirePlugin.java` — the front door. Read its comments.
+
+---
+
+## Step 5 — Build it (turn code into a JAR)
+
+In a terminal, inside the `Haywire` folder, run:
+
+```
+mvn package
+```
+
+What this does, in plain English: Maven downloads Hytale's server code from https://maven.hytale.com/release, compiles our Java files with Java 25, and packages everything into one file:
+
+```
+target/haywire-0.1.0-SNAPSHOT.jar
+```
+
+**First-build honesty note:** when this scaffold was written, the Java code was verified by compiling all 7 Java files directly against the real downloaded Hytale Server 0.7.7 JAR with `javac --release 25` — that passed cleanly. A full `mvn package` had *not* yet been run successfully, because on that machine Maven could not download its own plugins from Maven Central (the machine's network proxy rejected Maven's requests, while curl to the same URLs worked). So the first successful `mvn package` on a normal machine with JDK 25 + Maven is still to be confirmed — if it fails, read the error: a "cannot find Java 25" error means Step 2 is wrong, a "could not download" error usually means no internet or a wrong version number in `pom.xml`.
+
+If the build succeeds, you will see `BUILD SUCCESS` at the end. If it fails, do not edit random files to fix it — copy the error message and ask for help with it.
+
+---
+
+## Step 6 — Run it on a local test server
+
+This is how you test the plugin the way the plan intends: a local Hytale server, hosted by you.
+
+1. Install Hytale and start a Hytale server once, following Hytale's own server instructions, so the server creates its folders. (The exact server setup is Hytale's documentation, not this plugin's — it changes between Hytale versions, so follow the version for 0.7.7.)
+2. Find the server's `Mods` folder. It is inside the server's folder — if you cannot find it, start the server once and look again, because Hytale creates it on first run.
+3. Copy `target/haywire-0.1.0-SNAPSHOT.jar` into that `Mods` folder. Do not unzip it — Hytale reads the JAR file as it is.
+4. Start (or restart) the server. In the server log you should see:
+   - `Haywire constructed — Barn Escape V1 scaffold.`
+   - `Haywire setup complete — no game logic yet (scaffold only).`
+   - `Haywire started — Barn Escape V1 scaffold. Lobby not implemented yet.`
+   
+   If you see those three lines, the plugin loaded. In this scaffold there is no game to play yet — that is expected. The log lines are the proof the wiring works.
+5. To change the game numbers, edit `config.yml` / `animals/chicken.yml` / `farmer.yml` inside the *server's* plugin files (or rebuild the JAR after editing the ones in `src/main/resources`), then restart the server. You do not need to recompile just to change a number — but the number only takes effect after a restart.
+
+**Port forwarding:** if you want friends to join your local test server from outside your house, that is a router setting (port forwarding), not a plugin setting. That is your setup to handle, and it is separate from this guide.
+
+---
+
+## Step 7 — Make a change and save it (your first commit)
+
+1. Edit one small thing — for example, change `timer_minutes` in `src/main/resources/config.yml` from `10` to `9`, then change it back. The point is to practise, not to keep the change.
+2. In a terminal in the `Haywire` folder:
+   ```
+   git status
+   git add <the file you changed>
+   git commit -m "Practise change: explain what you did in one sentence"
+   git push
+   ```
+   Or do the same with buttons in GitHub Desktop.
+3. A good commit message says *what* changed and *why*, in one sentence. "Fix typo" is fine. "Changed stuff" is not — future you will not remember what "stuff" was.
+
+---
+
+## If something goes wrong
+
+- **"java is not recognized" / "mvn is not recognized":** the program is not on your PATH, or you are in an old terminal. Close the terminal, open a new one, and try again.
+- **"Unsupported class file major version" or a Java version error:** you are compiling with the wrong Java. Check `java -version` and `mvn -version` — both should say 25.
+- **"Could not resolve dependencies" / download errors:** check your internet, and check the version `0.7.7` in `pom.xml` is still the Hytale release version.
+- **The plugin does not appear in the server log:** check the JAR is in the `Mods` folder (not `mods` with different capitalisation, and not unzipped), check the server version is 0.7.7, and check `manifest.json` — its `Main` line must match `HaywirePlugin.java` exactly.
+- **"manifest.json is invalid":** that file must stay pure JSON — no `//` comments in it. The explanations live in `README.md`, not in the file.

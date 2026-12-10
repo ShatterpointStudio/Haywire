@@ -1,0 +1,23 @@
+# Haywire — files Git should ignore
+# =================================
+# BEGINNER NOTE: these are files that are created on your computer
+# when you build or open the project, but that should NOT be uploaded
+# to GitHub. They are different on every computer, or they can be
+# rebuilt at any time, so uploading them would only cause confusion.
+
+# Maven build output — the compiled JAR lives here after `mvn package`.
+# It can always be rebuilt, so it does not belong in the repo.
+/target/
+
+# IntelliJ IDEA project files — your editor settings, not the project.
+.idea/
+*.iml
+
+# VS Code project files.
+.vscode/
+
+# macOS junk files.
+.DS_Store
+
+# Java compiled files, in case any end up outside target/.
+*.class

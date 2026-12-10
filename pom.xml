@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Haywire — Maven build file (pom.xml)
+  =====================================
+  BEGINNER NOTE — what is this file?
+  Maven is a build tool. It reads this file, downloads the Hytale code
+  our plugin needs (the "Server" dependency below), compiles our Java
+  files, and packages them into one JAR file we can drop into a Hytale
+  server's Mods folder.
+
+  You almost never need to edit this file by hand. The two numbers that
+  matter most are:
+    - <version>0.1.0-SNAPSHOT</version>  — our plugin's version
+    - <version>0.7.7</version> under the Hytale dependency — the Hytale
+      version we are building against. It must match the server version.
+      The plan pins Hytale 0.7.7. If you update Hytale, update this too.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+      groupId = who made this (our studio).
+      artifactId = the project's short name (used for the JAR file name).
+      version = our version. "-SNAPSHOT" means "still being worked on".
+    -->
+    <groupId>com.shatterpointstudio</groupId>
+    <artifactId>haywire</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>jar</packaging>
+
+    <name>Haywire</name>
+    <description>A Hytale chaotic minigame where farm animals try to escape while a farmer tries to keep them all in their pens.</description>
+    <url>https://github.com/ShatterpointStudio/Haywire</url>
+
+    <properties>
+        <!--
+          Java 25 is required by Hytale. This tells Maven to compile our
+          code as Java 25. If your JDK is older than 25, the build will
+          fail — see SETUP.md for how to install JDK 25.
+        -->
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <repositories>
+        <!--
+          Where Maven finds the Hytale server code. This is Hypixel's
+          official public Maven repository. The release channel's latest
+          version is 0.7.7 (verified in the Maven metadata at
+          https://maven.hytale.com/release/com/hypixel/hytale/Server/maven-metadata.xml).
+        -->
+        <repository>
+            <id>hytale-release</id>
+            <url>https://maven.hytale.com/release</url>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <!--
+          The Hytale server code our plugin is built against.
+          scope "provided" means: we need it to compile, but we do NOT
+          bundle it into our JAR — the Hytale server already has it.
+          (In Gradle this is written as compileOnly, which means the
+          same thing.)
+        -->
+        <dependency>
+            <groupId>com.hypixel.hytale</groupId>
+            <artifactId>Server</artifactId>
+            <version>0.7.7</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!--
+              The compiler plugin. It uses the Java version from the
+              properties above (25) and turns our .java files into
+              .class files Maven can put in the JAR.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <release>25</release>
+                </configuration>
+            </plugin>
+            <!--
+              The JAR plugin. It packages our compiled code plus
+              everything in src/main/resources (manifest.json and the
+              config files) into target/haywire-0.1.0-SNAPSHOT.jar.
+              That JAR is what goes into the Hytale server's Mods folder.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>

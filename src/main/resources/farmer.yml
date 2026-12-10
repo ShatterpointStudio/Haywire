@@ -1,0 +1,32 @@
+# Haywire — farmer config file (farmer.yml)
+# ===========================================
+# BEGINNER NOTE — how to use this file:
+# This file holds the numbers for the farmer only. The farmer is
+# kept separate from the animals because the farmer is not an
+# animal: different speed, different controls, and later different
+# kits / abilities (a v2/v3 idea).
+#
+# Every option is on its own line. Above each option is a comment
+# (lines starting with #) that explains what it does and lists its
+# default value.
+
+# How fast the farmer moves, compared to normal walking speed.
+# 1.15 means 15% faster than normal walking. That is why the farmer
+# can catch a chicken, but only just.
+# Default: 1.15
+# Draft: revisit after playtesting.
+speed: 1.15
+
+# How much slower the farmer moves while carrying an animal.
+# 0.75 means 75% of normal farmer speed while carrying.
+# Default: 0.75
+carry_speed_multiplier: 0.75
+
+# How long it takes the farmer to repair a damaged task, in seconds.
+# This is a POST-V1 feature. Farmer repair is NOT in V1 at all, so
+# changing this number does nothing yet. It is here already so it is
+# ready when repair is added. 20 seconds is deliberately long —
+# repairing should be a risky choice, not something the farmer does
+# for free.
+# Default: 20
+repair_seconds: 20
