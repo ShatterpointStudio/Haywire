@@ -7,7 +7,16 @@ Group #HaywireDamageGroup {
   Anchor: (Top: 20, Width: 440, Height: 30);
   LayoutMode: Top;
 
+  // CRASH FIX (2026-12-10/11): this Label MUST have an Anchor.
+  // The first version had no Anchor, and the client disconnected
+  // with "Failed to apply CustomUI HUD commands" the moment the
+  // first update set this label's Text (at the farmer's release).
+  // Every Label in the EntitysRealm reference plugin has an
+  // Anchor (e.g. its repair label: Anchor (Height: 22)), and
+  // vanilla's own SpectatingHud sets its label's Text inline at
+  // build time — never on an anchorless label by a later update.
   Label #HaywireDamageLabel {
+    Anchor: (Height: 30);
     Style: (
       FontSize: 18,
       TextColor: #ffd75e,

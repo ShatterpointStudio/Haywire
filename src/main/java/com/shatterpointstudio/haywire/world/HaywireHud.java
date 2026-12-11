@@ -1,6 +1,5 @@
 package com.shatterpointstudio.haywire.world;
 
-import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.entity.entities.player.hud.CustomUIHud;
 import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -36,7 +35,13 @@ import java.util.Objects;
 //     the prompt only sends when it appears, changes, or hides.
 //   - Element ids (#HaywireDamageLabel, #HaywirePressGroup, ...)
 //     must match the .ui files exactly. If a .ui file is edited,
-//     keep the ids.
+//     keep the ids. Every Label in the .ui files MUST also have
+//     an Anchor, and label Text MUST be set with the plain
+//     String overload — never Message.raw. Both rules come from
+//     a real client crash on 2026-12-10/11: "Failed to apply
+//     CustomUI HUD commands" at the first damage update, fixed
+//     by copying the EntitysRealm reference plugin's pattern
+//     (anchored labels, String Text). See showDamage.
 //
 // WHAT IT DOES NOT DO (honest limits):
 //   - There is no fill BAR yet, only the meter number ("Damage
@@ -102,6 +107,16 @@ public final class HaywireHud extends CustomUIHud {
     // Show the damage meter number: "Damage 0/3", "Damage 2/3",
     // and so on. Called at match start (0/needed) and every time
     // a station is completed. Both teams get the same number.
+    // CRASH FIX (2026-12-10/11): the Text is set with the plain
+    // String overload, NOT Message.raw. The first version used
+    // Message.raw, and the client disconnected with "Failed to
+    // apply CustomUI HUD commands" the moment this first update
+    // ran (at the farmer's release). The EntitysRealm reference
+    // plugin sets every dynamic label Text with a plain String
+    // (e.g. #ERGensLeft.Text = String.valueOf(gensLeft),
+    // #Name.Text = row.name()) and only ever uses Message for
+    // translation keys — never Message.raw. The .ui Label also
+    // gained an Anchor in the same fix (see HaywireDamage.ui).
     void showDamage(int completed, int needed) {
         String text = "Damage " + completed + "/" + needed;
         if (Objects.equals(text, damageShown)) {
@@ -109,7 +124,7 @@ public final class HaywireHud extends CustomUIHud {
         }
         damageShown = text;
         UICommandBuilder commands = new UICommandBuilder();
-        commands.set("#HaywireDamageLabel.Text", Message.raw(text));
+        commands.set("#HaywireDamageLabel.Text", text);
         update(false, commands);
     }
 
@@ -129,8 +144,10 @@ public final class HaywireHud extends CustomUIHud {
         }
         if (!Objects.equals(detail, promptDetailShown)) {
             promptDetailShown = detail;
-            commands.set("#HaywirePressLabel.Text", Message.raw("PRESS NOW!"));
-            commands.set("#HaywirePressDetail.Text", Message.raw(detail));
+            // Same crash fix as showDamage (see there): plain
+            // Strings for label Text, never Message.raw.
+            commands.set("#HaywirePressLabel.Text", "PRESS NOW!");
+            commands.set("#HaywirePressDetail.Text", detail);
             changed = true;
         }
         if (changed) {

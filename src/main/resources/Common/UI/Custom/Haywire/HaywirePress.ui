@@ -9,7 +9,13 @@ Group #HaywirePressGroup {
   LayoutMode: Top;
   Visible: false;
 
+  // CRASH FIX (2026-12-10/11): both Labels MUST have an Anchor,
+  // for the same reason as the damage label (see HaywireDamage.ui):
+  // the client disconnected with "Failed to apply CustomUI HUD
+  // commands" when Text was set on an anchorless label. Every
+  // Label in the EntitysRealm reference plugin has an Anchor.
   Label #HaywirePressLabel {
+    Anchor: (Height: 36);
     Style: (
       FontSize: 32,
       TextColor: #ffe14d,
@@ -21,6 +27,7 @@ Group #HaywirePressGroup {
   }
 
   Label #HaywirePressDetail {
+    Anchor: (Height: 24);
     Style: (
       FontSize: 16,
       TextColor: #ffffff,

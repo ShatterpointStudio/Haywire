@@ -321,6 +321,13 @@ There are TWO ways to press, and they do exactly the same thing:
   and the game still works.
 
 **What is NOT real yet (honest list):**
+- The HUD itself crashed the client once (2026-12-10/11): the
+  first damage update at the farmer's release booted the player
+  with "Failed to apply CustomUI HUD commands". Fixed by copying
+  the EntitysRealm reference plugin's pattern — every Label in
+  the .ui files has an Anchor, and label Text is set with plain
+  Strings, never Message.raw. If it ever disconnects that way
+  again, say so with the exact message — the HUD is the suspect.
 - There is **no fill bar** for the damage meter yet — only the
   number ("Damage 2/3"). A ProgressBar needs a PNG fill
   texture, and Haywire ships no PNG assets yet. The number
