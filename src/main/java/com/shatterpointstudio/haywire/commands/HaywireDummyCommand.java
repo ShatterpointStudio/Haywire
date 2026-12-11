@@ -33,7 +33,7 @@ import java.util.List;
 //
 // OPERATOR-ONLY — HOW:
 // Hytale gives every plugin command its own permission automatically
-// (verified against the 0.7.7 JAR: AbstractCommand generates a
+// (verified against the 0.8.0 JAR: AbstractCommand generates a
 // permission from the plugin's base permission plus the command
 // name, and openToEveryone is false by default). For this command
 // that node is "shatterpointstudio_haywire.haywiredummy". Only
@@ -50,7 +50,7 @@ import java.util.List;
 // does not play the game, it does not give points, and it cannot
 // be used by a player mid-match to change anything.
 //
-// HOW THE COMMAND API WORKS (verified against the real 0.7.7 JAR):
+// HOW THE COMMAND API WORKS (verified against the real 0.8.0 JAR):
 //   - CommandBase is the simple synchronous command class:
 //     super(name, description), then override executeSync(context).
 //   - Arguments are declared in the constructor with withRequiredArg
@@ -58,7 +58,7 @@ import java.util.List;
 //     and read back in executeSync() with context.get(arg).
 //   - Replies go back with context.sendMessage(Message.raw(...)).
 //     Message.raw() and CommandContext.sendMessage() are both
-//     verified in the 0.7.7 JAR.
+//     verified in the 0.8.0 JAR.
 //   - HaywirePlugin registers this command in setup() with
 //     getCommandRegistry().registerCommand(...).
 public class HaywireDummyCommand extends CommandBase {

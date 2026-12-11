@@ -21,19 +21,19 @@ import com.hypixel.hytale.codec.builder.BuilderCodec;
 // hunting through every game file. It also means a typo in a number
 // is caught in one obvious place.
 //
-// HOW THE LIVE CONFIG WORKS (verified against the real 0.7.7 JAR):
+// HOW THE LIVE CONFIG WORKS (verified against the real 0.8.0 JAR):
 // Hytale does NOT read config.yml directly. Hytale's own config
 // system reads and writes JSON files, through the CODEC below.
 //   - CODEC is a BuilderCodec: a list that tells Hytale, for every
 //     field, "the JSON key is X, the type is Y, here is how to read
 //     it into this field and how to write it back out".
-//   - Keys must start with a capital letter in Hytale 0.7.7 —
+//   - Keys must start with a capital letter in Hytale 0.8.0 —
 //     "TimerMinutes", not "timer_minutes". A lowercase key throws
 //     an error when the file loads. That is why the JSON keys look
 //     different from the snake_case keys in config.yml.
 //   - HaywirePlugin registers this codec with Hytale's withConfig()
 //     (verified: PluginBase.withConfig(String, BuilderCodec) exists
-//     in 0.7.7, and it only works before setup()). Hytale then loads
+//     in 0.8.0, and it only works before setup()). Hytale then loads
 //     the file during preLoad(), and creates it from these defaults
 //     if it does not exist yet.
 //   - The live file on the server is config.json, in the plugin's

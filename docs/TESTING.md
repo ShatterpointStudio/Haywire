@@ -76,7 +76,7 @@ server log, so it can never be mistaken for a real game.
 Dummies are **queue-only** in this piece. They test the lobby, the
 countdown, the roles and the timers — not the visuals. There is no
 visible NPC standing on a pad or at a spawn point yet, because Hytale
-0.7.7 NPCs are asset-driven (NPC types are defined in asset packs and
+0.8.0 NPCs are asset-driven (NPC types are defined in asset packs and
 spawned through spawners / the SpawnNPCInteraction system), and there
 is no simple verified Java call to spawn one. That is a marked TODO
 in `HaywireGame` for a later piece: define a simple NPC asset, spawn

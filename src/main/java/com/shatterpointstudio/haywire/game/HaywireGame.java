@@ -298,25 +298,25 @@ public class HaywireGame {
                         + " — it does nothing in-game (no teleport, no model, no points).");
             }
         }
-        // TODO (intro / teleport — needs a verified Hytale 0.7.7 API):
+        // TODO (intro / teleport — needs a verified Hytale 0.8.0 API):
         // teleport the animals to the farm (animal spawn markers) and
         // the farmer to the farmer spawn behind the fence, then show
         // each player their role card ("You are a Chicken" / "You
         // are the Farmer") and the logo splash. Do NOT guess at the
         // teleport / title API — the exact Hytale calls for this were
-        // not verified against the 0.7.7 JAR in this piece, so this
+        // not verified against the 0.8.0 JAR in this piece, so this
         // is a marked TODO for the next piece, not fake code.
         // TODO (morph): assign the chicken model to each animal for
         // the whole round (not a morph potion). The exact plugin
-        // method still needs verification against 0.7.7.
+        // method still needs verification against 0.8.0.
         // TODO (in-world dummy NPC — test aid only): if a test match
         // should show a visible stand-in on a pad / at a spawn, it
-        // needs a real NPC spawned in the world. Hytale 0.7.7 NPCs
+        // needs a real NPC spawned in the world. Hytale 0.8.0 NPCs
         // are asset-driven (NPC types are defined in asset packs and
         // spawned through spawners / the SpawnNPCInteraction system,
         // and there is a built-in /npc spawn command) — there is NO
         // simple verified Java call like world.spawnEntity("chicken")
-        // in the 0.7.7 JAR, so no NPC is spawned here. The exact
+        // in the 0.8.0 JAR, so no NPC is spawned here. The exact
         // route to verify later is: define a simple NPC asset, spawn
         // it at the pad / spawn marker, and despawn it when the
         // match ends. Until then, dummies are queue-only: they test
@@ -385,7 +385,7 @@ public class HaywireGame {
     // barn, and call lobby.join(playerId, RolePreference.ANIMAL)
     // or lobby.join(playerId, RolePreference.FARMER). When they
     // step off a pad, call lobby.leave(playerId). The exact Hytale
-    // 0.7.7 event / zone-detection API for this was not verified in
+    // 0.8.0 event / zone-detection API for this was not verified in
     // this piece — do NOT guess at it. This is the next integration
     // point after the teleport / role-card work above.
 }

@@ -16,7 +16,7 @@ import com.hypixel.hytale.codec.builder.BuilderCodec;
 // abilities (a v2/v3 idea). Keeping the farmer's numbers in their
 // own file means changing the farmer never risks breaking an animal.
 //
-// HOW THE LIVE CONFIG WORKS (verified against the real 0.7.7 JAR):
+// HOW THE LIVE CONFIG WORKS (verified against the real 0.8.0 JAR):
 // See the long explanation in GameConfig — the short version is:
 // Hytale's config system reads and writes JSON, not YAML. The CODEC
 // below tells Hytale how to load and save this config, the JSON keys

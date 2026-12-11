@@ -16,7 +16,7 @@ import com.hypixel.hytale.codec.builder.BuilderCodec;
 // animals/pig.yml and a PigConfig class, and we never have to untangle
 // one giant file with every animal's numbers mixed together.
 //
-// HOW THE LIVE CONFIG WORKS (verified against the real 0.7.7 JAR):
+// HOW THE LIVE CONFIG WORKS (verified against the real 0.8.0 JAR):
 // See the long explanation in GameConfig — the short version is:
 // Hytale's config system reads and writes JSON, not YAML. The CODEC
 // below tells Hytale how to load and save this config, the JSON key

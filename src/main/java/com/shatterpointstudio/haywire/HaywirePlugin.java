@@ -38,16 +38,16 @@ import java.util.logging.Level;
 //   4. shutdown() — the server is stopping. This is where we stop
 //      the tick timer and clean up.
 //
-// NOTE ON METHOD VISIBILITY (verified against the real 0.7.7 server
+// NOTE ON METHOD VISIBILITY (verified against the real 0.8.0 server
 // JAR): the Hytale base class PluginBase declares setup(), start()
 // and shutdown() as protected, so we override them as protected too.
 // Matching the base class exactly keeps the code honest and avoids
 // surprises if Hytale ever changes these methods.
 //
-// NOTE ON LOGGING (also verified against the real 0.7.7 JAR):
+// NOTE ON LOGGING (also verified against the real 0.8.0 JAR):
 // getLogger() returns a HytaleLogger, which is a Flogger logger. It
 // does NOT have an .info("...") method — some older guides show that,
-// but it does not compile against 0.7.7. The correct call is
+// but it does not compile against 0.8.0. The correct call is
 //   getLogger().at(Level.INFO).log("...");
 // That is why every log line below uses .at(Level.INFO).log(...).
 public class HaywirePlugin extends JavaPlugin {
@@ -56,7 +56,7 @@ public class HaywirePlugin extends JavaPlugin {
     // WHY as field initialisers, not in setup()? Because Hytale's
     // withConfig() only works before setup() starts — it throws
     // IllegalStateException ("Must be called before setup") if you
-    // call it later. That rule is in the real 0.7.7 code
+    // call it later. That rule is in the real 0.8.0 code
     // (PluginBase.withConfig checks that the plugin state is NONE),
     // and the Hytale docs say the same: register configs as field
     // initialisers. The names here ("config", "chicken", "farmer")
@@ -107,7 +107,7 @@ public class HaywirePlugin extends JavaPlugin {
         // If a file does not exist yet, Hytale uses the defaults from
         // the CODEC (which match config.yml / chicken.yml / farmer.yml),
         // and save() below writes the file out so it can be edited.
-        // Verified in the 0.7.7 JAR: Config.load(), Config.get() and
+        // Verified in the 0.8.0 JAR: Config.load(), Config.get() and
         // Config.save() all exist with exactly these signatures.
         gameConfig = gameConfigFile.load().join();
         chickenConfig = chickenConfigFile.load().join();
@@ -136,7 +136,7 @@ public class HaywirePlugin extends JavaPlugin {
         game = new HaywireGame(gameConfig, chickenConfig, farmerConfig, log);
 
         // Register the operator-only test command for lobby dummies.
-        // Verified in the 0.7.7 JAR: getCommandRegistry() returns a
+        // Verified in the 0.8.0 JAR: getCommandRegistry() returns a
         // CommandRegistry, and registerCommand(AbstractCommand) is
         // how a plugin adds a command. See HaywireDummyCommand for
         // what it does and how it stays operator-only.
@@ -152,17 +152,25 @@ public class HaywirePlugin extends JavaPlugin {
     // scramble, and the match timer (see HaywireGame.tickOneSecond()).
     //
     // WHY A PLAIN JAVA TIMER?
-    // Hytale 0.7.7 has a TaskRegistry for registering tasks, but no
-    // simple verified "run this every second" scheduler call was
-    // found in the 0.7.7 JAR, and inventing one would be fake code.
-    // So the tick uses java.util.concurrent.ScheduledExecutorService
-    // — plain Java, no Hytale API at all. It runs on its own thread,
-    // which is why LobbyManager and HaywireGame guard their state
-    // with "synchronized" (see those files). The tick only changes
-    // lobby / game state and logs; it never touches the Hytale world
-    // directly. When teleport / role-card work lands (a later piece),
-    // that work must run on Hytale's server thread, not on this
-    // timer thread — that is marked as a TODO in HaywireGame.
+    // Hytale 0.8.0 DOES have a scheduler now: TaskRegistry gained
+    // scheduleAtFixedRate(Runnable, long, long, TimeUnit) in Update 8
+    // (verified in the real 0.8.0 JAR with javap — that method did
+    // not exist in 0.7.7, which is why the plain Java timer was used
+    // then). The tick still uses
+    // java.util.concurrent.ScheduledExecutorService in this
+    // version-bump commit, on purpose: the plain Java timer is
+    // proven (it runs on Alayna's machine), while the new
+    // TaskRegistry call's runtime behaviour — which thread it runs
+    // on, and when its registry is enabled — cannot be checked from
+    // the JAR alone and has not been tested on a live server yet.
+    // Moving the tick to TaskRegistry is a deliberate follow-up for
+    // the next phase, when teleport / world work lands and the
+    // thread the tick runs on starts to matter. Until then, the tick
+    // only changes lobby / game state and logs; it never touches the
+    // Hytale world directly. When teleport / role-card work lands
+    // (a later piece), that work must run on Hytale's server thread,
+    // not on this timer thread — that is marked as a TODO in
+    // HaywireGame.
     @Override
     protected void start() {
         game.startLobby();
