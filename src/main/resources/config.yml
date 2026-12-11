@@ -103,3 +103,59 @@ points_per_pen: 100
 # Default: 25
 # Draft: the plan agreed on a small consolation, but did not pick a number — 25 is a starting guess.
 points_consolation_penned: 25
+
+# Where the lobby pads live, and where the farm spawns are.
+# These are PLACEHOLDERS until they are set properly in-game: stand where the
+# pad / spawn should be and run /haywirepad set animal or /haywirepad set farmer
+# (operator only), which writes the real position into config.json. Or type the
+# numbers into config.json by hand. Until then, pads and spawns sit at 0, 0, 0,
+# roughly the default world's spawn area — good enough to test that pads and
+# teleports work at all, not good enough for a real barn. See docs/TESTING.md.
+
+# The world the lobby pads are in. Empty means the server's default world.
+# Default: (empty)
+lobby_pad_world: ""
+
+# The centre of the Animal pad in the lobby barn (X, Y, Z).
+# A player standing within lobby_pad_radius blocks of this point counts as queued as an animal.
+# Default: 0
+lobby_animal_pad_x: 0
+lobby_animal_pad_y: 0
+lobby_animal_pad_z: 0
+
+# The centre of the Farmer pad in the lobby barn (X, Y, Z).
+# A player standing within lobby_pad_radius blocks of this point counts as queued as the farmer.
+# Default: 0
+lobby_farmer_pad_x: 0
+lobby_farmer_pad_y: 0
+lobby_farmer_pad_z: 0
+
+# How far from a pad's centre a player can stand and still count as "on the pad", in blocks.
+# Default: 2.0 (so a pad is a 4-block-wide circle)
+lobby_pad_radius: 2.0
+
+# The world the farm spawns are in. Empty means "the same world the player is already in".
+# Set this to a world name only once there is a separate farm world to teleport into.
+# Default: (empty)
+farm_world: ""
+
+# Where animals appear on the farm when the match starts (X, Y, Z).
+# Default: 0
+farm_animal_spawn_x: 0
+farm_animal_spawn_y: 0
+farm_animal_spawn_z: 0
+
+# Where the farmer appears on the farm when the match starts (X, Y, Z) — behind the fence.
+# Default: 0
+farm_farmer_spawn_x: 0
+farm_farmer_spawn_y: 0
+farm_farmer_spawn_z: 0
+
+# Which model a test dummy's visible body uses, as a Hytale model asset id (for example "Chicken").
+# Empty means NO physical body: dummies stay queue-only and invisible, like before.
+# That is the safe default, because the Training Dummy is a decoration BLOCK in Hytale
+# (item Tinkering_Target_Dummy), not a mob or a model asset — there is no "TrainingDummy"
+# model id to put here. Do NOT invent one. Set this to a real model asset id that exists
+# on the server to give dummies a visible body. See docs/TESTING.md.
+# Default: (empty)
+dummy_model_asset: ""

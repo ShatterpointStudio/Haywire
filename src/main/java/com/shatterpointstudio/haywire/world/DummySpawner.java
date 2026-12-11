@@ -1,0 +1,245 @@
+package com.shatterpointstudio.haywire.world;
+
+import com.hypixel.hytale.component.AddReason;
+import com.hypixel.hytale.component.Holder;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.RemoveReason;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.math.vector.Rotation3f;
+import com.hypixel.hytale.server.core.asset.type.model.config.Model;
+import com.hypixel.hytale.server.core.asset.type.model.config.ModelAsset;
+import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
+import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.PersistentModel;
+import com.hypixel.hytale.server.core.modules.entity.component.PropComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
+import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.shatterpointstudio.haywire.config.GameConfig;
+import com.shatterpointstudio.haywire.game.RolePreference;
+import org.joml.Vector3d;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+
+// DummySpawner — gives test dummies a visible body in the world.
+// ===============================================================
+// BEGINNER NOTE — what is this file?
+// A test dummy is just a name in the lobby queue (see LobbyManager).
+// This class gives that name a body you can actually see: a
+// model standing on a pad. When the match starts, the body moves
+// to the farm spawn; when the match ends (or the dummy is removed),
+// the body despawns. Dummies still do nothing and earn no points —
+// the body is only there so a solo tester can SEE the flow
+// (pad -> spawn) instead of only reading about it in the log.
+//
+// HOW A BODY IS BUILT (all verified against the real 0.8.0 JAR):
+// Hytale's world is an ECS — an "entity component system". An
+// entity is just a bag of components (small pieces of data), and
+// the server's systems do things with entities that have the
+// components they care about. To make a visible, non-moving dummy
+// we build a Holder (an entity under construction), add these
+// components, and hand it to the world's store:
+//   TransformComponent — where it is (position + rotation).
+//   ModelComponent     — what it looks like (the model).
+//   PersistentModel    — the model reference, so it survives saves.
+//   BoundingBox        — how big it is, so the client can see it.
+//   UUIDComponent      — a unique id, so the server can track it.
+//   NetworkId          — a network id, so the client can see it.
+//   PropComponent      — "this is a prop, not a creature": it does
+//                        not move, think, or need AI.
+// Every component type, constructor and method used here was
+// checked with javap against Server-0.8.0.jar. Nothing is guessed.
+//
+// THE TRAINING DUMMY PROBLEM — read this before changing the model:
+// Alayna asked for the body to use a Training Dummy as the model.
+// In Hytale, the Training Dummy is a DECORATION BLOCK (item id
+// Tinkering_Target_Dummy, crafted at the Workbench) — it is not a
+// mob, and there is NO "TrainingDummy" entry in the ModelAsset list
+// (checked against the asset list on hytalemodding.dev). So there
+// is no model id we can spawn that IS a Training Dummy. Instead,
+// the model id comes from config: DummyModelAsset (config.json).
+//   - Empty (the default) = no body at all. Dummies stay
+//     queue-only and invisible, exactly like before. Safe default.
+//   - Set it to a real model asset id that exists on the server
+//     (for example "Chicken") and the dummy gets that body.
+//   - If the id does not exist, the dummy gets no body and the log
+//     says so, once per id — the match still works fine.
+// A future piece could place the actual Training Dummy BLOCK at a
+// pad instead; that is a block-placement job, not an entity job,
+// and it is not in this piece.
+//
+// THREADING — why world.execute() everywhere:
+// Entity changes MUST happen on the world's own thread. This class
+// is called from command threads (the dummy command) and from the
+// tick thread, so every world change is wrapped in
+// world.execute(() -> ...) — "please run this on the world thread".
+// That is the same rule as the teleport code in WorldBridge.
+public final class DummySpawner {
+
+    // One visible body: which world it lives in, which entity it
+    // is, and which role it stands for (so it can be moved to the
+    // right farm spawn when the match starts).
+    private record Body(Ref<EntityStore> ref, World world, RolePreference role) {
+    }
+
+    private final GameConfig config;
+    private final Consumer<String> log;
+
+    // dummy id -> its body, for every dummy that currently has one.
+    private final Map<String, Body> bodies = new HashMap<>();
+
+    // Model asset ids we already warned about, so a bad id logs
+    // once instead of once per dummy.
+    private final Set<String> warnedBadAssets = new HashSet<>();
+    private boolean warnedNoModel = false;
+
+    public DummySpawner(GameConfig config, Consumer<String> log) {
+        this.config = config;
+        this.log = log;
+    }
+
+    // How many dummies currently have a visible body. Used by the
+    // log and by tests on the live server — not by game logic.
+    public int bodyCount() {
+        return bodies.size();
+    }
+
+    // Give a dummy a body at its role's pad, in the lobby world.
+    // Called when a dummy is added (HaywireDummyCommand). If bodies
+    // are disabled (no model configured) or the model id is bad,
+    // this logs once and does nothing — the dummy still queues.
+    public void spawnDummy(String dummyId, RolePreference preference) {
+        if (dummyId == null || bodies.containsKey(dummyId)) {
+            return;
+        }
+        World lobbyWorld = WorldBridge.resolveLobbyWorld(config, log);
+        if (lobbyWorld == null) {
+            return;
+        }
+        double x = preference == RolePreference.FARMER ? config.lobbyFarmerPadX : config.lobbyAnimalPadX;
+        double y = preference == RolePreference.FARMER ? config.lobbyFarmerPadY : config.lobbyAnimalPadY;
+        double z = preference == RolePreference.FARMER ? config.lobbyFarmerPadZ : config.lobbyAnimalPadZ;
+        lobbyWorld.execute(() -> spawnNow(dummyId, preference, lobbyWorld, new Vector3d(x, y, z)));
+    }
+
+    // The actual spawn, on the world thread. Separated out so the
+    // world.execute() wrapper above stays readable.
+    private void spawnNow(String dummyId, RolePreference preference, World world, Vector3d position) {
+        if (bodies.containsKey(dummyId)) {
+            return;
+        }
+        String assetId = config.dummyModelAsset == null ? "" : config.dummyModelAsset.trim();
+        if (assetId.isEmpty()) {
+            if (!warnedNoModel) {
+                warnedNoModel = true;
+                log.accept("Haywire: test dummy " + dummyId + " has no visible body — DummyModelAsset is empty "
+                        + "in config.json. Set it to a real model asset id (for example \"Chicken\") to give "
+                        + "dummies a body. (The Training Dummy is a decoration block, not a model — see "
+                        + "docs/TESTING.md.)");
+            }
+            return;
+        }
+        ModelAsset asset = ModelAsset.getAssetMap().getAsset(assetId);
+        if (asset == null) {
+            if (warnedBadAssets.add(assetId)) {
+                log.accept("Haywire: test dummy " + dummyId + " has no visible body — model asset '" + assetId
+                        + "' does not exist. Check DummyModelAsset in config.json (for example \"Chicken\").");
+            }
+            return;
+        }
+        try {
+            Model model = Model.createScaledModel(asset, 1.0f);
+            EntityStore entityStore = world.getEntityStore();
+            Store<EntityStore> store = entityStore.getStore();
+            Holder<EntityStore> holder = EntityStore.REGISTRY.newHolder();
+            holder.addComponent(TransformComponent.getComponentType(),
+                    new TransformComponent(position, new Rotation3f()));
+            holder.addComponent(ModelComponent.getComponentType(), new ModelComponent(model));
+            holder.addComponent(PersistentModel.getComponentType(), new PersistentModel(model.toReference()));
+            holder.addComponent(BoundingBox.getComponentType(), new BoundingBox(model.getBoundingBox()));
+            holder.addComponent(UUIDComponent.getComponentType(), UUIDComponent.randomUUID());
+            holder.addComponent(NetworkId.getComponentType(), new NetworkId(entityStore.takeNextNetworkId()));
+            holder.addComponent(PropComponent.getComponentType(), PropComponent.get());
+            Ref<EntityStore> ref = store.addEntity(holder, AddReason.SPAWN);
+            bodies.put(dummyId, new Body(ref, world, preference));
+            log.accept("Haywire: test dummy " + dummyId + " now has a visible body (" + assetId
+                    + ") at the " + (preference == RolePreference.FARMER ? "farmer" : "animal") + " pad.");
+        } catch (RuntimeException error) {
+            // A body is a test aid, never a reason to break the
+            // lobby: log it and carry on without a body.
+            log.accept("Haywire: could not spawn a body for test dummy " + dummyId + ": " + error);
+        }
+    }
+
+    // Remove one dummy's body, if it has one. Called when a dummy
+    // is removed (HaywireDummyCommand).
+    public void removeDummy(String dummyId) {
+        Body body = bodies.remove(dummyId);
+        if (body == null) {
+            return;
+        }
+        body.world().execute(() -> removeNow(body));
+    }
+
+    // Remove every dummy body. Called when the match ends
+    // (WorldBridge.onMatchEnded) and on shutdown, so no test body
+    // can ever survive into the next match or a real game.
+    public void clearAll() {
+        if (bodies.isEmpty()) {
+            return;
+        }
+        Map<String, Body> copy = new HashMap<>(bodies);
+        bodies.clear();
+        for (Body body : copy.values()) {
+            body.world().execute(() -> removeNow(body));
+        }
+        log.accept("Haywire: removed " + copy.size() + " test dummy bod(ies).");
+    }
+
+    // The actual removal, on the world thread.
+    private void removeNow(Body body) {
+        try {
+            Ref<EntityStore> ref = body.ref();
+            if (ref != null && ref.isValid()) {
+                ref.getStore().removeEntity(ref, RemoveReason.REMOVE);
+            }
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not remove a test dummy body: " + error);
+        }
+    }
+
+    // Move every dummy body to its farm spawn when the match starts,
+    // so the bodies follow the same flow as real players (pad ->
+    // farm). Called by WorldBridge.onScrambleStarted.
+    public void moveBodiesToFarmSpawn() {
+        if (bodies.isEmpty()) {
+            return;
+        }
+        for (Body body : bodies.values()) {
+            double x = body.role() == RolePreference.FARMER ? config.farmFarmerSpawnX : config.farmAnimalSpawnX;
+            double y = body.role() == RolePreference.FARMER ? config.farmFarmerSpawnY : config.farmAnimalSpawnY;
+            double z = body.role() == RolePreference.FARMER ? config.farmFarmerSpawnZ : config.farmAnimalSpawnZ;
+            Vector3d spawn = new Vector3d(x, y, z);
+            body.world().execute(() -> {
+                try {
+                    Ref<EntityStore> ref = body.ref();
+                    if (ref == null || !ref.isValid()) {
+                        return;
+                    }
+                    TransformComponent transform = ref.getStore().getComponent(ref, TransformComponent.getComponentType());
+                    if (transform != null) {
+                        transform.teleportPosition(spawn);
+                    }
+                } catch (RuntimeException error) {
+                    log.accept("Haywire: could not move a test dummy body to the farm spawn: " + error);
+                }
+            });
+        }
+    }
+}

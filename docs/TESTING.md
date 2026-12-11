@@ -21,7 +21,10 @@ What a dummy does:
 - Then does nothing. There is no real player behind a dummy id, so
   there is nobody to teleport, no model to change, and no points to
   give them. The server log says so for each dummy, so you can check
-  that the teleport step *would* have happened for them.
+  that the teleport step *would* have happened for them. (If dummy
+  bodies are enabled with `DummyModelAsset`, the body does move to
+  the farm spawn when the match starts — the body is just a visible
+  stand-in, the dummy still does nothing.)
 
 What a dummy never does:
 - Earns points, or affects a real player's points.
@@ -35,9 +38,9 @@ server log, so it can never be mistaken for a real game.
 ## The command (operator only)
 
 ```
-/haywiredummy add animal 3     — add 3 dummy animals
-/haywiredummy add farmer 1     — add 1 dummy farmer
-/haywiredummy remove animal 1  — remove 1 dummy animal
+/haywiredummy add --role=animal --count=3     — add 3 dummy animals
+/haywiredummy add --role=farmer --count=1     — add 1 dummy farmer
+/haywiredummy remove --role=animal --count=1  — remove 1 dummy animal
 /haywiredummy clear            — remove all dummies
 /haywiredummy list             — show the lobby queue (dummies marked)
 ```
@@ -49,39 +52,147 @@ server log, so it can never be mistaken for a real game.
 - You can run it from in-game chat or from the server console.
 - This is a setup/test tool. Commands are never used during the
   gameplay loop itself — this one only touches the lobby queue.
+- **Why `--role=` and `--count=`?** Hytale parses arguments by shape:
+  the action (`add`) has no default, so it stays positional — but
+  `role` and `count` have defaults, so Hytale treats them as *named*
+  arguments. Writing `/haywiredummy add animal 3` silently runs with
+  the defaults instead of the values you typed (that was a real bug
+  found in the live test on 2026-12-10). Always use the named form.
+
+## Setting up the lobby pads (operator only)
+
+The pads are physical circles in the lobby barn. A player standing
+on the animal pad queues as an animal; standing on the farmer pad
+queues as the farmer; stepping off unqueues them. The plugin checks
+positions once a second, so there is a tiny delay (under a second)
+between stepping on a pad and joining the queue.
+
+To place the pads, stand where the pad should be in-game and run:
+
+```
+/haywirepad set --role=animal   — put the animal pad where you stand
+/haywirepad set --role=farmer   — put the farmer pad where you stand
+/haywirepad where               — show where the pads are now
+```
+
+- This is setup only, like the dummy command — it never runs during
+  a match. It also only works in-game (the console has nowhere to
+  stand). Only operators can run it.
+- Setting a pad saves it into `config.json` straight away (and
+  records which world the barn is in), so it survives a restart.
+  You can also type the numbers into `config.json` by hand — see
+  `LobbyPadWorld`, `LobbyAnimalPadX/Y/Z`, `LobbyFarmerPadX/Y/Z` and
+  `LobbyPadRadius` in docs/CONFIG.md.
+- The default radius is 2 blocks (a 4-block-wide circle). If your
+  barn floor has a pattern, build the pads that wide so players can
+  see where to stand.
+- Until the pads are set, they sit at 0, 0, 0 in the default world —
+  roughly the spawn area. Good enough to test that pads work, not
+  good enough for a real barn.
+- Marker-based pad setup (placing a physical item to set a pad,
+  instead of this command) is the next step after this piece.
+
+## Teleporting to the farm
+
+When the countdown finishes, every real player is teleported to
+their farm spawn and sent their role card in chat ("you are a
+Chicken!" / "you are the Farmer!"). Dummies are skipped — there is
+no real player behind a dummy id.
+
+- The farm spawns are `FarmAnimalSpawnX/Y/Z` and
+  `FarmFarmerSpawnX/Y/Z` in `config.json` (see docs/CONFIG.md).
+  Until they are set, they are also 0, 0, 0 — so for a first test,
+  stand in an open area and the teleport will land you roughly
+  where you already are. For a real test, pick two spots on the
+  farm and type the numbers in.
+- `FarmWorld` is empty by default, which means "the same world the
+  player is already in" — a test farm can just be a fenced-off area
+  of the lobby world. Set it to a world name only once there is a
+  separate farm world to teleport into.
+- If a farm world name does not exist, the player is teleported
+  inside their current world instead, and the log says so.
+
+## Dummy bodies — the Training Dummy problem
+
+By default, dummies have **no visible body**: they are queue-only
+and invisible, exactly like before. That is deliberate, because of
+something found while building this piece:
+
+**The Training Dummy is a decoration block, not a mob.** In Hytale
+it is the item `Tinkering_Target_Dummy`, crafted at the Workbench —
+you place it like furniture. There is no "TrainingDummy" entry in
+Hytale's model list, so there is no model id we can spawn that *is*
+a Training Dummy. Inventing one would just fail silently.
+
+What you can do instead: set `DummyModelAsset` in `config.json` to
+a real model asset id that exists on the server — for example
+`"Chicken"` — and restart. Then a dummy gets a visible body:
+
+- It appears at its pad when you add it.
+- It moves to the farm spawn when the match starts.
+- It despawns when the match ends, or when you remove / clear it.
+
+If the id does not exist, the dummy gets no body and the log says
+so (once per id) — the match still works fine. A future piece could
+place the actual Training Dummy *block* at a pad instead; that is a
+block-placement job, not an entity job, and it is not in this piece.
+One more honesty note: no manifest dependency was added for entity
+spawning in this piece. The spawning code only uses core classes
+from the server JAR, but if dummy bodies fail to appear with an
+error about a missing module, the first thing to try is adding
+`Hytale:EntityModule` to the manifest's `Dependencies` — the exact
+JSON shape for that was not verified, so it was left out rather
+than guessed.
 
 ## Solo test walkthrough
 
 1. Start the server with the plugin loaded. The lobby opens
    automatically (look for "Haywire started — lobby is open" in the log).
-2. In-game, run `/haywiredummy add animal 3` and then
-   `/haywiredummy add farmer 1` — that is 4 dummies in total (3 animals
-   + 1 farmer), exactly the minimum to start a match. (For now, dummies
-   are the way to fill the queue, because physical pad detection —
-   noticing a real player standing on a pad — is a later piece, so
-   you cannot queue yourself yet.)
-3. Watch the log: the countdown should start at 60 seconds.
+   The log line also says which timer the tick runs on — "Tick runs on
+   Hytale's TaskRegistry" or "runs on a plain Java timer instead".
+   Either one is fine; note which one you see.
+2. Set the pads: stand where the animal pad should be and run
+   `/haywirepad set --role=animal`, then stand where the farmer pad
+   should be and run `/haywirepad set --role=farmer`. Check with
+   `/haywirepad where` — the reply should appear in chat.
+3. Test the pads: step onto the animal pad. The log should say you
+   joined the queue, and `/haywiredummy list` should show your UUID
+   queued as an animal. Step off: the log should say you left the
+   queue. (If you are testing alone, you can also just use dummies
+   for the rest of this walkthrough.)
+4. In-game, run `/haywiredummy add --role=animal --count=3` and then
+   `/haywiredummy add --role=farmer --count=1` — that is 4 dummies in total (3 animals
+   + 1 farmer), exactly the minimum to start a match. **The replies
+   should now appear in chat** — that was a bug in the last test
+   (replies only showed in the console log). If a reply shows twice,
+   or still shows nothing, note it down: that tells Glorp which of
+   the two reply paths is actually working on the live server.
+5. Watch the log: the countdown should start at 60 seconds.
    (For a quicker test, you can temporarily set `LobbyCountdownSeconds`
    to something small like 10 in `config.json` — see docs/CONFIG.md —
    and restart the server first.)
-4. Wait for the countdown. The log should show role assignment, then
+6. Wait for the countdown. The log should show role assignment, then
    "scramble started — 15 seconds", then "the farmer is released",
-   then the match timer running.
-5. When the timer ends, the log should say the match ended, and
+   then the match timer running. If you queued on a pad, you should
+   have been teleported to the farm spawn and seen your role card
+   in chat. Dummies are skipped at teleport time — the log says so
+   for each dummy.
+7. When the timer ends, the log should say the match ended, and
    `/haywiredummy list` should show an empty queue — the dummies are
-   gone, and the lobby is clean for a real game.
+   gone, and the lobby is clean for a real game. Any dummy bodies
+   should be gone too.
+8. Console colour: Haywire's log lines should now be cyan in the
+   console (the log file stays plain text). If they are not, note
+   it — the colour depends on the console supporting ANSI codes.
 
 ## What is still simulation-only
 
-Dummies are **queue-only** in this piece. They test the lobby, the
-countdown, the roles and the timers — not the visuals. There is no
-visible NPC standing on a pad or at a spawn point yet, because Hytale
-0.8.0 NPCs are asset-driven (NPC types are defined in asset packs and
-spawned through spawners / the SpawnNPCInteraction system), and there
-is no simple verified Java call to spawn one. That is a marked TODO
-in `HaywireGame` for a later piece: define a simple NPC asset, spawn
-it at the pad / spawn marker, and despawn it when the match ends.
+Dummies are **queue-only** in this piece unless you set
+`DummyModelAsset` (see "Dummy bodies" above). With no model set,
+they test the lobby, the countdown, the roles and the timers — not
+the visuals. Marker-based pad setup (placing a physical item to set
+a pad) is also still to come — for now pads are set with
+`/haywirepad`, which is a setup command, not a gameplay command.
 
-Pad detection itself (noticing a real player standing on a physical
-pad in the barn) is also a later piece — for now, the queue is filled
-by this command, and the pads are the next integration point.
+The role card is currently a chat message ("you are a Chicken!"),
+not a title / logo splash on screen — the splash is a later piece.

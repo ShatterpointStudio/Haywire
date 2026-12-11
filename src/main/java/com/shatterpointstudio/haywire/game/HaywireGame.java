@@ -36,11 +36,14 @@ import java.util.function.Consumer;
 // Same reason as LobbyManager: the match rules are pure logic and
 // can be tested without a Hytale server. Players are known here
 // only by String ids. The Hytale-specific work — teleporting real
-// players to the farm, showing them a role card, changing their
-// model to a chicken — is a later integration point, marked with
-// TODO below. When that lands, it will use the farmer / animal ids
-// this class already works out, and nothing in here needs to change
-// except deleting the TODO and calling the real Hytale code.
+// players to the farm, sending them a role card, watching the
+// lobby pads, spawning dummy bodies — is done by WorldBridge /
+// DummySpawner, which this class talks to through the
+// MatchListener hook (see setMatchListener below). When a new
+// world piece lands, it plugs into that hook, and nothing in here
+// needs to change except the listener. The one world job still
+// outstanding is morph (assigning the chicken model to each
+// animal for the whole round) — that is a marked TODO below.
 //
 // The numbers in this file come from the finalised V1 plan
 // (docs/Barn-Escape-V1-Plan.md). If a number here and a number in
@@ -82,6 +85,20 @@ public class HaywireGame {
     // becomes a test match (a dummy in the queue at role assignment).
     private boolean testMatch = false;
     private List<String> dummyIds = List.of();
+
+    // An optional listener for match moments (teleport, dummy
+    // bodies). See MatchListener: the Hytale side (WorldBridge)
+    // registers itself here, and this class calls it when the
+    // scramble starts and when the match ends. Null means nobody
+    // is listening — the match still runs, it just does not
+    // teleport anyone. Set once by HaywirePlugin.setup().
+    private MatchListener matchListener = null;
+
+    // Register (or clear, with null) the match listener. Called by
+    // HaywirePlugin.setup() after the game is created.
+    public synchronized void setMatchListener(MatchListener listener) {
+        this.matchListener = listener;
+    }
 
     // Seconds left in the current stage's timer. Only meaningful in
     // SCRAMBLE (the 15-second head start) and PLAYING (the match
@@ -254,6 +271,19 @@ public class HaywireGame {
         stageSecondsRemaining = 0;
         log.accept("HaywireGame: match ended (" + reason + ")."
                 + (testMatch ? " (TEST MATCH — dummies did nothing and earned no points.)" : ""));
+        // Tell the world side the match is over, so it can clean up
+        // anything it created for the match (dummy bodies). The
+        // try/catch is there so a world error can never break the
+        // state machine: ending the match matters more than cleanup.
+        // (The listener gets the reason, but not the dummy ids —
+        // it tracks its own bodies and removes all of them.)
+        if (matchListener != null) {
+            try {
+                matchListener.onMatchEnded(reason);
+            } catch (RuntimeException error) {
+                log.accept("HaywireGame: match-end hook failed (match still ended): " + error);
+            }
+        }
         testMatch = false;
         dummyIds = List.of();
         // TODO (end screen / points recap): show every player the
@@ -298,29 +328,23 @@ public class HaywireGame {
                         + " — it does nothing in-game (no teleport, no model, no points).");
             }
         }
-        // TODO (intro / teleport — needs a verified Hytale 0.8.0 API):
-        // teleport the animals to the farm (animal spawn markers) and
-        // the farmer to the farmer spawn behind the fence, then show
-        // each player their role card ("You are a Chicken" / "You
-        // are the Farmer") and the logo splash. Do NOT guess at the
-        // teleport / title API — the exact Hytale calls for this were
-        // not verified against the 0.8.0 JAR in this piece, so this
-        // is a marked TODO for the next piece, not fake code.
+        // Teleport and role cards are handled by the world side:
+        // WorldBridge (registered as the match listener) teleports
+        // the real players to their farm spawns and sends each one
+        // their role card in chat. It skips dummy ids — there is no
+        // real player behind them to teleport. The try/catch is
+        // there so a world error can never break the state machine:
+        // the scramble still starts, even if a teleport fails.
+        if (matchListener != null) {
+            try {
+                matchListener.onScrambleStarted(farmerId, animalIds, dummyIds);
+            } catch (RuntimeException error) {
+                log.accept("HaywireGame: teleport hook failed (scramble still started): " + error);
+            }
+        }
         // TODO (morph): assign the chicken model to each animal for
         // the whole round (not a morph potion). The exact plugin
         // method still needs verification against 0.8.0.
-        // TODO (in-world dummy NPC — test aid only): if a test match
-        // should show a visible stand-in on a pad / at a spawn, it
-        // needs a real NPC spawned in the world. Hytale 0.8.0 NPCs
-        // are asset-driven (NPC types are defined in asset packs and
-        // spawned through spawners / the SpawnNPCInteraction system,
-        // and there is a built-in /npc spawn command) — there is NO
-        // simple verified Java call like world.spawnEntity("chicken")
-        // in the 0.8.0 JAR, so no NPC is spawned here. The exact
-        // route to verify later is: define a simple NPC asset, spawn
-        // it at the pad / spawn marker, and despawn it when the
-        // match ends. Until then, dummies are queue-only: they test
-        // the lobby, countdown, roles and timers, not the visuals.
     }
 
     // The scramble is over: release the farmer and start the match timer.
@@ -380,12 +404,13 @@ public class HaywireGame {
     // points: any points code must skip ids where isDummy(id) is
     // true, and test matches must not write points at all.
 
-    // TODO (lobby pads — physical input): detect a real player
-    // standing on the Animal pad or the Farmer pad in the lobby
-    // barn, and call lobby.join(playerId, RolePreference.ANIMAL)
-    // or lobby.join(playerId, RolePreference.FARMER). When they
-    // step off a pad, call lobby.leave(playerId). The exact Hytale
-    // 0.8.0 event / zone-detection API for this was not verified in
-    // this piece — do NOT guess at it. This is the next integration
-    // point after the teleport / role-card work above.
+    // LOBBY PADS — physical input, handled by the world side:
+    // WorldBridge.pollPads() (called once a second by the tick)
+    // checks every online player against the two pad circles in
+    // GameConfig and calls lobby.join(playerId, RolePreference)
+    // when they step on a pad, lobby.leave(playerId) when they
+    // step off. The pad maths itself (PadZone.contains) is pure
+    // Java and tested in the harness. Marker-based pads (placing
+    // a physical marker item to set a pad, instead of typing
+    // coordinates) are the next integration after this piece.
 }

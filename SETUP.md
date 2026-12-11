@@ -159,11 +159,11 @@ This is how you test the plugin the way the plan intends: a local Hytale server,
 A match needs at least 4 players (3 animals + 1 farmer), and you are probably testing alone. Use test dummies to fill the empty seats (operator only — see docs/TESTING.md for the full walkthrough):
 
 ```
-/haywiredummy add animal 3
-/haywiredummy add farmer 1
+/haywiredummy add --role=animal --count=3
+/haywiredummy add --role=farmer --count=1
 ```
 
-That queues 4 dummies (3 animals + 1 farmer), which is exactly the minimum to start a match. (For now, dummies are the way to fill the queue, because physical pad detection — noticing a real player standing on a pad — is a later piece, so you cannot queue yourself yet.) The countdown should start at 60 seconds in the log, then role assignment, then "scramble started — 15 seconds", then "the farmer is released" and the 10-minute timer. When the timer ends, the match ends and the dummies are cleared. Dummies do nothing in-game and earn no points — they only test the lobby flow.
+That queues 4 dummies (3 animals + 1 farmer), which is exactly the minimum to start a match. You can also queue yourself now: stand on the animal pad or the farmer pad in the lobby barn (set the pads first with `/haywirepad set --role=animal` / `--role=farmer` — see docs/TESTING.md). The countdown should start at 60 seconds in the log, then role assignment, then "scramble started — 15 seconds", then "the farmer is released" and the 10-minute timer. When the timer ends, the match ends and the dummies are cleared. Dummies do nothing in-game and earn no points — they only test the lobby flow.
 
 To make the test quicker, you can temporarily set `LobbyCountdownSeconds` to 10 and `ScrambleSeconds` to 5 in `config.json` before restarting the server — and put them back afterwards.
 

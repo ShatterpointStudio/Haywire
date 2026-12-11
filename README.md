@@ -33,16 +33,28 @@ server). This commit adds the lobby and game state on top of it:
   farmer held back) → PLAYING (10-minute timer) → ENDED, driven by a
   once-a-second tick, with every transition logged.
 - **Test dummies (solo testing):** an operator-only command,
-  `/haywiredummy add animal 3` and `/haywiredummy add farmer 1`, adds clearly-marked dummy queue
+  `/haywiredummy add --role=animal --count=3` and `/haywiredummy add --role=farmer --count=1`, adds clearly-marked dummy queue
   entries so one person alone can test the lobby, countdown, roles
   and timers. Dummies do nothing in-game, earn no points, and are
   cleared when a match ends. See [docs/TESTING.md](docs/TESTING.md).
+- **Physical lobby pads:** stand on the animal pad or the farmer
+  pad in the lobby barn to queue (polled once a second); step off
+  to leave the queue. Set the pad positions in-game with
+  `/haywirepad set --role=animal` / `--role=farmer` (operator only).
+- **Teleporting:** when the countdown finishes, real players are
+  teleported to their farm spawn (animal / farmer) and sent their
+  role card in chat. Dummies are skipped. Farm spawns are set in
+  `config.json` (or with `/haywirepad` for the pads).
+- **Physical dummy bodies:** if `DummyModelAsset` in `config.json`
+  is set to a real model asset id (for example "Chicken"), a dummy
+  gets a visible body at its pad, moves to the farm spawn when the
+  match starts, and despawns when the match ends. Empty (the
+  default) means no body. The Training Dummy is a decoration block,
+  not a model — see [docs/TESTING.md](docs/TESTING.md).
 
-Not in yet: physical pad detection (noticing a real player standing
-on a pad), teleporting players to the farm, the role card / logo
-splash, the chicken model, task stations, the damage meter, pens,
+Not in yet: the role card / logo splash, the chicken model, task stations, the damage meter, pens,
 rescue, exit gates, points, or spectate. Those are later pieces, one
-at a time. The in-world NPC stand-in for dummies is also still a TODO
+at a time. Marker-based pad setup (placing a physical item to set a pad, instead of the command) is also still to come.
 (Hytale 0.8.0 NPCs are asset-driven, with no simple verified Java
 spawn call — see `HaywireGame`).
 
@@ -108,8 +120,13 @@ haywire/
     │   │                       Loads configs, creates the game, opens
     │   │                       the lobby, runs the once-a-second tick.
     │   ├── commands/
-    │   │   └── HaywireDummyCommand.java  Operator-only test command:
-    │   │                       /haywiredummy add/remove/clear/list.
+    │   │   ├── HaywireDummyCommand.java  Operator-only test command:
+    │   │   │                   /haywiredummy add/remove/clear/list.
+    │   │   └── HaywirePadCommand.java    Operator-only setup command:
+    │   │                       /haywirepad set/where (pad positions).
+    │   ├── world/              The Hytale side of the match.
+    │   │   ├── WorldBridge.java   Pads, teleports, role cards.
+    │   │   └── DummySpawner.java  Visible bodies for test dummies.
     │   ├── config/             Java versions of the config files.
     │   │   ├── GameConfig.java    Main game numbers + Hytale codec.
     │   │   ├── ChickenConfig.java Chicken numbers + Hytale codec.
@@ -119,6 +136,9 @@ haywire/
     │   │   ├── HaywireGame.java   Match manager: state machine, timers.
     │   │   ├── LobbyManager.java  Lobby queue, countdown, role picks,
     │   │   │                      test dummies. Pure Java, no Hytale.
+    │   │   ├── MatchListener.java Hook: "the scramble started" /
+    │   │   │                      "the match ended", for the world side.
+    │   │   ├── PadZone.java       Pure maths: "is this point on a pad?"
     │   │   └── RolePreference.java ANIMAL / FARMER / ANY.
     │   └── setup/              Map building.
     │       └── MarkerType.java    Kinds of physical map markers.
@@ -175,13 +195,15 @@ Testing alone? The lobby needs 4 players to start, but you can fill
 the empty seats with test dummies (operator only):
 
 ```
-/haywiredummy add animal 3
-/haywiredummy add farmer 1
+/haywiredummy add --role=animal --count=3
+/haywiredummy add --role=farmer --count=1
 ```
 
 Dummies count toward the minimum, trigger the countdown, and get a
 role — then do nothing in-game and earn no points. Full walkthrough:
-[docs/TESTING.md](docs/TESTING.md).
+[docs/TESTING.md](docs/TESTING.md). You can also queue yourself now:
+stand on the animal pad or the farmer pad in the lobby barn
+(see [docs/TESTING.md](docs/TESTING.md) for how to set the pads up).
 
 ## Contributing
 

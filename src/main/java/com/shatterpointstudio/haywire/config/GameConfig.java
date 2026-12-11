@@ -134,6 +134,70 @@ public final class GameConfig {
                     (config, value) -> config.pointsConsolationPenned = value,
                     config -> config.pointsConsolationPenned)
             .add()
+            .append(new KeyedCodec<>("LobbyPadWorld", Codec.STRING),
+                    (config, value) -> config.lobbyPadWorld = value,
+                    config -> config.lobbyPadWorld)
+            .add()
+            .append(new KeyedCodec<>("LobbyAnimalPadX", Codec.DOUBLE),
+                    (config, value) -> config.lobbyAnimalPadX = value,
+                    config -> config.lobbyAnimalPadX)
+            .add()
+            .append(new KeyedCodec<>("LobbyAnimalPadY", Codec.DOUBLE),
+                    (config, value) -> config.lobbyAnimalPadY = value,
+                    config -> config.lobbyAnimalPadY)
+            .add()
+            .append(new KeyedCodec<>("LobbyAnimalPadZ", Codec.DOUBLE),
+                    (config, value) -> config.lobbyAnimalPadZ = value,
+                    config -> config.lobbyAnimalPadZ)
+            .add()
+            .append(new KeyedCodec<>("LobbyFarmerPadX", Codec.DOUBLE),
+                    (config, value) -> config.lobbyFarmerPadX = value,
+                    config -> config.lobbyFarmerPadX)
+            .add()
+            .append(new KeyedCodec<>("LobbyFarmerPadY", Codec.DOUBLE),
+                    (config, value) -> config.lobbyFarmerPadY = value,
+                    config -> config.lobbyFarmerPadY)
+            .add()
+            .append(new KeyedCodec<>("LobbyFarmerPadZ", Codec.DOUBLE),
+                    (config, value) -> config.lobbyFarmerPadZ = value,
+                    config -> config.lobbyFarmerPadZ)
+            .add()
+            .append(new KeyedCodec<>("LobbyPadRadius", Codec.DOUBLE),
+                    (config, value) -> config.lobbyPadRadius = value,
+                    config -> config.lobbyPadRadius)
+            .add()
+            .append(new KeyedCodec<>("FarmWorld", Codec.STRING),
+                    (config, value) -> config.farmWorld = value,
+                    config -> config.farmWorld)
+            .add()
+            .append(new KeyedCodec<>("FarmAnimalSpawnX", Codec.DOUBLE),
+                    (config, value) -> config.farmAnimalSpawnX = value,
+                    config -> config.farmAnimalSpawnX)
+            .add()
+            .append(new KeyedCodec<>("FarmAnimalSpawnY", Codec.DOUBLE),
+                    (config, value) -> config.farmAnimalSpawnY = value,
+                    config -> config.farmAnimalSpawnY)
+            .add()
+            .append(new KeyedCodec<>("FarmAnimalSpawnZ", Codec.DOUBLE),
+                    (config, value) -> config.farmAnimalSpawnZ = value,
+                    config -> config.farmAnimalSpawnZ)
+            .add()
+            .append(new KeyedCodec<>("FarmFarmerSpawnX", Codec.DOUBLE),
+                    (config, value) -> config.farmFarmerSpawnX = value,
+                    config -> config.farmFarmerSpawnX)
+            .add()
+            .append(new KeyedCodec<>("FarmFarmerSpawnY", Codec.DOUBLE),
+                    (config, value) -> config.farmFarmerSpawnY = value,
+                    config -> config.farmFarmerSpawnY)
+            .add()
+            .append(new KeyedCodec<>("FarmFarmerSpawnZ", Codec.DOUBLE),
+                    (config, value) -> config.farmFarmerSpawnZ = value,
+                    config -> config.farmFarmerSpawnZ)
+            .add()
+            .append(new KeyedCodec<>("DummyModelAsset", Codec.STRING),
+                    (config, value) -> config.dummyModelAsset = value,
+                    config -> config.dummyModelAsset)
+            .add()
             .build();
 
     // How long a match lasts, in minutes.
@@ -213,6 +277,69 @@ public final class GameConfig {
     // The plan agreed on a small consolation but never picked a number —
     // 25 is a starting guess, not a locked value.
     public int pointsConsolationPenned = 25;
+
+    // Where the lobby pads live, and where the farm spawns are.
+    // From config.yml: lobby_pad_world, lobby_animal_pad_x/y/z,
+    // lobby_farmer_pad_x/y/z, lobby_pad_radius, farm_world,
+    // farm_animal_spawn_x/y/z, farm_farmer_spawn_x/y/z.
+    //
+    // These are PLACEHOLDERS until they are set properly in-game:
+    // stand where the pad / spawn should be and run
+    //   /haywirepad set animal
+    //   /haywirepad set farmer
+    // (operator only), which writes the real position into
+    // config.json. Or type the numbers into config.json by hand.
+    // Until then, pads and spawns sit at 0, 0, 0, which is roughly
+    // the default world's spawn area — good enough to test that
+    // pads and teleports work at all, not good enough for a real
+    // barn. See docs/TESTING.md for the setup walkthrough.
+    //
+    // An empty world name ("") means "the server's default world":
+    // LobbyPadWorld "" = the pads are in the default world;
+    // FarmWorld "" = the farm is in the same world the player is
+    // already standing in (so a test farm can just be a fenced-off
+    // area of the lobby world). Set FarmWorld to a world name only
+    // once there is a separate farm world to teleport into.
+    public String lobbyPadWorld = "";
+    public double lobbyAnimalPadX = 0.0;
+    public double lobbyAnimalPadY = 0.0;
+    public double lobbyAnimalPadZ = 0.0;
+    public double lobbyFarmerPadX = 0.0;
+    public double lobbyFarmerPadY = 0.0;
+    public double lobbyFarmerPadZ = 0.0;
+
+    // How far from a pad's centre a player can stand and still
+    // count as "on the pad", in blocks. From config.yml:
+    // lobby_pad_radius. Default: 2.0 (so a pad is a 4-block-wide
+    // circle). Clamped to 0.5-10 below.
+    public double lobbyPadRadius = 2.0;
+
+    public String farmWorld = "";
+    public double farmAnimalSpawnX = 0.0;
+    public double farmAnimalSpawnY = 0.0;
+    public double farmAnimalSpawnZ = 0.0;
+    public double farmFarmerSpawnX = 0.0;
+    public double farmFarmerSpawnY = 0.0;
+    public double farmFarmerSpawnZ = 0.0;
+
+    // Which model a test dummy's visible body uses, as a Hytale
+    // model asset id (for example "Chicken").
+    // From config.yml: dummy_model_asset. Default: "" (empty).
+    //
+    // Empty means NO physical body: dummies stay queue-only and
+    // invisible, exactly like before. That is the safe default,
+    // because there is no model asset id that is guaranteed to
+    // exist — and because the Training Dummy Alayna asked for is
+    // a DECORATION BLOCK in Hytale (item Tinkering_Target_Dummy),
+    // not a mob or a model asset, so there is no "TrainingDummy"
+    // model id to put here. Do NOT invent one: if the id does not
+    // exist, the dummy simply gets no body and the log says so.
+    // To give dummies a visible body, set this to a real model
+    // asset id that exists on the server (for example "Chicken")
+    // and restart — then a dummy appears at its pad when added,
+    // moves to the farm spawn when the match starts, and despawns
+    // when the match ends or it is removed. See docs/TESTING.md.
+    public String dummyModelAsset = "";
 
     // How many task stations the map should have for this many animals.
     // This is the scaling table from the plan, in code form, so the
@@ -350,5 +477,17 @@ public final class GameConfig {
         if (pointsConsolationPenned < 0) {
             pointsConsolationPenned = 0;
         }
+        if (lobbyPadRadius < 0.5) {
+            lobbyPadRadius = 0.5;
+        }
+        if (lobbyPadRadius > 10) {
+            lobbyPadRadius = 10;
+        }
+        // Pad / spawn coordinates and world names are not clamped:
+        // any position in any world can be a pad or a spawn, and an
+        // empty world name ("") is a real setting (default world).
+        // DummyModelAsset is not clamped either: "" is the valid
+        // "no physical body" setting, and any other string is looked
+        // up as a model asset id when a dummy is added.
     }
 }

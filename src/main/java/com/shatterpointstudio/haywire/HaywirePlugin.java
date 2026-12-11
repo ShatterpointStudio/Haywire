@@ -3,16 +3,22 @@ package com.shatterpointstudio.haywire;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.util.Config;
+import com.hypixel.hytale.server.core.util.ConsoleColorUtil;
 import com.shatterpointstudio.haywire.commands.HaywireDummyCommand;
+import com.shatterpointstudio.haywire.commands.HaywirePadCommand;
 import com.shatterpointstudio.haywire.config.ChickenConfig;
 import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
+import com.shatterpointstudio.haywire.world.DummySpawner;
+import com.shatterpointstudio.haywire.world.WorldBridge;
 
 import javax.annotation.Nonnull;
 
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -50,6 +56,20 @@ import java.util.logging.Level;
 // but it does not compile against 0.8.0. The correct call is
 //   getLogger().at(Level.INFO).log("...");
 // That is why every log line below uses .at(Level.INFO).log(...).
+//
+// NOTE ON COLOURED CONSOLE LINES (verified against the 0.8.0 JAR):
+// Hytale's log formatter (HytaleLogFormatter) colours a line by its
+// log LEVEL when ANSI is on (the console), and strips ANSI codes
+// when it is off (the log file). It also has a stripAnsi() step for
+// file output, so an ANSI code embedded in a message is safe: it
+// colours the console line and never pollutes the log file. That is
+// exactly what ConsoleColorUtil is for — its constants (CYAN,
+// GREEN, YELLOW, ...) are the ANSI codes Hytale itself uses.
+// logInfo() below wraps every Haywire INFO line in CYAN, so our
+// lines stand out in the console the way Hytale's green
+// "Hytale Server Booted!" line does, without touching the log file.
+// SEVERE lines are left alone: the formatter already colours those
+// red, and a red line should always mean "something went wrong".
 public class HaywirePlugin extends JavaPlugin {
 
     // The three config files, registered with Hytale's config system.
@@ -75,23 +95,43 @@ public class HaywirePlugin extends JavaPlugin {
     // The match manager. Created in setup(), opened in start().
     private HaywireGame game;
 
-    // The once-a-second timer that drives the match. Created in
-    // start(), stopped in shutdown(). See start() for why a plain
-    // Java timer is used here (and what its limits are).
+    // The world side of the match: pads, teleports, dummy bodies.
+    // Created in setup(), registered with the game as its listener.
+    private WorldBridge worldBridge;
+    private DummySpawner dummySpawner;
+
+    // The once-a-second timer that drives the match. It runs on
+    // Hytale's TaskRegistry if that accepts it (see start()), and
+    // falls back to a plain Java timer if it does not. Only one of
+    // the two is ever running: tickFuture when TaskRegistry is in
+    // use, tickExecutor when the fallback is in use.
+    private ScheduledFuture<?> tickFuture;
     private ScheduledExecutorService tickExecutor;
 
     // A shortcut so the game code can log through Hytale's logger
     // without importing any Hytale classes itself. HaywireGame and
     // LobbyManager take a Consumer<String> for logging — this one
-    // forwards every message to getLogger().at(Level.INFO).log(...).
-    private final Consumer<String> log = message -> getLogger().at(Level.INFO).log(message);
+    // forwards every message to logInfo(), so game logs get the
+    // same cyan colour as the plugin's own lines.
+    private final Consumer<String> log = this::logInfo;
+
+    // Log one INFO line in cyan, so Haywire's lines are easy to
+    // spot in the console (see the colour note at the top of this
+    // file). "\u001b[m" is the ANSI reset code — the same one
+    // Hytale's own formatter uses for INFO lines — so the colour
+    // stops at the end of our message and does not bleed into the
+    // next plugin's lines. In the log file the formatter strips
+    // both codes, so the file stays plain text.
+    private void logInfo(String message) {
+        getLogger().at(Level.INFO).log(ConsoleColorUtil.CYAN + message + "\u001b[m");
+    }
 
     // The constructor. Hytale calls this once, when it loads the plugin.
     // The @Nonnull annotation is Hytale's way of saying "init will never
     // be null — you can rely on it". We must pass it to super(init).
     public HaywirePlugin(@Nonnull JavaPluginInit init) {
         super(init);
-        getLogger().at(Level.INFO).log("Haywire constructed — Barn Escape V1.");
+        logInfo("Haywire constructed — Barn Escape V1.");
     }
 
     // setup() runs during server start-up, before players can join.
@@ -123,88 +163,130 @@ public class HaywirePlugin extends JavaPlugin {
         chickenConfig.clampToSaneRanges();
         farmerConfig.clampToSaneRanges();
 
-        getLogger().at(Level.INFO).log("Haywire config loaded from " + getDataDirectory()
+        logInfo("Haywire config loaded from " + getDataDirectory()
                 + " — timer " + gameConfig.timerMinutes + " min, min " + gameConfig.minAnimals
                 + " animals, max " + gameConfig.maxAnimals + " animals, scramble " + gameConfig.scrambleSeconds
                 + "s, lobby countdown " + gameConfig.lobbyCountdownSeconds + "s, chicken speed "
                 + chickenConfig.speed + ", farmer speed " + farmerConfig.speed + ".");
-        getLogger().at(Level.INFO).log("Haywire: to change these numbers, edit config.json, chicken.json and "
+        logInfo("Haywire: to change these numbers, edit config.json, chicken.json and "
                 + "farmer.json in the folder above (see docs/CONFIG.md), then restart the server.");
 
         // Create the match manager. It starts in LOBBY with an empty
         // queue; start() opens the lobby for real.
         game = new HaywireGame(gameConfig, chickenConfig, farmerConfig, log);
 
+        // Create the world side and plug it into the game: when the
+        // scramble starts, WorldBridge teleports the real players
+        // and moves dummy bodies; when the match ends, it despawns
+        // the bodies. The game never imports Hytale classes itself
+        // — this listener is the only bridge between the two halves.
+        dummySpawner = new DummySpawner(gameConfig, log);
+        worldBridge = new WorldBridge(game, gameConfig, dummySpawner, log);
+        game.setMatchListener(worldBridge);
+
         // Register the operator-only test command for lobby dummies.
         // Verified in the 0.8.0 JAR: getCommandRegistry() returns a
         // CommandRegistry, and registerCommand(AbstractCommand) is
         // how a plugin adds a command. See HaywireDummyCommand for
         // what it does and how it stays operator-only.
-        getCommandRegistry().registerCommand(new HaywireDummyCommand(game));
+        getCommandRegistry().registerCommand(new HaywireDummyCommand(game, dummySpawner));
 
-        getLogger().at(Level.INFO).log("Haywire setup complete — lobby and game state ready. "
-                + "Test dummies: /haywiredummy add animal 3 and /haywiredummy add farmer 1 (operator only).");
+        // Register the operator-only setup command for lobby pads.
+        // See HaywirePadCommand: stand where a pad should be and run
+        // /haywirepad set --role=animal (or --role=farmer).
+        getCommandRegistry().registerCommand(new HaywirePadCommand(game, gameConfigFile));
+
+        logInfo("Haywire setup complete — lobby and game state ready. "
+                + "Test dummies: /haywiredummy add --role=animal --count=3 and "
+                + "/haywiredummy add --role=farmer --count=1 (operator only). "
+                + "Set the pads with /haywirepad set --role=animal / --role=farmer (operator only).");
     }
 
     // start() runs after every plugin has finished setup, when the
     // server is ready for players. It opens the lobby and starts the
     // once-a-second tick that drives the lobby countdown, the
-    // scramble, and the match timer (see HaywireGame.tickOneSecond()).
+    // scramble, and the match timer (see HaywireGame.tickOneSecond()),
+    // and polls the lobby pads (see WorldBridge.pollPads()).
     //
-    // WHY A PLAIN JAVA TIMER?
-    // Hytale 0.8.0 DOES have a scheduler now: TaskRegistry gained
-    // scheduleAtFixedRate(Runnable, long, long, TimeUnit) in Update 8
-    // (verified in the real 0.8.0 JAR with javap — that method did
-    // not exist in 0.7.7, which is why the plain Java timer was used
-    // then). The tick still uses
-    // java.util.concurrent.ScheduledExecutorService in this
-    // version-bump commit, on purpose: the plain Java timer is
-    // proven (it runs on Alayna's machine), while the new
-    // TaskRegistry call's runtime behaviour — which thread it runs
-    // on, and when its registry is enabled — cannot be checked from
-    // the JAR alone and has not been tested on a live server yet.
-    // Moving the tick to TaskRegistry is a deliberate follow-up for
-    // the next phase, when teleport / world work lands and the
-    // thread the tick runs on starts to matter. Until then, the tick
-    // only changes lobby / game state and logs; it never touches the
-    // Hytale world directly. When teleport / role-card work lands
-    // (a later piece), that work must run on Hytale's server thread,
-    // not on this timer thread — that is marked as a TODO in
-    // HaywireGame.
+    // WHY TaskRegistry FIRST, WITH A FALLBACK?
+    // Hytale 0.8.0 has a scheduler: TaskRegistry.scheduleAtFixedRate
+    // (verified in the real 0.8.0 JAR with javap). It is the right
+    // home for the tick, because it is owned by the server: its
+    // tasks are cancelled when the plugin shuts down, and it runs on
+    // Hytale's own scheduler (a virtual-thread pool). But its
+    // admit() method throws RejectedExecutionException if the plugin
+    // is not enabled yet when the task is scheduled — and whether
+    // the plugin counts as "enabled" during start() could not be
+    // proven from the JAR alone. So start() tries TaskRegistry
+    // first, and if it refuses, falls back to the plain Java timer
+    // that is proven on Alayna's machine. Either way the tick runs,
+    // the plugin still starts, and the log says which timer is in
+    // use — that line is the thing to check on the live server.
+    // The tick itself never touches the world directly: pads are
+    // polled (reads only), and teleports / spawns go through
+    // world.execute(), so the tick thread is safe either way.
     @Override
     protected void start() {
         game.startLobby();
-        tickExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "haywire-tick");
-            thread.setDaemon(true);
-            return thread;
-        });
-        tickExecutor.scheduleAtFixedRate(() -> {
-            try {
-                game.tickOneSecond();
-            } catch (RuntimeException error) {
-                // A tick must never kill the timer: if one tick
-                // throws, log it and keep ticking next second.
-                // (Without this, one bug in a tick would silently
-                // stop every countdown and timer in the game.)
-                getLogger().at(Level.SEVERE).log("Haywire tick failed: " + error);
+        tickFuture = null;
+        tickExecutor = null;
+        try {
+            tickFuture = getTaskRegistry().scheduleAtFixedRate(this::tickOnce, 1, 1, TimeUnit.SECONDS);
+            logInfo("Haywire started — lobby is open. Tick runs on Hytale's TaskRegistry. "
+                    + "Stand on a pad to queue; for solo testing, use /haywiredummy add --role=animal --count=3 "
+                    + "and /haywiredummy add --role=farmer --count=1 (operator only).");
+        } catch (RejectedExecutionException error) {
+            // TaskRegistry refused (plugin not enabled yet, or the
+            // registry is shut down): fall back to the plain Java
+            // timer. Same tick, same behaviour, different owner.
+            tickExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "haywire-tick");
+                thread.setDaemon(true);
+                return thread;
+            });
+            tickExecutor.scheduleAtFixedRate(this::tickOnce, 1, 1, TimeUnit.SECONDS);
+            logInfo("Haywire started — lobby is open. TaskRegistry refused the tick (" + error.getMessage()
+                    + "), so the tick runs on a plain Java timer instead. "
+                    + "Stand on a pad to queue; for solo testing, use /haywiredummy add --role=animal --count=3 "
+                    + "and /haywiredummy add --role=farmer --count=1 (operator only).");
+        }
+    }
+
+    // One tick: advance the match by one second, then poll the
+    // lobby pads (pads only matter in LOBBY — WorldBridge checks
+    // the state itself). A tick must never kill the timer: if one
+    // tick throws, log it and keep ticking next second. (Without
+    // this, one bug in a tick would silently stop every countdown
+    // and timer in the game.)
+    private void tickOnce() {
+        try {
+            game.tickOneSecond();
+            if (worldBridge != null) {
+                worldBridge.pollPads();
             }
-        }, 1, 1, TimeUnit.SECONDS);
-        getLogger().at(Level.INFO).log("Haywire started — lobby is open. Stand on a pad to queue (pad detection is a later piece); "
-                + "for solo testing, use /haywiredummy add animal 3 and /haywiredummy add farmer 1 (operator only).");
+        } catch (RuntimeException error) {
+            getLogger().at(Level.SEVERE).log("Haywire tick failed: " + error);
+        }
     }
 
     // shutdown() runs when the server stops (or the plugin is reloaded).
     // Stop the tick timer first, so no tick can run while the game is
-    // being torn down, then log. There is no points data to save yet
-    // (points tracking is a later piece).
+    // being torn down, despawn any dummy bodies, then log. There is
+    // no points data to save yet (points tracking is a later piece).
     @Override
     protected void shutdown() {
+        if (tickFuture != null) {
+            tickFuture.cancel(false);
+            tickFuture = null;
+        }
         if (tickExecutor != null) {
             tickExecutor.shutdownNow();
             tickExecutor = null;
         }
-        getLogger().at(Level.INFO).log("Haywire shutting down — tick stopped, nothing to save yet.");
+        if (dummySpawner != null) {
+            dummySpawner.clearAll();
+        }
+        logInfo("Haywire shutting down — tick stopped, dummy bodies removed, nothing to save yet.");
     }
 
     // Getters, so later pieces (pad detection, tasks, pens) can reach
