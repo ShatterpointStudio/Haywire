@@ -414,24 +414,32 @@ farmer wins on the spot.
   as a passenger, using Hytale's own mount system — the client
   positions the chicken from the farmer every frame, so it is
   smooth (no teleport stepping) and visible in first person,
-  0.7 blocks in front and about chest height. A carried real
+  0.45 blocks in front and 0.72 blocks above the farmer's
+  feet — lowered and brought closer after live testing found
+  the old 0.7 / 1.2 offset far too high and strange in first
+  person. Both numbers are tunable in `farmer.json`
+  (`CarryMountForwardDistance` / `CarryMountHeight`, see
+  docs/CONFIG.md); restart after changing them. A carried real
   animal is also frozen (an effect) so they cannot run away;
   pressing the dismount key does not free them — struggle is
-  the way out. **The farmer's arms play the hold-a-block pose**
-  (arms out in front) for the whole carry: the "Block"
-  animation set is played directly on the farmer — **no item
-  is put in their inventory at all**, and no block is visible,
-  just the chicken in their hands. (An earlier version handed
-  them an invisible item; it showed in the inventory, so that
-  solution was scrapped.) When the carry ends — drop, pen,
-  break-free, match end, or shutdown — the pose stops and
-  their arms return to normal; their inventory was never
-  touched. The log prints the "Block" set's animation names
-  once on the first grab ("'Block' animation set entries:
-  ...") and which one is playing as the pose — send that line
-  if the pose does not show. If the chicken appears BEHIND
-  the farmer, or not in view in first person, say so — the
-  hand offset is a first guess that may need flipping/tuning.
+  the way out. **The farmer's arms play Haywire's own carry
+  pose** (both arms out in front, hands meeting under the
+  chicken) for the whole carry, in first person and third
+  person: the `Haywire_Carry` animation set is played
+  directly on the farmer — **no item is put in their
+  inventory at all**, and no block is visible, just the
+  chicken in their hands. (Earlier versions handed them an
+  invisible item — it showed in the inventory — and then
+  played the vanilla "Block" set directly, which showed no
+  pose at all live; both were scrapped.) When the carry
+  ends — drop, pen, break-free, match end, or shutdown —
+  the pose stops and their arms return to normal; their
+  inventory was never touched. The log should say "farmer
+  hold pose playing ('Haywire_Carry' / 'Carry', no item in
+  inventory)" once. If the arms still do not come up, or
+  the chicken sits too high/low or too far/close, say so —
+  the height and distance are the `farmer.json` numbers
+  above and are easy to tune.
   The farmer moves slower while carrying (0.75 by default,
   `CarrySpeedMultiplier` in `farmer.json`) — and slower still
   while the animal struggles (another 0.8 on top). The farmer's
@@ -733,14 +741,14 @@ than guessed.
     within 3 blocks and press Q — the same grab) and say so.
     Either way the chicken should ride in your hands as you
     walk, and you should feel slower (the carry slow). **Check the new carry look, too:** while you
-    carry, your arms should be out in front holding a
-    pose (arms out in front) with NO visible block — just the
-    chicken riding in your hands in front of you, visible in
-    first person, not teleporting along behind you and not
-    floating at your feet. Walk, turn, and run: the chicken
-    should ride smoothly with you, turning when you turn. If
-    it appears behind you instead, say so — the hand offset
-    sign may need flipping. **Check your inventory while
+    carry, your arms should be out in front in the carry
+    pose with NO visible block — just the chicken riding low
+    in your hands in front of you (0.45 blocks out, 0.72 up),
+    visible in first person without filling the view, and
+    arms-forward in third person too. Walk, turn, and run:
+    the chicken should ride smoothly with you, turning when
+    you turn. If the arms do not come up, or the chicken is
+    still too high, too far, or behind you, say so. **Check your inventory while
     carrying: there should be NO Haywire item in it** — the
     pose is played as an animation, not given as an item.
     **Check the log while carrying: it should NOT repeat

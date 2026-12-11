@@ -25,7 +25,6 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.EventTitleUtil;
 import com.hypixel.hytale.protocol.ClientCameraView;
 import com.hypixel.hytale.protocol.packets.camera.SetServerCamera;
-import com.hypixel.hytale.server.core.asset.type.itemanimation.config.ItemPlayerAnimations;
 import com.hypixel.hytale.protocol.packets.interface_.EventTitleStyle;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.CameraTracker;
@@ -406,15 +405,8 @@ public final class WorldBridge implements MatchListener {
     private String holdPoseFarmerId = null;
     private long holdPoseLastPlayedMs = 0;
 
-    // The animation name inside the vanilla "Block" set that
-    // is the hold pose, discovered from the asset at first
-    // grab and cached (see discoverHoldPoseAnimation). The
-    // names are not in the server JAR — they live in the
-    // base game assets — so they are read at runtime and
-    // logged once, like the carry wiggle set names.
-    private String holdPoseAnimationName = null;
-    private boolean holdPoseDiscoveryLogged = false;
     private boolean warnedHoldPose = false;
+    private boolean holdPoseLogged = false;
 
     // Lobby world names we already warned about, so a missing world
     // logs once instead of once a second, every second, forever.
@@ -2042,25 +2034,22 @@ public final class WorldBridge implements MatchListener {
     // enough that lag does not make grabs impossible.
     private static final double GRAB_RANGE = 3.0;
 
-    // HOLD POSE — the vanilla item-animation set whose idle
-    // animation is arms out in front, holding a block in both
-    // hands. Every vanilla block item references it via
-    // "PlayerAnimationsId": "Block", and cobblestone proved
-    // the pose plays live (2026-12-11). Haywire plays the set
-    // directly (see playHoldPose) instead of handing the
-    // farmer an item, so nothing ever appears in their
-    // inventory.
-    private static final String HOLD_POSE_ANIMATION_SET = "Block";
-
-    // Where a carried animal rides as the farmer's passenger
-    // (see mountCarry): 0.7 blocks in front of the farmer and
-    // 1.2 above their feet, in the farmer's own frame (forward
-    // is -Z, the same convention as Transform.getDirection).
-    // Higher and closer than the old teleport target, so the
-    // chicken is in view in first person instead of down where
-    // a held item renders.
-    static final float CARRY_MOUNT_FORWARD = -0.7f;
-    static final float CARRY_MOUNT_HEIGHT = 1.2f;
+    // HOLD POSE — Haywire's OWN item-animation set (see
+    // Server/Item/Animations/Haywire_Carry.json and
+    // Common/Characters/Animations/Haywire/Carry/). The
+    // previous build played the vanilla "Block" set directly
+    // and Alayna's live test (2026-12-11) showed no pose at
+    // all: that set's idle/looping entry is the ordinary
+    // held-item idle, not an arms-forward carry pose — the
+    // arms-out look while holding cobblestone comes from
+    // actually holding the item, not from that animation.
+    // So Haywire now ships a looping "Carry" animation whose
+    // keyframes put both arms forward, with separate
+    // third-person and first-person clips, and plays it
+    // directly (see playHoldPose). No item is ever handed to
+    // the farmer, so nothing appears in their inventory.
+    static final String HOLD_POSE_ANIMATION_SET = "Haywire_Carry";
+    static final String HOLD_POSE_ANIMATION_NAME = "Carry";
 
     // How many times the fast tick will put a dismounted
     // animal back in the farmer's hands during one carry
@@ -2400,6 +2389,8 @@ public final class WorldBridge implements MatchListener {
     // The hold pose stops here too (see stopHoldPose): a
     // carry ending for any reason must give the farmer their
     // normal arms back. No inventory item was ever given.
+    // (removeCarryEffects, below, does this plus unmounting.)
+
     // MOUNT-CARRY — the carried chicken rides in the farmer's
     // hands as a PASSENGER, using Hytale's own mount system
     // (the same mechanism as riding a horse or sitting in a
@@ -2415,6 +2406,24 @@ public final class WorldBridge implements MatchListener {
     // interpolation, so 10-20 teleports a second always look
     // steppy. Seat 1 is a passenger seat — seat 0 is the
     // driver, and a carried chicken must never steer.
+    // Where a carried animal rides, from farmer.json
+    // (CarryMountHeight / CarryMountForwardDistance — see
+    // FarmerConfig; defaults 0.72 up, 0.45 in front, lowered
+    // and brought closer after Alayna's 2026-12-11 live test
+    // found 1.2 / 0.7 far too high and strange in first
+    // person). Forward is -Z in the farmer's own frame, so
+    // the configured positive distance is negated here.
+    // Alayna can tune both numbers in farmer.json and
+    // restart — no code change needed.
+    private org.joml.Vector3f carryMountOffset() {
+        return new org.joml.Vector3f(0f,
+                (float) game.getFarmerConfig().carryMountHeight,
+                (float) -game.getFarmerConfig().carryMountForwardDistance);
+    }
+
+    // Put the carried animal on the farmer as a passenger
+    // (see the MOUNT-CARRY note above). Engine owns the
+    // passenger list — only MountedComponent is put here.
     private void mountCarry(String farmerId, String animalId) {
         PlayerRef farmerRef = playerRefOf(farmerId);
         if (farmerRef == null) {
@@ -2465,7 +2474,7 @@ public final class WorldBridge implements MatchListener {
                 // MountedComponent; so do we.
                 store.putComponent(animalEntity, MountedComponent.getComponentType(),
                         MountedComponent.forEntity(farmerEntity, 1, null,
-                                new org.joml.Vector3f(0f, CARRY_MOUNT_HEIGHT, CARRY_MOUNT_FORWARD),
+                                carryMountOffset(),
                                 MovementControllerType.Passenger));
                 playCarryWiggle(store, animalEntity, animalId);
                 log.accept("Haywire: carried animal is riding in the farmer's hands (mount).");
@@ -2609,7 +2618,7 @@ public final class WorldBridge implements MatchListener {
                     mountReasserts++;
                     store.putComponent(animalEntity, MountedComponent.getComponentType(),
                             MountedComponent.forEntity(farmerEntity, 1, null,
-                                    new org.joml.Vector3f(0f, CARRY_MOUNT_HEIGHT, CARRY_MOUNT_FORWARD),
+                                    carryMountOffset(),
                                     MovementControllerType.Passenger));
                     if (!mountDismountLogged) {
                         mountDismountLogged = true;
@@ -2786,50 +2795,36 @@ public final class WorldBridge implements MatchListener {
     }
 
     // HOLD POSE — the farmer's arms out in front while they
-    // carry an animal, playing the in-game hold-a-block pose
-    // (Alayna's request, live tests 2026-12-10/11).
+    // carry an animal (Alayna's request, live tests
+    // 2026-12-10/11).
     //
-    // HOW IT WORKS (verified against the real 0.8.0 JAR):
-    // the pose is an item-animation set, "Block" — every
-    // vanilla block item references it via
-    // "PlayerAnimationsId": "Block", and the client plays it
-    // (arms out, item in both hands) while such an item is
-    // held. The first version handed the farmer an invisible
-    // item with that set; the pose played, but the item was
-    // VISIBLE IN THE INVENTORY and Alayna rejected that
-    // (2026-12-11). There is no item flag that hides an item
-    // from the inventory (checked: the whole Item codec), so
-    // Haywire now plays the set DIRECTLY:
-    // AnimationUtils.playAnimation(farmer, AnimationSlot
-    // .Action, "Block", <animation name>, true, store) sends
-    // the PlayAnimation packet to everyone who can see the
-    // farmer, farmer included. CarryEverything (the mod
-    // Alayna shared) proves the pattern live: it plays its
-    // own looping carry set on the Action slot with empty
-    // hands, re-plays it about once a second while carrying,
-    // and stops it on release. Nothing on the server drives
-    // the held-item pose, so nothing overrides this packet;
-    // the once-a-second re-play (carryTick) covers players
-    // who walk into view mid-carry and any client-side clear
-    // from a click animation. No item ever enters the
-    // farmer's inventory, so there is nothing to take back
-    // and nothing stranded on logout.
+    // WHY HAYWIRE SHIPS ITS OWN ANIMATION: playing the
+    // vanilla "Block" set directly showed NO pose live
+    // (2026-12-11). That set's idle/looping entry is the
+    // ordinary held-item idle; the arms-out look while
+    // holding cobblestone comes from actually holding the
+    // item, and handing the farmer an item is ruled out —
+    // it shows in the inventory, which Alayna rejected.
+    // CarryEverything (the mod Alayna shared) proves the
+    // working structure: a custom ItemPlayerAnimations set
+    // with a looping carry entry (third-person, moving and
+    // first-person clips), played directly on
+    // AnimationSlot.Action and re-played about once a
+    // second. Haywire follows that structure with its own
+    // original keyframes (Server/Item/Animations/
+    // Haywire_Carry.json + Common/Characters/Animations/
+    // Haywire/Carry/Hold*.blockyanim — both arms pitched
+    // forward and angled in, forearms bent up, so the
+    // hands meet in front where the chicken rides).
+    // Nothing ever enters the farmer's inventory.
     //
-    // WHICH animation name inside "Block" is the hold pose?
-    // The names live in the base game assets, not the server
-    // JAR, so they are discovered at runtime from the asset
-    // (ItemPlayerAnimations.getAssetMap) and logged once —
-    // the same pattern as the carry wiggle set names. The
-    // idle entry is the pose; each entry also carries a
-    // moving variant, so one played animation covers standing
-    // and walking, exactly as when holding a block.
-
     // Play (or re-play) the hold pose on the farmer. Called
     // on GRABBED and then throttled to about once a second
-    // by carryTick while a carry is active. Safe to call for
-    // a dummy farmer (no-op — there is no player to pose).
-    // A failure logs once and moves on: the carry still
-    // works, just without the pose.
+    // by carryTick while a carry is active, so players who
+    // walk into view mid-carry see it too and a click
+    // animation cannot clear it for long. Safe to call for
+    // a dummy farmer (no-op). A failure logs once and moves
+    // on: the carry still works, just without the pose.
     private void playHoldPose(String farmerId) {
         if (farmerId == null || game.isDummy(farmerId)) {
             return;
@@ -2859,12 +2854,13 @@ public final class WorldBridge implements MatchListener {
                 if (store == null) {
                     return;
                 }
-                String animationName = discoverHoldPoseAnimation();
-                if (animationName == null) {
-                    return;
-                }
                 AnimationUtils.playAnimation(ref, AnimationSlot.Action,
-                        HOLD_POSE_ANIMATION_SET, animationName, true, store);
+                        HOLD_POSE_ANIMATION_SET, HOLD_POSE_ANIMATION_NAME, true, store);
+                if (!holdPoseLogged) {
+                    holdPoseLogged = true;
+                    log.accept("Haywire: farmer hold pose playing ('" + HOLD_POSE_ANIMATION_SET
+                            + "' / '" + HOLD_POSE_ANIMATION_NAME + "', no item in inventory).");
+                }
             } catch (RuntimeException error) {
                 if (!warnedHoldPose) {
                     warnedHoldPose = true;
@@ -2873,82 +2869,6 @@ public final class WorldBridge implements MatchListener {
                 }
             }
         });
-    }
-
-    // Find the hold-pose animation name inside the vanilla
-    // "Block" set, once, and cache it. Logs every entry once
-    // (name, looping, third-person file) so the live log
-    // shows the exact 0.8.0 names — after Alayna's test
-    // confirms the chosen name, this discovery can be
-    // replaced by the confirmed constant. Returns null (and
-    // logs once) when the set or a suitable entry is missing.
-    private String discoverHoldPoseAnimation() {
-        if (holdPoseAnimationName != null) {
-            return holdPoseAnimationName;
-        }
-        ItemPlayerAnimations set = ItemPlayerAnimations.getAssetMap()
-                .getAsset(HOLD_POSE_ANIMATION_SET);
-        if (set == null || set.getAnimations() == null || set.getAnimations().isEmpty()) {
-            if (!warnedHoldPose) {
-                warnedHoldPose = true;
-                log.accept("Haywire: the '" + HOLD_POSE_ANIMATION_SET + "' animation set was not found"
-                        + " — the farmer carries without the hold pose.");
-            }
-            return null;
-        }
-        java.util.Map<String, com.hypixel.hytale.protocol.ItemAnimation> animations = set.getAnimations();
-        if (!holdPoseDiscoveryLogged) {
-            holdPoseDiscoveryLogged = true;
-            StringBuilder listing = new StringBuilder();
-            animations.forEach((name, animation) -> listing.append(name)
-                    .append("(looping=").append(animation.looping)
-                    .append(", thirdPerson=").append(animation.thirdPerson).append(") "));
-            log.accept("Haywire: '" + HOLD_POSE_ANIMATION_SET + "' animation set entries: " + listing);
-        }
-        holdPoseAnimationName = chooseHoldPoseAnimation(animations);
-        if (holdPoseAnimationName == null) {
-            if (!warnedHoldPose) {
-                warnedHoldPose = true;
-                log.accept("Haywire: no idle/looping hold animation in the '" + HOLD_POSE_ANIMATION_SET
-                        + "' set — the farmer carries without the hold pose. Entries were logged above.");
-            }
-            return null;
-        }
-        log.accept("Haywire: farmer hold pose playing ('" + HOLD_POSE_ANIMATION_SET
-                + "' / '" + holdPoseAnimationName + "', no item in inventory).");
-        return holdPoseAnimationName;
-    }
-
-    // Which entry of an item-animation set is the held pose?
-    // Pure logic over names + looping flags, so the test
-    // harness can check it without a server: prefer an idle
-    // entry that loops, then any idle entry, then any
-    // looping entry. A one-shot swing is never the pose, so
-    // when nothing idle or looping exists this returns null
-    // rather than guessing.
-    public static String chooseHoldPoseAnimation(
-            java.util.Map<String, com.hypixel.hytale.protocol.ItemAnimation> animations) {
-        if (animations == null || animations.isEmpty()) {
-            return null;
-        }
-        String idle = null;
-        String looping = null;
-        for (java.util.Map.Entry<String, com.hypixel.hytale.protocol.ItemAnimation> entry
-                : animations.entrySet()) {
-            String name = entry.getKey();
-            boolean loops = entry.getValue() != null && entry.getValue().looping;
-            boolean isIdle = name != null && name.toLowerCase(java.util.Locale.ROOT).contains("idle");
-            if (isIdle && loops) {
-                return name;
-            }
-            if (isIdle && idle == null) {
-                idle = name;
-            }
-            if (loops && looping == null) {
-                looping = name;
-            }
-        }
-        return idle != null ? idle : looping;
     }
 
     // Stop the farmer's hold pose (drop, pen, break-free,

@@ -115,6 +115,8 @@ the plugin loaded and Hytale will create them from the defaults.
 |---|---|---|---|
 | `Speed` | `speed` | 1.15 | Farmer speed. Draft. |
 | `CarrySpeedMultiplier` | `carry_speed_multiplier` | 0.75 | Farmer speed while carrying an animal. |
+| `CarryMountHeight` | `carry_mount_height` | 0.72 | How high above the farmer's feet a carried animal rides, in blocks. Lowered from 1.2 after live testing (too high in first person). Clamped to 0–2. |
+| `CarryMountForwardDistance` | `carry_mount_forward_distance` | 0.45 | How far in front of the farmer a carried animal rides, in blocks (positive distance). Brought in from 0.7 after live testing. Clamped to 0–2. |
 | `RepairSeconds` | `repair_seconds` | 20 | Farmer repair time. **Post-V1 feature** — changing it does nothing yet. |
 
 ## Safety nets

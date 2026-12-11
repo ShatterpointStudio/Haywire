@@ -27,8 +27,9 @@ import com.hypixel.hytale.codec.builder.BuilderCodec;
 public final class FarmerConfig {
 
     // The codec Hytale uses to load and save this config as JSON.
-    // Three settings: "Speed" and "CarrySpeedMultiplier" are decimal
-    // numbers (Codec.DOUBLE); "RepairSeconds" is a whole number
+    // "Speed", "CarrySpeedMultiplier", "CarryMountHeight" and
+    // "CarryMountForwardDistance" are decimal numbers
+    // (Codec.DOUBLE); "RepairSeconds" is a whole number
     // (Codec.INTEGER). The defaults match farmer.yml exactly.
     public static final BuilderCodec<FarmerConfig> CODEC = BuilderCodec.builder(FarmerConfig.class, FarmerConfig::new)
             .append(new KeyedCodec<>("Speed", Codec.DOUBLE),
@@ -38,6 +39,14 @@ public final class FarmerConfig {
             .append(new KeyedCodec<>("CarrySpeedMultiplier", Codec.DOUBLE),
                     (config, value) -> config.carrySpeedMultiplier = value,
                     config -> config.carrySpeedMultiplier)
+            .add()
+            .append(new KeyedCodec<>("CarryMountHeight", Codec.DOUBLE),
+                    (config, value) -> config.carryMountHeight = value,
+                    config -> config.carryMountHeight)
+            .add()
+            .append(new KeyedCodec<>("CarryMountForwardDistance", Codec.DOUBLE),
+                    (config, value) -> config.carryMountForwardDistance = value,
+                    config -> config.carryMountForwardDistance)
             .add()
             .append(new KeyedCodec<>("RepairSeconds", Codec.INTEGER),
                     (config, value) -> config.repairSeconds = value,
@@ -56,6 +65,22 @@ public final class FarmerConfig {
     // 0.75 means "75% of normal farmer speed while carrying".
     // From farmer.yml: carry_speed_multiplier. Default: 0.75.
     public double carrySpeedMultiplier = 0.75;
+
+    // How high above the farmer's feet a carried animal rides
+    // in their hands, in blocks. Lowered from 1.2 to 0.72 after
+    // the live test (2026-12-11): 1.2 floated far too high in
+    // first person. Tune in farmer.json; restart to apply.
+    // From farmer.yml: carry_mount_height. Default: 0.72.
+    public double carryMountHeight = 0.72;
+
+    // How far in front of the farmer a carried animal rides,
+    // in blocks (always a positive distance; the code turns it
+    // into the mount system's forward direction). Brought in
+    // from 0.7 to 0.45 after the same live test: closer sits
+    // in the hands instead of floating out in the view.
+    // From farmer.yml: carry_mount_forward_distance.
+    // Default: 0.45.
+    public double carryMountForwardDistance = 0.45;
 
     // How long it takes the farmer to repair a damaged task, in seconds.
     // This is a POST-V1 feature (farmer repair is not in V1 at all),
@@ -81,6 +106,18 @@ public final class FarmerConfig {
         }
         if (carrySpeedMultiplier > 1.0) {
             carrySpeedMultiplier = 1.0;
+        }
+        if (carryMountHeight < 0.0) {
+            carryMountHeight = 0.0;
+        }
+        if (carryMountHeight > 2.0) {
+            carryMountHeight = 2.0;
+        }
+        if (carryMountForwardDistance < 0.0) {
+            carryMountForwardDistance = 0.0;
+        }
+        if (carryMountForwardDistance > 2.0) {
+            carryMountForwardDistance = 2.0;
         }
         if (repairSeconds < 1) {
             repairSeconds = 1;

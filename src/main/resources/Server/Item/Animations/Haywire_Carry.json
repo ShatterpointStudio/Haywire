@@ -1,0 +1,24 @@
+{
+  "Animations": {
+    "Carry": {
+      "Speed": 1,
+      "BlendingDuration": 0.12,
+      "Looping": true,
+      "ThirdPerson": "Characters/Animations/Haywire/Carry/Hold.blockyanim",
+      "ThirdPersonMoving": "Characters/Animations/Haywire/Carry/Hold.blockyanim",
+      "FirstPerson": "Characters/Animations/Haywire/Carry/Hold_FPS.blockyanim"
+    }
+  },
+  "WiggleWeights": {
+    "X": 0,
+    "XDeceleration": 0.15,
+    "Y": 0,
+    "YDeceleration": 0.15,
+    "Z": 0,
+    "ZDeceleration": 0.15,
+    "Pitch": 0,
+    "PitchDeceleration": 0.15,
+    "Roll": 0,
+    "RollDeceleration": 0.15
+  }
+}
