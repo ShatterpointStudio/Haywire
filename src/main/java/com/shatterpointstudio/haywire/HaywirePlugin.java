@@ -19,6 +19,8 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.world.DummySpawner;
 import com.shatterpointstudio.haywire.world.HaywireGrabSystem;
+import com.hypixel.hytale.server.core.modules.interaction.interaction.config.Interaction;
+import com.shatterpointstudio.haywire.world.HaywireClickInteraction;
 import com.shatterpointstudio.haywire.world.WorldBridge;
 
 import javax.annotation.Nonnull;
@@ -127,7 +129,7 @@ public class HaywirePlugin extends JavaPlugin {
     // reads it as riding along, not blinking (the old 1-second
     // glue is still there underneath as the safety net — see
     // WorldBridge.pollPens).
-    private static final long FAST_TICK_PERIOD_MILLIS = 100;
+    private static final long FAST_TICK_PERIOD_MILLIS = 50;
     private ScheduledFuture<?> fastTickFuture;
     private ScheduledExecutorService fastTickExecutor;
 
@@ -282,6 +284,20 @@ public class HaywirePlugin extends JavaPlugin {
         // ON — the Q pickup action below works with PvP off.
         getEntityStoreRegistry().registerSystem(new HaywireGrabSystem(game, log));
 
+        // The farmer's mouse clicks: left-click grab and
+        // right-click drop are interactions, not input actions
+        // (0.8.0 has no mouse keycode — see
+        // HaywireClickInteraction). Register both interaction
+        // types and hand them their callbacks; WorldBridge sets
+        // them on the farmer's entity for each match.
+        getCodecRegistry(Interaction.CODEC).register(
+                HaywireClickInteraction.Grab.ID, HaywireClickInteraction.Grab.class,
+                HaywireClickInteraction.Grab.CODEC);
+        getCodecRegistry(Interaction.CODEC).register(
+                HaywireClickInteraction.Drop.ID, HaywireClickInteraction.Drop.class,
+                HaywireClickInteraction.Drop.CODEC);
+        HaywireClickInteraction.setHandlers(worldBridge::clickGrab, worldBridge::clickDrop, log);
+
         // Listen for the real press key: the Haywire_Press server
         // input action (F by default). See WorldBridge for the
         // honesty note: the action is declared in the asset pack
@@ -333,8 +349,8 @@ public class HaywirePlugin extends JavaPlugin {
                 + "Set task stations with /haywiretask add --name=<name> (operator only, standing on the farm). "
                 + "Press F at a task station to press the skill-check (rebindable in Settings -> Controls as 'Haywire Press'; "
                 + "/haywirepress is the fallback that always works). "
-                + "As the farmer, left-click an animal (farm world PvP must be ON) or press Q near one to grab it, "
-                + "carry it to the coop to pen it, press G to put it down; a carried animal struggles with F. "
+                + "As the farmer, left-click near an animal (or press Q) to grab it, "
+                + "carry it to the coop to pen it, right-click (or G) to put it down; a carried animal struggles with F. "
                 + "Hold F at the coop for 5 seconds to rescue penned animals. "
                 + "Skip the current timed stage while testing with /haywireskip (operator only, test only).");
     }
@@ -389,7 +405,8 @@ public class HaywirePlugin extends JavaPlugin {
                     + "Stand on a pad to queue; for solo testing, use /haywiredummy add --role=animal --count=3 "
                     + "and /haywiredummy add --role=farmer --count=1 (operator only).");
         }
-        // The fast tick (100 ms): smooth carrying and smooth
+        // The fast tick (50 ms): mount re-assert, NPC position
+        // refresh, fallback carry glue and prop dummy walking
         // dummy walking (see WorldBridge.carryTick). Same
         // TaskRegistry-first, plain-Java-fallback pattern as the
         // 1-second tick above, and the same promise — the plugin

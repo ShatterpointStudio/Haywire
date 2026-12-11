@@ -6,3 +6,5 @@ server.haywire.drop.name = Haywire Drop
 server.haywire.drop.description = Put down the animal you are carrying (farmer only).
 server.haywire.hold.name = Haywire Hold
 server.haywire.hold.description = Hold to rescue a penned Haywire animal at the coop.
+server.items.Haywire_CarryHands.name = Carry Hands
+server.npcRoles.Haywire_Dummy_Chicken.name = Dummy Chicken

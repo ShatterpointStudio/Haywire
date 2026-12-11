@@ -61,10 +61,10 @@ server). This commit adds the lobby and game state on top of it:
   live-session props only: they deliberately do **not** carry a
   `PersistentModel` component, so a body can never be saved into
   the world and come back after a restart (a bug found live on
-  2026-12-10). **Dummy chickens wander:** during a match, a free
-  dummy animal roams slowly around the farm animal spawn (random
-  target within 8 blocks, 2–5 second pauses) so the farmer has a
-  moving target to grab. Dummy farmers never wander.
+  2026-12-10). **Dummy chickens are real NPCs:** during a match
+  a free dummy animal walks, turns and animates like a regular
+  chicken mob, wandering around the farm animal spawn, so the
+  farmer has a moving target to grab. Dummy farmers never wander.
 - **Queue chat messages:** stepping on a pad tells you in chat
   ("you joined the queue as Animal (1/9 queued)"), switching pads
   sends one message with your new role, stepping off tells you
@@ -106,12 +106,13 @@ server). This commit adds the lobby and game state on top of it:
   test harness fallback (see [docs/TESTING.md](docs/TESTING.md)).
 
 - **Pens, rescue and struggle:** the farmer grabs one animal at a
-  time — left-click (through the damage pipeline; the farm world's
-  PvP must be ON) or Q near one ("Haywire Pickup", rebindable) —
-  carries them to the coop (penning is automatic on arrival; the
-  coop is set in-game with `/haywirepen set`, operator only) or
-  sets them down with G ("Haywire Drop" — right-click has no
-  server event in normal play, so G is the V1 drop key). A carried
+  time — left-click near one (or Q, "Haywire Pickup", rebindable;
+  no PvP needed) — carries them in their hands (the animal rides
+  as a passenger, like a boat/minecart seat, so it moves smoothly
+  with the farmer; the farmer's arms play the hold pose with no
+  visible block) to the coop (penning is automatic on arrival;
+  the coop is set in-game with `/haywirepen set`, operator only)
+  or sets them down with right-click (or G, "Haywire Drop"). A carried
   animal is frozen and struggles with a skill-check: 4 good F
   presses in a row break them free, a press at the wrong moment
   resets progress to 0, and struggling slows the farmer. A

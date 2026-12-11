@@ -11,11 +11,16 @@ import com.hypixel.hytale.server.core.asset.type.model.config.ModelAsset;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.PropComponent;
-import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.Invulnerable;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.npc.NPCPlugin;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
+import com.hypixel.hytale.server.npc.role.support.StateSupport;
+import it.unimi.dsi.fastutil.Pair;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.RolePreference;
@@ -38,7 +43,21 @@ import java.util.function.Consumer;
 // the body is only there so a solo tester can SEE the flow
 // (pad -> spawn) instead of only reading about it in the log.
 //
-// HOW A BODY IS BUILT (all verified against the real 0.8.0 JAR):
+// DUMMY ANIMALS ARE REAL NPCS (2026-12-11): a dummy chicken is
+// spawned through NPCPlugin with Haywire's own role
+// (Server/NPC/Roles/Haywire/Haywire_Dummy_Chicken.json,
+// Appearance "Chicken"), so it walks, turns and animates like
+// a regular mob — steering, velocity, gravity and the walk
+// cycle are the engine's, not ours. Idle on the pad, Wander
+// around the farm spawn, Held while carried/penned. If the
+// NPC spawn fails (role did not load), or the configured model
+// is not Chicken, or the dummy is the farmer, the prop body
+// below is the fallback. NPC bodies can persist in a world
+// save if the server stops mid-match (NPCComponent has a save
+// codec) — clearAll on match end/shutdown is the cleanup, and
+// a leftover chicken can be removed in game.
+//
+// HOW A PROP BODY IS BUILT (all verified against the real 0.8.0 JAR):
 // Hytale's world is an ECS — an "entity component system". An
 // entity is just a bag of components (small pieces of data), and
 // the server's systems do things with entities that have the
@@ -165,8 +184,23 @@ public final class DummySpawner {
     // One visible body: which world it lives in, which entity it
     // is, and which role it stands for (so it can be moved to the
     // right farm spawn when the match starts).
-    private record Body(Ref<EntityStore> ref, World world, RolePreference role) {
+    private record Body(Ref<EntityStore> ref, World world, RolePreference role, boolean npc) {
     }
+
+    // The NPC role dummy ANIMAL bodies use (see the header
+    // comment): a real mob that walks, turns and animates like
+    // a regular chicken. The role asset ships in the asset
+    // pack at Server/NPC/Roles/Haywire/Haywire_Dummy_Chicken.json
+    // — the role name is the file name, the same rule as the
+    // morph effect and the input actions.
+    static final String DUMMY_CHICKEN_ROLE = "Haywire_Dummy_Chicken";
+
+    // The role's states (see the role JSON): Idle stands still
+    // on the pad, Wander walks in a circle around the leash
+    // point, Held stands still while carried or penned.
+    public static final String STATE_IDLE = "Idle";
+    public static final String STATE_WANDER = "Wander";
+    public static final String STATE_HELD = "Held";
 
     private final GameConfig config;
     private final Consumer<String> log;
@@ -174,45 +208,11 @@ public final class DummySpawner {
     // dummy id -> its body, for every dummy that currently has one.
     private final Map<String, Body> bodies = new HashMap<>();
 
-    // dummy id -> where its body was last put (pad, farm spawn, a
-    // wander target, the farmer's side, the coop). This is the
-    // body's LAST KNOWN position, not a live read: a prop's
-    // TransformComponent is only trustworthy on its world thread,
-    // so the world side (WorldBridge) asks here instead — for the
-    // Q-grab range check ("how far is that dummy chicken from
-    // the farmer?") and for the carry glue ("is the carried dummy
-    // still next to the farmer?"). Updated on every spawn and
-    // every move. Forgotten when the body is removed.
+    // dummy id -> where its body was last put (pad, farm spawn,
+    // the coop), refreshed from the live transform for NPC
+    // bodies (they move themselves — see refreshNpcPositions).
+    // Used for the grab range check. Forgotten on removal.
     private final Map<String, Vector3d> bodyPositions = new HashMap<>();
-
-    // dummy id -> seconds left to wait before its next wander
-    // move. This counts FAST TICKS now (see wanderStep): the
-    // fast tick runs every 100 milliseconds, so 10 ticks is one
-    // second, and a pause of 20-50 fast ticks is 2-5 seconds.
-    // While this is above 0 the dummy stands still; when it hits
-    // 0 the dummy picks a new wander target (see wanderTargets)
-    // and this is refilled. Only free dummy ANIMALS wander
-    // (see wanderStep).
-    private final Map<String, Integer> wanderPauses = new HashMap<>();
-
-    // dummy id -> the spot it is currently walking to. A dummy
-    // with no target (or one it has reached) picks a new random
-    // target around the farm spawn; each fast tick it steps a
-    // little closer, so the walk is smooth instead of one blink.
-    // Forgotten when the body is removed or the match ends.
-    private final Map<String, Vector3d> wanderTargets = new HashMap<>();
-
-    // How far a wandering dummy steps in one fast tick (100 ms).
-    // 0.35 blocks per tick is about 3.5 blocks a second — a
-    // chicken's unhurried walk, a little slower than a player.
-    // Pure maths, so the test harness can check it without a
-    // server (see stepToward).
-    static final double WANDER_STEP_BLOCKS = 0.35;
-
-    // Random numbers for the wander: target direction, distance,
-    // and pause length. One Random for the whole spawner, so the
-    // wander is not re-seeded (and not identical) every tick.
-    private final java.util.Random wanderRandom = new java.util.Random();
 
     // Model asset ids we already warned about, so a bad id logs
     // once instead of once per dummy.
@@ -281,6 +281,17 @@ public final class DummySpawner {
             }
             return;
         }
+        // Dummy ANIMALS with the Chicken model are real NPCs
+        // (see the header comment): they walk, turn and animate
+        // like regular mobs. Any other model, and the farmer,
+        // keep the prop body below. If the NPC spawn fails
+        // (role asset did not load — check the log for [NPC]
+        // FAIL lines at startup), fall back to the prop body so
+        // the dummy is still visible and testable.
+        if (preference == RolePreference.ANIMAL && "Chicken".equals(assetId)
+                && spawnNpcNow(dummyId, preference, world, position)) {
+            return;
+        }
         try {
             Model model = Model.createScaledModel(asset, 1.0f);
             EntityStore entityStore = world.getEntityStore();
@@ -294,11 +305,9 @@ public final class DummySpawner {
             holder.addComponent(NetworkId.getComponentType(), new NetworkId(entityStore.takeNextNetworkId()));
             holder.addComponent(PropComponent.getComponentType(), PropComponent.get());
             Ref<EntityStore> ref = store.addEntity(holder, AddReason.SPAWN);
-            bodies.put(dummyId, new Body(ref, world, preference));
+            bodies.put(dummyId, new Body(ref, world, preference, false));
             bodyPositions.put(dummyId, new Vector3d(position));
-            // First wander pause, in fast ticks (100 ms each):
-            // 20-50 ticks is 2-5 seconds of standing still.
-            wanderPauses.put(dummyId, 20 + wanderRandom.nextInt(31));
+            // 40-100 ticks is 2-5 seconds of standing still.
             log.accept("Haywire: test dummy " + dummyId + " now has a visible body (" + assetId
                     + ") at the " + (preference == RolePreference.FARMER ? "farmer" : "animal") + " pad.");
         } catch (RuntimeException error) {
@@ -308,13 +317,118 @@ public final class DummySpawner {
         }
     }
 
+    // Spawn a dummy animal as a real NPC chicken, on the world
+    // thread. Returns true when the NPC is in the world. The
+    // NPC starts Idle (standing on the pad); WorldBridge
+    // switches it to Wander at scramble and Held while carried
+    // or penned (see setBodyState). Invulnerable + the role's
+    // KnockbackScale 0 mean clicks and falls cannot hurt or
+    // shove it — it is a test stand-in, not a mob to fight.
+    private boolean spawnNpcNow(String dummyId, RolePreference preference, World world, Vector3d position) {
+        try {
+            Store<EntityStore> store = world.getEntityStore().getStore();
+            Pair<Ref<EntityStore>, ?> spawned = NPCPlugin.get().spawnNPC(
+                    store, DUMMY_CHICKEN_ROLE, null, new Vector3d(position), new Rotation3f());
+            Ref<EntityStore> ref = spawned == null ? null : spawned.first();
+            if (ref == null || !ref.isValid()) {
+                log.accept("Haywire: the dummy chicken NPC (role " + DUMMY_CHICKEN_ROLE
+                        + ") did not spawn — falling back to a prop body. "
+                        + "Check the startup log for [NPC] FAIL lines.");
+                return false;
+            }
+            store.putComponent(ref, Invulnerable.getComponentType(), Invulnerable.INSTANCE);
+            bodies.put(dummyId, new Body(ref, world, preference, true));
+            bodyPositions.put(dummyId, new Vector3d(position));
+            log.accept("Haywire: test dummy " + dummyId
+                    + " now has a visible body (NPC chicken) at the animal pad.");
+            return true;
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not spawn an NPC body for test dummy " + dummyId
+                    + " (" + error + ") — falling back to a prop body.");
+            return false;
+        }
+    }
+
+    // Is this dummy's body a real NPC (true) or a prop (false)?
+    public boolean isNpcBody(String dummyId) {
+        Body body = bodies.get(dummyId);
+        return body != null && body.npc();
+    }
+
+    // The entity ref of a dummy's body, or null. Used by the
+    // mount-carry in WorldBridge (a carried dummy rides the
+    // farmer as a passenger, like a carried real player).
+    public Ref<EntityStore> bodyRef(String dummyId) {
+        Body body = bodies.get(dummyId);
+        return body == null ? null : body.ref();
+    }
+
+    // Switch an NPC dummy's state (Idle / Wander / Held — see
+    // the role JSON). A prop body has no states, so this is a
+    // no-op for props. Deferred to the world thread, like
+    // every entity change here.
+    public void setBodyState(String dummyId, String state) {
+        Body body = bodies.get(dummyId);
+        if (body == null || !body.npc() || state == null) {
+            return;
+        }
+        World world = body.ref() != null && body.ref().isValid()
+                ? body.ref().getStore().getExternalData().getWorld() : body.world();
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = body.ref();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                StateSupport support = store.getComponent(ref, StateSupport.getComponentType());
+                if (support != null) {
+                    support.setState(ref, state, null, store);
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not set dummy " + dummyId + " to state " + state + ": " + error);
+            }
+        });
+    }
+
+    // Refresh the tracked position of every NPC body from its
+    // live transform. An NPC moves itself, so the map would
+    // otherwise go stale and the Q/click grab range check
+    // would aim at where the chicken WAS. Called on the fast
+    // tick; the reads run on each body's world thread and
+    // update the map for the next tick.
+    public void refreshNpcPositions() {
+        for (Map.Entry<String, Body> entry : bodies.entrySet()) {
+            Body body = entry.getValue();
+            if (!body.npc()) {
+                continue;
+            }
+            String dummyId = entry.getKey();
+            World world = body.ref() != null && body.ref().isValid()
+                    ? body.ref().getStore().getExternalData().getWorld() : body.world();
+            world.execute(() -> {
+                try {
+                    Ref<EntityStore> ref = body.ref();
+                    if (ref == null || !ref.isValid()) {
+                        return;
+                    }
+                    TransformComponent transform = ref.getStore().getComponent(
+                            ref, TransformComponent.getComponentType());
+                    if (transform != null) {
+                        bodyPositions.put(dummyId, new Vector3d(transform.getPosition()));
+                    }
+                } catch (RuntimeException ignored) {
+                    // A stale position for one tick is harmless.
+                }
+            });
+        }
+    }
+
     // Remove one dummy's body, if it has one. Called when a dummy
     // is removed (HaywireDummyCommand).
     public void removeDummy(String dummyId) {
         Body body = bodies.remove(dummyId);
         bodyPositions.remove(dummyId);
-        wanderPauses.remove(dummyId);
-        wanderTargets.remove(dummyId);
         if (body == null) {
             return;
         }
@@ -337,15 +451,11 @@ public final class DummySpawner {
     public void clearAll() {
         if (bodies.isEmpty()) {
             bodyPositions.clear();
-            wanderPauses.clear();
-            wanderTargets.clear();
             return;
         }
         Map<String, Body> copy = new HashMap<>(bodies);
         bodies.clear();
         bodyPositions.clear();
-        wanderPauses.clear();
-        wanderTargets.clear();
         for (Body body : copy.values()) {
             body.world().execute(() -> removeNow(body));
         }
@@ -449,98 +559,6 @@ public final class DummySpawner {
         });
     }
 
-    // One step toward a target: the position maxStep blocks
-    // along the straight line from "from" to "to", or "to"
-    // itself when it is closer than maxStep. Pure maths, so the
-    // test harness can check it without a server: a step never
-    // overshoots, a step from a spot to itself stays put, and a
-    // step with a zero or negative maxStep stays put too. Public
-    // on purpose: the harness lives outside this package.
-    public static Vector3d stepToward(Vector3d from, Vector3d to, double maxStep) {
-        if (from == null || to == null || maxStep <= 0) {
-            return from == null ? null : new Vector3d(from);
-        }
-        double dx = to.x() - from.x();
-        double dy = to.y() - from.y();
-        double dz = to.z() - from.z();
-        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (distance <= maxStep || distance == 0) {
-            return new Vector3d(to);
-        }
-        double scale = maxStep / distance;
-        return new Vector3d(from.x() + dx * scale, from.y() + dy * scale, from.z() + dz * scale);
-    }
-
-    // One fast tick (100 ms) of wandering, for the FREE dummy
-    // animals in this match (passed in by WorldBridge.carryTick
-    // — this class does not know the match state, so the caller
-    // decides who is free). Called ten times a second, in
-    // PLAYING only.
-    //
-    // Each wandering dummy either waits (its pause has not run
-    // out yet), picks a new target (a random direction and a
-    // random distance from 2 blocks out to DummyWanderRadius
-    // from the farm animal spawn, at the spawn's height), or
-    // takes one small step toward its target (at most
-    // WANDER_STEP_BLOCKS — see stepToward). When it arrives
-    // (within one step of the target) it waits 2-5 seconds
-    // before the next target. The Y stays the spawn's Y — the
-    // farm is flat in V1, and a dummy that wandered up or down
-    // would sink or float. Dummies whose farm spawn was never
-    // set do not wander (there is no centre to wander around,
-    // and a body must never be sent to the 0, 0, 0 placeholder).
-    // Dummy farmers are never passed in, so they never wander.
-    public void wanderStep(Set<String> freeAnimalDummyIds) {
-        if (freeAnimalDummyIds == null || freeAnimalDummyIds.isEmpty()) {
-            return;
-        }
-        Vector3d spawn = config.farmSpawnPosition(false);
-        if (spawn == null) {
-            return;
-        }
-        double radius = config.dummyWanderRadius;
-        for (String dummyId : freeAnimalDummyIds) {
-            Body body = bodies.get(dummyId);
-            if (body == null || body.role() != RolePreference.ANIMAL) {
-                continue;
-            }
-            int pause = wanderPauses.getOrDefault(dummyId, 0);
-            if (pause > 0) {
-                wanderPauses.put(dummyId, pause - 1);
-                continue;
-            }
-            Vector3d target = wanderTargets.get(dummyId);
-            Vector3d current = bodyPositions.get(dummyId);
-            if (current == null) {
-                current = new Vector3d(spawn);
-                bodyPositions.put(dummyId, new Vector3d(current));
-            }
-            if (target == null) {
-                double angle = wanderRandom.nextDouble() * Math.PI * 2;
-                double distance = 2 + wanderRandom.nextDouble() * Math.max(0, radius - 2);
-                target = new Vector3d(
-                        spawn.x() + Math.cos(angle) * distance,
-                        spawn.y(),
-                        spawn.z() + Math.sin(angle) * distance);
-                wanderTargets.put(dummyId, target);
-            }
-            Vector3d next = stepToward(current, target, WANDER_STEP_BLOCKS);
-            bodyPositions.put(dummyId, new Vector3d(next));
-            World targetWorld = body.world();
-            World namedWorld = WorldBridge.resolveFarmWorld(config, log);
-            if (namedWorld != null) {
-                targetWorld = namedWorld;
-            }
-            moveBodyNow(body, next, targetWorld);
-            if (next.distance(target) < 0.01) {
-                // Arrived: stand still for 2-5 seconds (20-50
-                // fast ticks), then pick a new target.
-                wanderTargets.remove(dummyId);
-                wanderPauses.put(dummyId, 20 + wanderRandom.nextInt(31));
-            }
-        }
-    }
-
     // Move every dummy body to its farm spawn when the match starts,
     // so the bodies follow the same flow as real players (pad ->
     // farm). Called by WorldBridge.onScrambleStarted.
@@ -590,13 +608,34 @@ public final class DummySpawner {
             }
             Vector3d finalSpawn = new Vector3d(spawn);
             bodyPositions.put(dummyId, new Vector3d(finalSpawn));
-            // Pause 2-5 seconds (20-50 fast ticks) before the
-            // first wander, so the dummies stand at the spawn for
+            // Pause 2-5 seconds (40-100 fast ticks) before the
             // a moment instead of walking off the instant the
             // match starts. Same length as the pause after
-            // arriving at a target (see wanderStep).
-            wanderPauses.put(dummyId, 20 + wanderRandom.nextInt(31));
             moveBodyNow(body, finalSpawn, targetWorld);
+            if (body.npc()) {
+                // The NPC walks around its leash point (the farm
+                // animal spawn) in the Wander state, like a
+                // regular mob. The leash lives on NPCComponent
+                // in 0.8.0; set it on the world thread, after
+                // the teleport above has been queued.
+                body.world().execute(() -> {
+                    try {
+                        Ref<EntityStore> ref = body.ref();
+                        if (ref == null || !ref.isValid()) {
+                            return;
+                        }
+                        NPCComponent npc = ref.getStore().getComponent(
+                                ref, NPCComponent.getComponentType());
+                        if (npc != null) {
+                            npc.setLeashPoint(new Vector3d(finalSpawn));
+                        }
+                    } catch (RuntimeException ignored) {
+                        // WanderInCircle still walks around its
+                        // spawn point without a leash update.
+                    }
+                });
+                setBodyState(dummyId, STATE_WANDER);
+            }
             log.accept("Haywire: moving test dummy " + dummyId + " to the farm spawn ("
                     + Math.round(finalSpawn.x() * 10.0) / 10.0 + ", "
                     + Math.round(finalSpawn.y() * 10.0) / 10.0 + ", "

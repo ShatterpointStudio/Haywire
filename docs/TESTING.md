@@ -398,46 +398,36 @@ farmer wins on the spot.
 **How it works (V1):**
 - **Grab.** The farmer picks an animal up, one at a time. Two
   ways, and they do exactly the same thing:
-  1. **Left-click the animal.** A melee swing reaches the server
-     as a Damage event, and the plugin turns a farmer-on-animal
-     hit into a grab instead of a hurt — nobody takes damage in
-     Haywire. **This only works when the farm world's PvP is ON.**
-     EntitysRealm's trial maps have PvP on for the same reason,
-     and without it no damage events are created at all. If the
-     farmer left-clicks and nothing happens, check the log: the
-     plugin logs its first 5 damage events ("Haywire grab:
-     damage event #1 seen ..."). If no such line ever appears
-     when the farmer swings, PvP is off in the farm world — turn
-     it on in the world config and try again.
+  1. **Left-click near the animal.** The farmer's own entity
+     carries Haywire grab/drop interactions for the match, so
+     a left click grabs the nearest FREE animal within 3
+     blocks — real or dummy, **no PvP needed**. (The old
+     damage-event left-click needed farm-world PvP on and
+     could never grab a dummy; the log line "Haywire:
+     left-click grab interaction seen #1" proves clicks are
+     reaching Haywire.)
   2. **Press Q near an animal** ("Haywire Pickup", Q by default,
-     rebindable in Settings → Controls). Q grabs the nearest FREE
-     animal within 3 blocks. Q works even with PvP off, because
-     it needs no damage event at all — and it is the ONLY way to
-     grab a dummy chicken: a dummy body is a prop, not a player,
-     so a left-click on one never produces a Damage event with a
-     player target. If the farmer is already carrying someone, Q
-     says so — one animal at a time.
-- **Carry.** A carried animal is frozen in place (an effect, so
-  they cannot run away while carried) and rides with the
-  farmer — glued to the farmer's hands, 0.8 blocks in front of
-  them and about chest height, updated ten times a second, so
-  the chicken moves smoothly with the farmer instead of
-  teleporting along once a second (the old 1-second glue is
-  still there underneath as a safety net). **The farmer also
-  holds a block while carrying:** the moment they grab an
-  animal, they are handed one cobblestone in their hotbar and
-  that slot becomes the active one, so their arms play the
-  in-game hold-a-block pose — arms out in front, item in both
-  hands — for the whole carry. The chicken sits just above the
-  hands, so from the side it reads as carrying the chicken.
-  When the carry ends — drop, pen, break-free, match end, or
-  server shutdown — the cobblestone is taken back and whatever
+     rebindable) — the same grab, kept as a fallback. If the
+     farmer is already carrying someone, grabbing says so —
+     one animal at a time.
+- **Carry.** The carried animal rides **in the farmer's hands**
+  as a passenger, using Hytale's own mount system — the client
+  positions the chicken from the farmer every frame, so it is
+  smooth (no teleport stepping) and visible in first person,
+  0.7 blocks in front and about chest height. A carried real
+  animal is also frozen (an effect) so they cannot run away;
+  pressing the dismount key does not free them — struggle is
+  the way out. **The farmer's arms play the hold-a-block pose**
+  (arms out in front) for the whole carry: they are handed an
+  invisible Haywire item with the "Block" animation set — the
+  pose plays, but **no block is visible**, just the chicken in
+  their hands. When the carry ends — drop, pen, break-free,
+  match end, or shutdown — the item is taken back and whatever
   was in that hotbar slot before (and whichever slot was active
-  before) is put back exactly. **Honest notes:** the farmer
-  visibly holds a cobblestone block as well as the chicken —
-  that is the trade-off of using a real held item to trigger
-  the pose, and the hold pose itself has not been seen live
-  yet. The farmer moves slower while carrying (0.75 by default,
+  before) is put back exactly. If the chicken appears BEHIND
+  the farmer, or not in view in first person, say so — the
+  hand offset is a first guess that may need flipping/tuning.
+  The farmer moves slower while carrying (0.75 by default,
   `CarrySpeedMultiplier` in `farmer.json`) — and slower still
   while the animal struggles (another 0.8 on top). The farmer's
   base speed is 1.15 (`Speed` in `farmer.json`), applied for
@@ -447,12 +437,9 @@ farmer wins on the spot.
   `Haywire_Farmer_Speed.json` (1.15) and
   `Haywire_Struggle_Slow.json` (0.8) must be kept in step with
   `farmer.json` BY HAND. See docs/CONFIG.md.
-- **Drop.** Press **G** ("Haywire Drop", G by default,
-  rebindable). The plan says right-click to set down — but
-  right-click has no server event in normal play (it only fires
-  with a visible cursor), so G is the V1 drop key until a
-  Use/secondary input action is ever verified. The animal is free
-  again, where they stand.
+- **Drop.** **Right-click** (or press **G**, "Haywire Drop",
+  rebindable — the same drop, kept as a fallback). The animal
+  is free again, where they stand.
 - **Pen.** The farmer walks a carried animal into the coop, and
   penning is **automatic on arrival** — no extra key. The coop
   holds as many animals as you want (unlimited). The farmer banks
@@ -512,11 +499,9 @@ The coop is set up before any match, standing on the farm:
   ending the match. A real match never pens anyone this way.
 
 **What is NOT real yet (honest list):**
-- Right-click to set down is **G in V1**, not right-click — see
-  Drop, above. The plan's right-click stays the goal; G is the
-  honest stand-in until a secondary input action is verified.
-- Left-click grabs need **PvP on** in the farm world — see Grab,
-  above. Q always works, with PvP on or off.
+- Mouse clicks are new and unverified live: if left/right
+  click do nothing, check the log for "left-click grab
+  interaction seen" — and Q/G always work as fallbacks.
 - There is **no per-animal pen yet** — V1 has just the one coop.
   Each animal type gets its own pen in a later piece.
 - The struggle slow (0.8) has **no config entry yet** — it is a
@@ -559,25 +544,21 @@ Then a dummy gets a visible body:
   clients about a move when a Teleport is added. That was fixed
   in the 2026-12-10 bug-fix push; the live server is still the
   final check that the bodies visibly move.)
-- **Dummy chickens wander (new):** during a match, a free dummy
-  animal roams slowly around the farm animal spawn — a random
-  target within 8 blocks (`DummyWanderRadius` in config.json),
-  then a walk there in small steps of at most 0.35 blocks, ten
-  steps a second, then a pause of 2–5 seconds before the next
-  target. That is ALL the behaviour there is: no task-doing, no
-  escaping, no rescuing, no points, no chasing or fleeing. A
-  dummy farmer never wanders — it stands still, as before. A
-  carried or penned dummy never wanders either: it travels with
-  the farmer, or waits in the coop. **Honest note:** the walk is
-  still Teleport moves under the hood — a prop body has no walk
-  cycle, so the legs do not animate and the body glides instead
-  of stepping — but the steps are small and ten times a second,
-  so it should read as walking across the farm, not blinking
-  between spots (the old version blinked to a new spot every
-  few seconds; that was the live-test complaint this piece
-  fixes). At chicken scale the glide should read as walking.
-  If the farm animal spawn was never set, dummy chickens do not
-  wander (there is no centre to wander around).
+- **Dummy chickens are real NPCs (new):** a dummy animal is
+  spawned as an actual chicken mob (Haywire's own NPC role),
+  so it walks, turns to face where it is going, and animates
+  its legs like a regular mob — no more teleport gliding or
+  sliding around facing one way. It stands still on the pad,
+  wanders in a circle around the farm animal spawn during a
+  match, and stands still while carried or penned. That is
+  ALL the behaviour there is: no task-doing, no escaping, no
+  rescuing, no points. A dummy farmer never wanders. If the
+  log says the NPC did not spawn (check for [NPC] FAIL lines
+  at startup), the dummy falls back to a prop body that steps
+  smoothly and faces its walk direction, but glides without
+  leg animation. Honest note: an NPC left standing when the
+  server stops mid-match may persist in the world save —
+  remove a leftover chicken in game if one appears.
 - If that role's farm spawn has not been set yet (see "Teleporting
   to the farm" above), the body stays on its pad and the log says
   why — it is never sent to the 0, 0, 0 placeholder.
@@ -740,36 +721,33 @@ than guessed.
     farmer next time, or use `/haywireskip` to end the match and
     try again). During PLAYING, walk up to a wandering dummy
     chicken — the dummy animals roam around the farm animal spawn
-    now, so you have to chase one — and left-click it. Two things
-    to check: first, the log should show a damage event ("Haywire
-    grab: damage event #1 seen ...") and then "the farmer grabbed
-    dummy-animal-...". If NO damage event ever appears when you
-    swing, PvP is off in the farm world — turn it on in the world
-    config and try again, or use **Q** instead: stand within 3
-    blocks of a dummy chicken and press Q, which grabs the nearest
-    free animal with no damage event at all. Either way you should
-    see "you grabbed ..." in chat, the dummy chicken's body should
-    be glued to you as you walk, and you should feel slower (the
-    carry slow). **Check the new carry look, too:** while you
+    now, so you have to chase one — and **left-click** near it.
+    The log should show "Haywire: left-click grab interaction
+    seen #1" and chat should say "you grabbed ...". No PvP
+    needed. If clicks do nothing, use **Q** instead (stand
+    within 3 blocks and press Q — the same grab) and say so.
+    Either way the chicken should ride in your hands as you
+    walk, and you should feel slower (the carry slow). **Check the new carry look, too:** while you
     carry, your arms should be out in front holding a
-    cobblestone block (the hold-a-block pose), with the chicken
-    riding just above your hands in front of you — not
-    teleporting along behind you, and not floating at your feet.
-    Walk, turn, and run: the chicken should ride smoothly with
-    you, turning when you turn. When you pen the chicken (or
-    press G), the cobblestone should disappear and your own
-    hotbar should be back exactly as it was. **Check the dummy
-    walking, too:** before you grab one, watch a free dummy
-    chicken for a few seconds — it should walk smoothly across
-    the farm in small steps, pausing 2–5 seconds between walks,
-    not blink from spot to spot. Its legs will not animate (a
-    prop has no walk cycle), so it glides — that is expected; the
-    thing to judge is whether it reads as walking rather than
-    teleporting. Carry it to the coop: walking into the coop's
+    pose (arms out in front) with NO visible block — just the
+    chicken riding in your hands in front of you, visible in
+    first person, not teleporting along behind you and not
+    floating at your feet. Walk, turn, and run: the chicken
+    should ride smoothly with you, turning when you turn. If
+    it appears behind you instead, say so — the hand offset
+    sign may need flipping. When you pen the chicken (or
+    right-click / press G), your arms and hotbar should be
+    back exactly as they were. **Check the mouse clicks:**
+    left-click near a dummy chicken should grab it, and
+    right-click while carrying should set it down (Q/G are
+    fallbacks). **Check the dummy walking, too:** before you
+    grab one, watch a free dummy chicken for a few seconds —
+    it should walk like a regular mob, legs animating, turning
+    to face where it is going, pausing between walks. Carry it to the coop: walking into the coop's
     circle should pen it automatically ("... was penned! 1/3
     animals penned.") and you should bank +100 points, and the
-    dummy chicken's body should be standing in the coop. Press
-    **G** while carrying instead: that sets the animal down where
+    dummy chicken's body should be standing in the coop. Right-click (or press
+    **G**) while carrying instead: that sets the animal down where
     it stands, free again. If the coop was never set, the animal
     stays carried and chat says the coop is not set yet — set it
     with `/haywirepen set` (step 6) and try again. Watch for the
