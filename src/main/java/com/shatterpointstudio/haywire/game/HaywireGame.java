@@ -573,9 +573,13 @@ public class HaywireGame {
                 log.accept("HaywireGame: teleport hook failed (scramble still started): " + error);
             }
         }
-        // TODO (morph): assign the chicken model to each animal for
-        // the whole round (not a morph potion). The exact plugin
-        // method still needs verification against 0.8.0.
+        // Morph is handled by the world side too: WorldBridge
+        // turns every real animal into a chicken for the round
+        // when onScrambleStarted fires, and turns them back at
+        // match end. It skips dummy ids — there is no real player
+        // behind them to morph — and never morphs the farmer.
+        // (Done 2026-12-10: entity effect with ModelChange — see
+        // WorldBridge.)
     }
 
     // The scramble is over: release the farmer and start the match timer.

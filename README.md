@@ -100,8 +100,12 @@ server). This commit adds the lobby and game state on top of it:
   rebindable in Settings → Controls); `/haywirepress` stays as the
   test harness fallback (see [docs/TESTING.md](docs/TESTING.md)).
 
-Not in yet: the logo splash, the chicken model, pens, rescue,
-exit gates, or spectate. The role title ("You are a Chicken" /
+Not in yet: the logo splash, pens, rescue,
+exit gates, or spectate. Animals are morphed into chickens for the
+whole round (an entity effect with ModelChange — see
+`Server/Entity/Effects/Haywire/Haywire_Chicken.json` to try a
+different animal model) and turned human again at match end; the
+farmer stays human. The role title ("You are a Chicken" /
 "You are the Farmer") is on screen at match start. Points are
 partly in — task points are banked as you go (+50 per finished
 task); escape / pen points and the end-screen recap are later

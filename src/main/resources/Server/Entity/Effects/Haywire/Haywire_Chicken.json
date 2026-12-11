@@ -1,0 +1,7 @@
+{
+  "$Comment": "Worn by every animal player for the whole round (WorldBridge morphs them at the scramble, unmorphs them at match end). This is Hytale's own morph mechanism — the same one the vanilla morph potions use, and the same one the EntitysRealm reference plugin uses for its killer (KillerKit): an entity effect whose ModelChange swaps the player's model for a fresh one built from the named model asset, and taking the effect off puts the player's own model back (the effect controller keeps the original model — see EffectControllerComponent in the 0.8.0 JAR). No speed, stat or movement changes here: the chicken is only a new LOOK. The farmer never wears this. To try a different animal model, change the ModelChange value below to another model asset id (for example \"Pig\" or \"Cow\") — the id must be a real model in Hytale's asset list (\"Chicken\" is listed on hytalemodding.dev's Entities page, and Hylterium's model catalog lists Models/Livestock/Chicken.json). If the id is wrong, the effect still loads but the model change does nothing — the player stays human and the match still works.",
+  "Infinite": true,
+  "ModelChange": "Chicken",
+  "OverlapBehavior": "Ignore",
+  "RemovalBehavior": "Complete"
+}

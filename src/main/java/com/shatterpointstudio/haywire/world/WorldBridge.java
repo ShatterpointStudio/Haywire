@@ -4,6 +4,8 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.math.vector.Transform;
 import com.hypixel.hytale.server.core.Message;
+import com.hypixel.hytale.server.core.asset.type.entityeffect.config.EntityEffect;
+import com.hypixel.hytale.server.core.entity.effect.EffectControllerComponent;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
@@ -18,6 +20,7 @@ import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
 import com.shatterpointstudio.haywire.game.MatchListener;
+import com.shatterpointstudio.haywire.game.MorphTracker;
 import com.shatterpointstudio.haywire.game.PadZone;
 import com.shatterpointstudio.haywire.game.RolePreference;
 import com.shatterpointstudio.haywire.game.TaskEvent;
@@ -49,15 +52,17 @@ import java.util.function.Consumer;
 //      countdown is announced in chat too (onLobbyCountdown):
 //      when it starts, when 10 seconds are left, and when the
 //      match starts — plus a message if it is cancelled.
-//   2. TELEPORT (onScrambleStarted): when the countdown finishes,
-//      move every REAL player to their farm spawn and send them
-//      their role card in chat. Dummies are skipped — there is no
-//      real player behind a dummy id.
-//   3. CLEANUP + RETURN (onMatchEnded): despawn dummy bodies,
-//      forget who was on which pad, and teleport every REAL player
-//      back to the lobby return point, so the next match starts
-//      clean and nobody is left standing on the farm. Dummies are
-//      skipped here too.
+//   2. TELEPORT + MORPH (onScrambleStarted): when the countdown
+//      finishes, move every REAL player to their farm spawn, turn
+//      every animal into a chicken for the round (the farmer stays
+//      human), and send them their role card in chat. Dummies are
+//      skipped — there is no real player behind a dummy id.
+//   3. CLEANUP + RETURN (onMatchEnded): take the chicken morph
+//      off every animal first, despawn dummy bodies, forget who
+//      was on which pad, and teleport every REAL player back to
+//      the lobby return point, so the next match starts clean and
+//      nobody is left standing on the farm — or left as a chicken
+//      in the lobby. Dummies are skipped here too.
 //   4. TASKS (pollStations, once a second, plus pressForPlayer):
 //      watch where every animal is standing on the farm, tell the
 //      task system who is working on which station, show the
@@ -199,6 +204,21 @@ public final class WorldBridge implements MatchListener {
     // for diagnosis (see onHaywirePress). Capped, so a busy
     // server cannot flood the log with one line per F press.
     private int inputActionPressesLogged;
+
+    // Who is a chicken right now (see MorphTracker): the pure-logic
+    // list of morphed player ids. WorldBridge marks a player here
+    // when the morph effect goes on, and unmarks them when it
+    // comes off — so match end and shutdown can strip every morph
+    // that is still on, even if the player list was never passed
+    // along (see onMatchEnded and unmorphAllPlayers).
+    private final MorphTracker morphTracker = new MorphTracker();
+
+    // Have we already warned that the morph effect asset is
+    // missing? A bad or missing effect must log ONCE (like a bad
+    // dummy model id in DummySpawner), not once per animal per
+    // match, and the match must still work — the animals just
+    // stay human.
+    private boolean warnedMissingEffect;
 
     // Lobby world names we already warned about, so a missing world
     // logs once instead of once a second, every second, forever.
@@ -1069,6 +1089,14 @@ public final class WorldBridge implements MatchListener {
             teleportPlayer(animalId, false);
         }
         teleportPlayer(farmerId, true);
+        // Morph: every REAL animal becomes a chicken for the whole
+        // round (see morphAnimal). The farmer is never morphed.
+        // This runs even if a farm spawn was never set and the
+        // teleport above was refused — the morph is about what the
+        // player LOOKS like, not where they stand.
+        for (String animalId : animalIds) {
+            morphAnimal(animalId);
+        }
         dummySpawner.moveBodiesToFarmSpawn();
         Universe universe = Universe.get();
         if (universe != null) {
@@ -1112,6 +1140,219 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
+    // MORPH — turning animals into chickens for the round.
+    // =======================================================
+    // HOW IT WORKS (verified against the real 0.8.0 JAR, and
+    // against the EntitysRealm reference plugin Alayna shared):
+    // Hytale has its own morph mechanism — the one the vanilla
+    // morph potions use. An ENTITY EFFECT asset can carry a
+    // "ModelChange": while a player wears the effect, their model
+    // is swapped for a fresh one built from the named model
+    // asset, and when the effect comes off, their own model comes
+    // back (the effect controller keeps the original model — see
+    // EffectControllerComponent.originalModel in the JAR).
+    // Haywire's effect is our own asset file, not a copy of
+    // EntitysRealm's: Server/Entity/Effects/Haywire/
+    // Haywire_Chicken.json, with ModelChange "Chicken". The id
+    // "Haywire_Chicken" is the file's name, the same rule as the
+    // Haywire_Press input action (Server/InputActions/
+    // Haywire_Press.json -> "Haywire_Press").
+    //   - Apply: EffectControllerComponent.addEffect(ref, effect,
+    //     store) — the same call EntitysRealm's KillerKit uses to
+    //     turn its killer into the killer's model for a trial.
+    //   - Remove: effects.removeEffect(ref, index, store), where
+    //     index is EntityEffect.getAssetMap().getIndex(id) — the
+    //     same call KillerKit.strip uses. Taking it off puts the
+    //     player's own model back; nothing has to be rebuilt from
+    //     their skin by hand.
+    //   - "Chicken" is a real vanilla model asset id (listed on
+    //     hytalemodding.dev's Entities page, and Hylterium's model
+    //     catalog lists Models/Livestock/Chicken.json). Asset
+    //     names do NOT appear in the Server JAR itself — the
+    //     assets live in a separate pack — so the live server is
+    //     the final check that the chicken actually appears.
+    // WHAT IT DOES NOT DO: no speed, stat or movement change —
+    // the effect file carries no ApplicationEffects, so the
+    // chicken is only a new LOOK. The chicken's own hitbox and
+    // eye height DO come with the model (that is how ModelChange
+    // works — EntitysRealm had to ship a custom player-sized
+    // model for its killer because the mob's big hitbox stopped
+    // the player mantling walls; a chicken's hitbox is SMALLER
+    // than a player's, so it should not block movement the same
+    // way, but the live server is the final check). First-person
+    // view, hitbox and speed are all "check live" items — see
+    // docs/TESTING.md.
+    // WHEN: morph at scramble start (onScrambleStarted, animals
+    // only — the farmer stays human), unmorph at match end
+    // (onMatchEnded, before the return teleport) and on shutdown
+    // (unmorphAllPlayers). A missing effect asset fails
+    // gracefully: it logs ONCE and the match still works, with
+    // the animals staying human — same rule as a bad dummy model
+    // id in DummySpawner.
+    // THREADING: effect work happens on the player's world thread
+    // (world.execute), like teleports and the HUD — never on the
+    // tick thread or a command thread.
+
+    // The morph effect's asset id (the file name above).
+    private static final String MORPH_EFFECT_ID = "Haywire_Chicken";
+
+    // Turn one animal player into a chicken for the round. Only
+    // called for animals (onScrambleStarted) — the farmer is
+    // never passed here — but the rule is checked anyway, so a
+    // future caller cannot morph a farmer or a dummy by mistake.
+    private void morphAnimal(String playerId) {
+        if (!MorphTracker.shouldMorph(playerId, false, game.isDummy(playerId))) {
+            return;
+        }
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(playerId);
+        } catch (IllegalArgumentException notAUuid) {
+            log.accept("Haywire: cannot morph '" + playerId + "' — that is not a player UUID.");
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        PlayerRef playerRef = universe.getPlayer(uuid);
+        if (playerRef == null) {
+            log.accept("Haywire: player " + playerId + " is not online — skipped their morph.");
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            log.accept("Haywire: player " + playerId + " has no world — skipped their morph.");
+            return;
+        }
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                if (store == null) {
+                    return;
+                }
+                EffectControllerComponent effects = store.getComponent(ref,
+                        EffectControllerComponent.getComponentType());
+                if (effects == null) {
+                    log.accept("Haywire: could not morph " + playerRef.getUsername()
+                            + " — no effect controller on their entity.");
+                    return;
+                }
+                EntityEffect effect = EntityEffect.getAssetMap().getAsset(MORPH_EFFECT_ID);
+                if (effect == null) {
+                    if (!warnedMissingEffect) {
+                        warnedMissingEffect = true;
+                        log.accept("Haywire: the morph effect '" + MORPH_EFFECT_ID + "' is missing — animals "
+                                + "will stay human this match. Check Server/Entity/Effects/Haywire/"
+                                + MORPH_EFFECT_ID + ".json in the plugin jar.");
+                    }
+                    return;
+                }
+                if (effects.hasEffect(effect)) {
+                    // Already a chicken (a second scramble call, or
+                    // a morph that survived a previous match end):
+                    // make sure the tracker agrees, and do nothing.
+                    morphTracker.markMorphed(playerId);
+                    return;
+                }
+                if (effects.addEffect(ref, effect, store)) {
+                    morphTracker.markMorphed(playerId);
+                    log.accept("Haywire: " + playerRef.getUsername() + " is now a chicken.");
+                } else {
+                    log.accept("Haywire: could not morph " + playerRef.getUsername()
+                            + " — the effect would not apply. They stay human; the match still works.");
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not morph " + playerRef.getUsername() + ": " + error);
+            }
+        });
+    }
+
+    // Turn one player back into their normal human self: take the
+    // morph effect off, which puts their own model back. Safe to
+    // call on anyone — a player who was never morphed is left
+    // alone (the hasEffect check), and a player who is offline
+    // is simply dropped from the morph list (their entity is
+    // gone, so there is nothing left to strip, and their model is
+    // rebuilt from their skin when they rejoin anyway).
+    private void unmorphPlayer(String playerId) {
+        if (playerId == null) {
+            return;
+        }
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(playerId);
+        } catch (IllegalArgumentException notAUuid) {
+            morphTracker.markUnmorphed(playerId);
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        PlayerRef playerRef = universe.getPlayer(uuid);
+        if (playerRef == null) {
+            // Offline: nothing to strip. Drop the stale entry so
+            // the tracker never claims they are still a chicken.
+            morphTracker.markUnmorphed(playerId);
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            log.accept("Haywire: player " + playerId + " has no world — their morph was not stripped yet.");
+            return;
+        }
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) {
+                    morphTracker.markUnmorphed(playerId);
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                if (store == null) {
+                    morphTracker.markUnmorphed(playerId);
+                    return;
+                }
+                EffectControllerComponent effects = store.getComponent(ref,
+                        EffectControllerComponent.getComponentType());
+                if (effects == null) {
+                    morphTracker.markUnmorphed(playerId);
+                    return;
+                }
+                int index = EntityEffect.getAssetMap().getIndex(MORPH_EFFECT_ID);
+                if (index == Integer.MIN_VALUE) {
+                    // The effect was never loaded, so nobody can be
+                    // wearing it — drop the stale entry.
+                    morphTracker.markUnmorphed(playerId);
+                    return;
+                }
+                if (!effects.hasEffect(index)) {
+                    morphTracker.markUnmorphed(playerId);
+                    return;
+                }
+                effects.removeEffect(ref, index, store);
+                morphTracker.markUnmorphed(playerId);
+                log.accept("Haywire: " + playerRef.getUsername() + " is human again.");
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not unmorph " + playerRef.getUsername() + ": " + error);
+            }
+        });
+    }
+
+    // Strip every morph that is still on. Called on shutdown
+    // (HaywirePlugin), so a server stop or plugin reload mid-match
+    // can never leave a player as a chicken in the lobby.
+    public void unmorphAllPlayers() {
+        for (String playerId : morphTracker.morphedSnapshot()) {
+            unmorphPlayer(playerId);
+        }
+    }
+
     // The match ended: despawn every dummy body, forget the pads,
     // and send every REAL player back to the lobby return point, so
     // nobody is left standing on the farm. This is the version
@@ -1127,6 +1368,16 @@ public final class WorldBridge implements MatchListener {
         lastStation.clear();
         foundStations.clear();
         dummySpawner.clearAll();
+        // Unmorph FIRST, before anyone is sent back to the lobby:
+        // the animals go back to being human while they are still
+        // on the farm, so nobody can ever arrive in the lobby as
+        // a chicken. The farmer is never morphed, so they are not
+        // in this list — but unmorphing is a safe no-op for anyone
+        // not wearing the effect, so a stray morph would be
+        // stripped here too if one ever happened.
+        for (String playerId : morphTracker.toUnmorph(farmerId, animalIds)) {
+            unmorphPlayer(playerId);
+        }
         // Farmer first, then animals — one set, so a player who
         // somehow appears in both lists (they cannot, but be safe)
         // is only teleported once.
@@ -1151,8 +1402,14 @@ public final class WorldBridge implements MatchListener {
     // players were never passed along. WorldBridge itself is never
     // called this way by HaywireGame (it calls the version above),
     // but the method has to exist for the MatchListener interface.
+    // The morphs are still stripped here: the tracker knows who is
+    // a chicken even without a player list, so nobody can be left
+    // morphed by a match that ended through this path.
     @Override
     public void onMatchEnded(String reason) {
+        for (String playerId : morphTracker.morphedSnapshot()) {
+            unmorphPlayer(playerId);
+        }
         onMatchEnded(reason, null, List.of());
     }
 
