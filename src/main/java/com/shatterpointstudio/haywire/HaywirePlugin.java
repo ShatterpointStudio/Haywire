@@ -9,6 +9,7 @@ import com.shatterpointstudio.haywire.commands.HaywireDummyCommand;
 import com.shatterpointstudio.haywire.commands.HaywireLobbyCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePadCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePressCommand;
+import com.shatterpointstudio.haywire.commands.HaywireSkipCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSpawnCommand;
 import com.shatterpointstudio.haywire.commands.HaywireTaskCommand;
 import com.shatterpointstudio.haywire.config.ChickenConfig;
@@ -232,6 +233,13 @@ public class HaywirePlugin extends JavaPlugin {
         // the interact event is confirmed working live.
         getCommandRegistry().registerCommand(new HaywirePressCommand(worldBridge));
 
+        // Register the TEST command for skipping time. See
+        // HaywireSkipCommand: /haywireskip skips the timed stage
+        // that is running right now (lobby countdown, scramble,
+        // or match timer), so a match can be tested end-to-end
+        // without waiting out the full 10-minute timer.
+        getCommandRegistry().registerCommand(new HaywireSkipCommand(game));
+
         // Listen for the interact key (PlayerInteractEvent). See
         // WorldBridge.onPlayerInteract for the honesty note: the
         // event is registered here because registerGlobal() is a
@@ -247,7 +255,8 @@ public class HaywirePlugin extends JavaPlugin {
                 + "Set the pads with /haywirepad set --role=animal / --role=farmer, the farm spawns with "
                 + "/haywirespawn set --role=animal / --role=farmer, and the lobby return point with "
                 + "/haywirelobby set (operator only, standing in the lobby — not on a pad). "
-                + "Set task stations with /haywiretask add --name=<name> (operator only, standing on the farm).");
+                + "Set task stations with /haywiretask add --name=<name> (operator only, standing on the farm). "
+                + "Skip the current timed stage while testing with /haywireskip (operator only, test only).");
     }
 
     // start() runs after every plugin has finished setup, when the

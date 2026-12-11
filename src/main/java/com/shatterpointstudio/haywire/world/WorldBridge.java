@@ -14,6 +14,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
+import com.shatterpointstudio.haywire.game.LobbyManager;
 import com.shatterpointstudio.haywire.game.MatchListener;
 import com.shatterpointstudio.haywire.game.PadZone;
 import com.shatterpointstudio.haywire.game.RolePreference;
@@ -41,7 +42,10 @@ import java.util.function.Consumer;
 //      player is also told in chat when they join, switch pads, or
 //      leave the queue (added 2026-12-10, at Alayna's request —
 //      before that, joining only showed up in the console log, so
-//      the player had no idea they were queued).
+//      the player had no idea they were queued). The lobby
+//      countdown is announced in chat too (onLobbyCountdown):
+//      when it starts, when 10 seconds are left, and when the
+//      match starts — plus a message if it is cancelled.
 //   2. TELEPORT (onScrambleStarted): when the countdown finishes,
 //      move every REAL player to their farm spawn and send them
 //      their role card in chat. Dummies are skipped — there is no
@@ -456,6 +460,44 @@ public final class WorldBridge implements MatchListener {
     // was already sent.
     private void stepOffStation(String playerId) {
         lastStation.remove(playerId);
+    }
+
+    // A lobby-countdown moment: turn it into a chat message for
+    // every REAL player queued at that moment. The event already
+    // carries only real player ids (LobbyManager leaves the
+    // dummies out), so there is nobody to skip here — just nobody
+    // to message if a queued id is not a UUID or is offline.
+    // Alayna asked for exactly three moments (2026-12-10): the
+    // countdown starting, 10 seconds left, and the match starting
+    // — plus a cancellation message, so a cancelled countdown
+    // does not leave queued players wondering why nothing
+    // happened. No message every second, and no big on-screen
+    // countdown: that is a FINAL-version piece, not V1.
+    // The message goes out on the direct path (sendChat, below),
+    // the same one the pad messages and the role card use.
+    @Override
+    public void onLobbyCountdown(LobbyManager.CountdownEvent event) {
+        String text = switch (event.kind()) {
+            case STARTED -> "Haywire: match starting in " + event.secondsRemaining() + " seconds!";
+            case TEN_SECONDS_LEFT -> "Haywire: 10 seconds left!";
+            case FINISHED -> "Haywire: match starting!";
+            case CANCELLED -> "Haywire: countdown cancelled — not enough players. Queue up again to start a match!";
+        };
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        for (String playerId : event.realPlayerIds()) {
+            try {
+                PlayerRef playerRef = universe.getPlayer(UUID.fromString(playerId));
+                if (playerRef != null) {
+                    sendChat(playerRef, text);
+                }
+            } catch (IllegalArgumentException notAUuid) {
+                // A bad id: skip it, so one bad id never blocks
+                // the message for the rest of the queue.
+            }
+        }
     }
 
     // Task events from the game: turn each one into chat for the

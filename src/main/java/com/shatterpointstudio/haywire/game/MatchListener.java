@@ -49,6 +49,18 @@ public interface MatchListener {
     default void onTaskEvents(java.util.List<TaskEvent> events) {
     }
 
+    // A lobby-countdown moment: the countdown started, 10 seconds
+    // are left, it finished, or it was cancelled. A listener turns
+    // these into chat messages for the queued real players (see
+    // WorldBridge). The default does nothing, so a listener that
+    // does not care about the countdown can ignore them. The
+    // event already carries only the REAL queued player ids —
+    // dummies are left out by LobbyManager, so a listener never
+    // has to filter them. The big on-screen countdown is a
+    // FINAL-version piece; chat is the V1 version.
+    default void onLobbyCountdown(LobbyManager.CountdownEvent event) {
+    }
+
     // The same moment, but with the match's players attached: who
     // was the farmer, and who were the animals (real player UUID
     // strings plus any dummy ids). HaywireGame calls THIS version

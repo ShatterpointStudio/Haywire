@@ -8,7 +8,7 @@ This repository is the plugin that makes that game happen. It is a Hytale server
 
 **If you are brand new here, start with [SETUP.md](SETUP.md).** It walks through every program to download, how to open the code, and how to build and run the plugin, step by step. You do not need to know how to program to follow it.
 
-## Status: V1 lobby + game state (second commit)
+## Status: V1 task stations + damage meter, countdown chat + skip-time
 
 The scaffold is in, and it builds and loads (verified on Alayna's
 machine: `mvn package` works and the plugin loads on her local test
@@ -65,6 +65,19 @@ server). This commit adds the lobby and game state on top of it:
   sends one message with your new role, stepping off tells you
   that you left the queue, and a full lobby tells you that you
   could not join. The console log lines are unchanged.
+- **Lobby countdown chat messages:** every real queued player is
+  told in chat when the countdown starts ("match starting in 60
+  seconds!"), when 10 seconds are left, and when the match starts
+  — plus a message if the countdown is cancelled. Dummies get
+  nothing. The 10-seconds message fires exactly once, even when
+  the lobby fills and the countdown jumps to 10. The big on-screen
+  countdown is a final-version piece; chat is the V1 version.
+- **Skip time while testing:** `/haywireskip` (operator only, test
+  only, no arguments) skips the timed stage that is running — the
+  lobby countdown, the scramble, or the match timer — so a match
+  can be tested end-to-end without waiting out the full 10-minute
+  timer. Every skip is logged with (TEST) in the line. See
+  [docs/TESTING.md](docs/TESTING.md).
 - **Return to the lobby:** when a match ends, every real player is
   teleported back to the lobby return point and told so in chat
   ("the match is over — welcome back to the lobby!"). Set the
@@ -100,7 +113,7 @@ spawn call — see `HaywireGame`).
 
 What was actually verified for this version, and what was not:
 
-- **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.8.0 JAR was downloaded from https://maven.hytale.com/release (116 MB, matching the published 0.8.0 build), and all 18 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly. That check caught two real mistakes in the first draft (see below), which were fixed before pushing.
+- **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.8.0 JAR was downloaded from https://maven.hytale.com/release (116 MB, matching the published 0.8.0 build), and all 23 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly. That check caught two real mistakes in the first draft (see below), which were fixed before pushing.
 - **Verified:** the Maven metadata at https://maven.hytale.com/release/com/hypixel/hytale/Server/maven-metadata.xml lists `0.8.0` as both latest and release, so the `0.8.0` dependency in `pom.xml` is a real published version.
 - **Verified on Alayna's machine (2026-12-10, for the earlier scaffold build):** `mvn package` runs
   smoothly and the plugin loads on her local test server with the
@@ -177,6 +190,9 @@ haywire/
     │   │                           /haywirepress (press the skill-check
     │   │                           at the station you stand at — a
     │   │                           stand-in for the interact key).
+    │   │   └── HaywireSkipCommand.java   Operator-only TEST command:
+    │   │                           /haywireskip (skip the timed stage
+    │   │                           that is running right now).
     │   ├── world/              The Hytale side of the match.
     │   │   ├── WorldBridge.java   Pads, teleports, role cards, task
     │   │   │                      stations (polling, prompts, presses,
@@ -193,7 +209,8 @@ haywire/
     │   │   ├── LobbyManager.java  Lobby queue, countdown, role picks,
     │   │   │                      test dummies. Pure Java, no Hytale.
     │   │   ├── MatchListener.java Hook: "the scramble started" /
-    │   │   │                      "the match ended" / task events, for
+    │   │   │                      "the match ended" / task events /
+    │   │   │                      lobby countdown moments, for
     │   │   │                      the world side.
     │   │   ├── PadZone.java       Pure maths: "is this point on a pad?"
     │   │   ├── TaskManager.java   Task stations, skill-check windows,

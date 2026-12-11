@@ -88,6 +88,56 @@ public class LobbyManager {
         COUNTDOWN_FINISHED
     }
 
+    // A lobby-countdown moment worth telling the players about.
+    // The lobby itself only logs these moments — it cannot send
+    // chat, because it has no Hytale code in it. So it hands the
+    // moment to a listener instead (see CountdownListener below),
+    // and the Hytale side (WorldBridge, via HaywireGame and the
+    // MatchListener) turns it into a chat message. Alayna asked
+    // for exactly three chat moments (2026-12-10): when the
+    // countdown starts, when 10 seconds are left, and when it
+    // ends. CANCELLED is a fourth, so a cancelled countdown does
+    // not leave queued players wondering why nothing happened.
+    // The big on-screen countdown in the middle of the screen is
+    // a FINAL-version piece, not V1 — chat is the V1 version.
+    public enum CountdownKind {
+        // The countdown just started (minimum reached).
+        STARTED,
+        // 10 seconds are left — the last warning before the match.
+        TEN_SECONDS_LEFT,
+        // The countdown reached 0 — the match is starting.
+        FINISHED,
+        // The countdown was cancelled — the queue dropped below
+        // the minimum while it was running.
+        CANCELLED
+    }
+
+    // One countdown moment, as handed to the listener: what
+    // happened, how many seconds are left (the starting number
+    // for STARTED, 10 for TEN_SECONDS_LEFT, 0 for FINISHED and
+    // CANCELLED), and which REAL players were queued at that
+    // moment. Dummies are left out of the list on purpose: there
+    // is no real player behind a dummy id, so there is nobody
+    // to send the chat message to.
+    public record CountdownEvent(CountdownKind kind, int secondsRemaining, List<String> realPlayerIds) {
+        // Copy the id list, so a listener can never change the
+        // lobby's queue by changing the list it was given.
+        public CountdownEvent {
+            realPlayerIds = List.copyOf(realPlayerIds);
+        }
+    }
+
+    // Whoever wants to hear about countdown moments. One listener
+    // is enough: HaywireGame registers one that forwards the event
+    // to the MatchListener, and WorldBridge turns it into chat.
+    // The listener is called while the lobby holds its lock, so
+    // it must be quick and must never call back into LobbyManager
+    // or HaywireGame — it would deadlock. Sending a chat message
+    // is quick and does not call back, so that is safe.
+    public interface CountdownListener {
+        void onCountdownEvent(CountdownEvent event);
+    }
+
     // One entry in the lobby queue: a real player, or a test dummy.
     // A small holder class, so the queue can remember the extra
     // "is this a dummy?" fact alongside the id and the preference.
@@ -174,6 +224,26 @@ public class LobbyManager {
     // How many seconds are left on the countdown. Only meaningful
     // while countdownRunning is true.
     private int countdownSecondsRemaining = 0;
+
+    // Who hears about countdown moments (see CountdownListener).
+    // Null means nobody is listening — the countdown still runs,
+    // it just stays log-only. Set once by HaywireGame.
+    private CountdownListener countdownListener = null;
+
+    // Has the 10-seconds-left message already been sent for this
+    // countdown? It must fire exactly once per countdown, even
+    // though there are two ways to reach 10 seconds: ticking down
+    // to it, and the lobby filling and jumping the countdown down
+    // to it. Without this flag, a jump to 10 followed by the tick
+    // that also sees 10 would send the message twice. The flag is
+    // cleared whenever a countdown starts, finishes, or cancels.
+    private boolean tenSecondAnnounced = false;
+
+    // Register (or clear, with null) the countdown listener.
+    // Called once by HaywireGame's constructor.
+    public synchronized void setCountdownListener(CountdownListener listener) {
+        this.countdownListener = listener;
+    }
 
     // Counter for auto-named dummies, so each one gets a unique id
     // ("dummy-animal-1", "dummy-animal-2", ...). It only ever goes
@@ -381,10 +451,43 @@ public class LobbyManager {
         if (countdownSecondsRemaining <= 0) {
             countdownRunning = false;
             countdownSecondsRemaining = 0;
+            tenSecondAnnounced = false;
             log.accept("Lobby countdown finished — starting the match.");
+            fireCountdownEvent(CountdownKind.FINISHED, 0);
             return TickResult.COUNTDOWN_FINISHED;
         }
+        // The 10-seconds-left moment, reached by ticking down.
+        // (Reached by a jump instead? updateCountdownAfterQueueChange
+        // fires it there, and this flag stops a second copy.)
+        // A countdown shorter than 10 seconds never reaches 10,
+        // so it never fires — correctly, there is no 10-second
+        // moment in a 5-second countdown.
+        if (countdownSecondsRemaining == 10 && !tenSecondAnnounced) {
+            tenSecondAnnounced = true;
+            fireCountdownEvent(CountdownKind.TEN_SECONDS_LEFT, 10);
+        }
         return TickResult.TICKING;
+    }
+
+    // End the countdown NOW, as if it had just ticked to 0 — used
+    // by /haywireskip (the test-only skip command). Returns true
+    // if a countdown was running and was finished, false if there
+    // was nothing to finish. The FINISHED event fires here, so the
+    // queued players still get their "match starting!" chat message
+    // before HaywireGame assigns roles and clears the queue. The
+    // caller (HaywireGame.skipCurrentStage) is responsible for
+    // actually starting the match afterwards — this only ends the
+    // countdown, it never assigns roles itself.
+    public synchronized boolean finishCountdownNow() {
+        if (!countdownRunning) {
+            return false;
+        }
+        countdownRunning = false;
+        countdownSecondsRemaining = 0;
+        tenSecondAnnounced = false;
+        log.accept("Lobby countdown finished early (skipped by operator, test only) — starting the match.");
+        fireCountdownEvent(CountdownKind.FINISHED, 0);
+        return true;
     }
 
     // Pick the farmer and the animals from the current queue.
@@ -443,6 +546,7 @@ public class LobbyManager {
         queued.clear();
         countdownRunning = false;
         countdownSecondsRemaining = 0;
+        tenSecondAnnounced = false;
         return new RoleAssignment(farmerId, animalIds, testMatch, dummyIds);
     }
 
@@ -530,6 +634,7 @@ public class LobbyManager {
         queued.clear();
         countdownRunning = false;
         countdownSecondsRemaining = 0;
+        tenSecondAnnounced = false;
     }
 
     // If the countdown is running and the queue has dropped below
@@ -539,7 +644,9 @@ public class LobbyManager {
         if (countdownRunning && queued.size() < config.minTotalPlayers()) {
             countdownRunning = false;
             countdownSecondsRemaining = 0;
+            tenSecondAnnounced = false;
             log.accept("Lobby countdown cancelled — below the minimum of " + config.minTotalPlayers() + " players.");
+            fireCountdownEvent(CountdownKind.CANCELLED, 0);
         }
     }
 
@@ -551,13 +658,67 @@ public class LobbyManager {
         if (!countdownRunning && queued.size() >= config.minTotalPlayers()) {
             countdownRunning = true;
             countdownSecondsRemaining = config.lobbyCountdownSeconds;
+            tenSecondAnnounced = false;
             log.accept("Lobby countdown started: " + countdownSecondsRemaining + " seconds.");
+            // A player who joins mid-countdown gets no second
+            // STARTED event: this branch only runs when the
+            // countdown was NOT already running. (And if the
+            // countdown starts at 10 seconds or less — a short
+            // test config — the STARTED message already says the
+            // number, so no separate TEN_SECONDS_LEFT fires:
+            // two messages in the same second would be worse.)
+            fireCountdownEvent(CountdownKind.STARTED, countdownSecondsRemaining);
         }
         if (countdownRunning && queued.size() >= config.maxTotalPlayers()
                 && countdownSecondsRemaining > config.lobbyCountdownFullSeconds) {
             countdownSecondsRemaining = config.lobbyCountdownFullSeconds;
             log.accept("Lobby is full — countdown jumped to " + countdownSecondsRemaining + " seconds.");
+            // The jump can land exactly on the 10-second moment
+            // (the default full-seconds value is 10). That IS the
+            // 10-seconds-left message — fire it here, once, and
+            // set the flag so the tick below does not fire it
+            // again when it sees 10. If the jump lands below 10
+            // (a custom full-seconds value), there is no 10-second
+            // moment left to announce, so nothing fires here and
+            // the tick will not fire it either — the FINISHED
+            // message is only seconds away.
+            if (countdownSecondsRemaining == 10 && !tenSecondAnnounced) {
+                tenSecondAnnounced = true;
+                fireCountdownEvent(CountdownKind.TEN_SECONDS_LEFT, 10);
+            }
         }
+    }
+
+    // Hand one countdown moment to the listener (if any). The ids
+    // are the REAL players queued right now — dummies are left
+    // out, because there is nobody to send the chat message to.
+    // A listener error must never break the lobby: it is caught
+    // and logged, and the countdown carries on. (The listener is
+    // HaywireGame forwarding to WorldBridge's chat — sending a
+    // chat message cannot call back into this class, but the
+    // try/catch is cheap insurance against a future listener
+    // that does something less careful.)
+    private void fireCountdownEvent(CountdownKind kind, int secondsRemaining) {
+        if (countdownListener == null) {
+            return;
+        }
+        try {
+            countdownListener.onCountdownEvent(new CountdownEvent(kind, secondsRemaining, realQueuedIds()));
+        } catch (RuntimeException error) {
+            log.accept("Lobby: countdown listener failed (" + kind + " not announced in chat): " + error);
+        }
+    }
+
+    // The real player ids queued right now, in join order.
+    // Dummies are excluded — see fireCountdownEvent.
+    private List<String> realQueuedIds() {
+        List<String> ids = new ArrayList<>();
+        for (LobbyEntry entry : queued.values()) {
+            if (!entry.isDummy()) {
+                ids.add(entry.playerId());
+            }
+        }
+        return ids;
     }
 
     // For tests / debugging: an unmodifiable snapshot of the queue.

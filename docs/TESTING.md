@@ -183,6 +183,60 @@ stand where players should land and run:
 - If the lobby world name does not exist, the player is teleported
   back inside their current world instead, and the log says so.
 
+## Skipping time while testing (operator only)
+
+Testing a whole match used to mean waiting it out: a 60-second
+countdown, a 15-second scramble, and a 10-minute timer, every
+single test. Two things changed on 2026-12-10 so that is no
+longer necessary:
+
+**The countdown now talks to you in chat.** Every real player
+queued gets a chat message at exactly three moments — when the
+countdown starts ("match starting in 60 seconds!"), when 10
+seconds are left ("10 seconds left!"), and when the match starts
+("match starting!"). If the countdown is cancelled because the
+queue dropped below the minimum, queued players are told that
+too ("countdown cancelled — not enough players."). Dummies get
+nothing — there is no real player behind a dummy id. The console
+log lines for the countdown are unchanged. A player who joins
+mid-countdown does not get a second "starting" message, and the
+10-seconds message only ever fires once, even when the lobby
+fills and the countdown jumps to 10 seconds. (The big on-screen
+countdown in the middle of the screen is a final-version piece,
+not V1 — chat is the V1 version.)
+
+**You can skip the timed stage that is running.** Operator only,
+test only:
+
+```
+/haywireskip   — skip the current stage (no arguments at all)
+```
+
+What it skips depends on where the match is:
+- Lobby, countdown running — the countdown finishes early and the
+  match starts. Queued players still get their "match starting!"
+  chat message first.
+- Scramble — the farmer is released and the match timer starts.
+- Playing — the match ends, as if the timer had run out. Players
+  are teleported back to the lobby return point (if you set it).
+- Lobby, no countdown running — nothing to skip; the command says
+  so and does nothing.
+
+- You can run it from in-game chat or from the server console.
+  Only operators can run it — a normal player gets "you do not
+  have permission" and nothing is skipped.
+- Every skip is logged with (TEST) in the line, so a skipped match
+  is never mistaken for a natural one in the log.
+- **Only use it while testing.** An operator who runs it during a
+  real match WILL skip that match's stage — there is no other
+  guard. It cannot be triggered from a pad or a task station; only
+  by typing the command.
+- There is no way to set an arbitrary timer — skipping the current
+  stage is the whole job. If you want a shorter countdown for
+  repeated tests, set `LobbyCountdownSeconds` to something small
+  like 10 in `config.json` and restart instead (see step 8 of the
+  walkthrough below).
+
 ## Task stations and the damage meter
 
 This is the core of the game: animals cause chaos by finishing
@@ -414,10 +468,14 @@ than guessed.
    or still shows nothing, note it down: that tells Glorp which of
    the two reply paths is actually working on the live server.
 8. Watch the log: the countdown should start at 60 seconds.
+   You should also see it in chat — "match starting in 60
+   seconds!" — then "10 seconds left!" when 10 seconds remain.
    (For a quicker test, you can temporarily set `LobbyCountdownSeconds`
    to something small like 10 in `config.json` — see docs/CONFIG.md —
-   and restart the server first.)
-9. Wait for the countdown. The log should show role assignment, then
+   and restart the server first. Or, once the countdown is running,
+   just type `/haywireskip` to finish it early — see "Skipping time
+   while testing" above.)
+9. Wait for the countdown — or skip it with `/haywireskip`. The log should show role assignment, then
    "scramble started — 15 seconds", then "the farmer is released",
    then the match timer running. If you queued on a pad, you should
    have been teleported to the farm spawn and seen your role card
@@ -445,7 +503,8 @@ than guessed.
     interact event is not firing on this server — say so, and
     keep using `/haywirepress` (that is what it is for). If they
     DO appear, note which action type they show.
-11. When the timer ends, the log should say the match ended, and
+11. When the timer ends — or when you skip it with `/haywireskip`
+    in PLAYING — the log should say the match ended, and
     `/haywiredummy list` should show an empty queue — the dummies are
     gone, and the lobby is clean for a real game. Any dummy bodies
     should be gone too. **You should be teleported back to the lobby

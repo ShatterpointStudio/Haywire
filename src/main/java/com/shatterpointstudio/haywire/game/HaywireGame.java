@@ -100,7 +100,13 @@ public class HaywireGame {
     // scramble starts and when the match ends. Null means nobody
     // is listening — the match still runs, it just does not
     // teleport anyone. Set once by HaywirePlugin.setup().
-    private MatchListener matchListener = null;
+    // Volatile, not just synchronized: the lobby's countdown
+    // listener reads this field from the lobby's lock (a join can
+    // fire a countdown event from the pad-poll thread), not from
+    // this class's lock — so the field must be safely visible
+    // across threads on its own. (setMatchListener is still
+    // synchronized, for the same reason as everything else here.)
+    private volatile MatchListener matchListener = null;
 
     // Register (or clear, with null) the match listener. Called by
     // HaywirePlugin.setup() after the game is created.
@@ -124,6 +130,29 @@ public class HaywireGame {
         this.log = log;
         this.lobby = new LobbyManager(gameConfig, random, log);
         this.taskManager = new TaskManager(gameConfig, log);
+        // The lobby tells the world side about its countdown
+        // moments (started / 10 seconds left / finished /
+        // cancelled) through this listener. It is registered here,
+        // in the constructor, so it is in place before the lobby
+        // ever opens — a countdown that starts in the first second
+        // of the server must not miss its STARTED message because
+        // the listener was not wired up yet. The closure reads the
+        // matchListener field when an event arrives (not when the
+        // listener is registered), because HaywirePlugin registers
+        // the real listener later, in setup(). If nobody is
+        // listening yet, the moment is just logged by the lobby.
+        // A listener error must never break the lobby: it is
+        // caught and logged, and the countdown carries on.
+        this.lobby.setCountdownListener(event -> {
+            MatchListener listener = matchListener;
+            if (listener != null) {
+                try {
+                    listener.onLobbyCountdown(event);
+                } catch (RuntimeException error) {
+                    log.accept("HaywireGame: lobby-countdown hook failed (countdown still running): " + error);
+                }
+            }
+        });
     }
 
     // Convenience constructor for production use: a normal Random.
@@ -292,6 +321,74 @@ public class HaywireGame {
             }
             case ENDED -> {
                 // Nothing to do. The match is over.
+            }
+        }
+    }
+
+    // What /haywireskip did (or did not do). The command shows
+    // the matching message in chat, so the operator knows exactly
+    // which stage was skipped — or that there was nothing to skip.
+    public enum SkipResult {
+        // The lobby countdown was running; it was finished early
+        // and the match started (scramble).
+        SKIPPED_COUNTDOWN,
+        // The scramble was running; the farmer was released and
+        // the match timer started.
+        SKIPPED_SCRAMBLE,
+        // The match timer was running; the match ended.
+        SKIPPED_TIMER,
+        // Nothing was running to skip: no countdown in the lobby,
+        // and no match in progress.
+        NOTHING_TO_SKIP
+    }
+
+    // Skip the timed stage that is running right now — the test
+    // command /haywireskip (operator only, test only). This is
+    // how Alayna tests the end of a match without waiting out the
+    // full 10-minute timer, or the start of a match without
+    // waiting out the 60-second countdown. It reuses the exact
+    // transitions the tick would have made on its own — finishing
+    // the countdown (which fires the FINISHED chat message),
+    // releasing the farmer, or ending the match — so skipping can
+    // never put the match in a state the tick could not have
+    // reached. Every skip is logged, with (TEST) in the line, so
+    // a skipped match is never mistaken for a natural one in the
+    // log. Skipping is NOT a gameplay feature: it is operator-only
+    // (the command enforces that), and it only ever skips the
+    // CURRENT stage — there is no way to set an arbitrary timer.
+    public synchronized SkipResult skipCurrentStage() {
+        switch (state) {
+            case LOBBY -> {
+                if (!lobby.isCountdownRunning()) {
+                    return SkipResult.NOTHING_TO_SKIP;
+                }
+                // finishCountdownNow() fires the FINISHED event
+                // (the "match starting!" chat message) while the
+                // players are still queued, then startScramble()
+                // assigns roles and clears the queue — the same
+                // order as a natural countdown finish.
+                lobby.finishCountdownNow();
+                log.accept("HaywireGame: lobby countdown skipped by operator (TEST) — starting the match.");
+                startScramble();
+                return SkipResult.SKIPPED_COUNTDOWN;
+            }
+            case SCRAMBLE -> {
+                log.accept("HaywireGame: scramble skipped by operator (TEST) — releasing the farmer.");
+                startPlaying();
+                return SkipResult.SKIPPED_SCRAMBLE;
+            }
+            case PLAYING -> {
+                log.accept("HaywireGame: match timer skipped by operator (TEST) — ending the match.");
+                endMatch("skipped by operator (test)");
+                return SkipResult.SKIPPED_TIMER;
+            }
+            default -> {
+                // ENDED is only ever momentary (endMatch reopens
+                // the lobby immediately), so this is unreachable
+                // in practice — but returning NOTHING is safer
+                // than throwing if the state machine ever rests
+                // here.
+                return SkipResult.NOTHING_TO_SKIP;
             }
         }
     }
