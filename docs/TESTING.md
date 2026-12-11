@@ -454,7 +454,13 @@ farmer wins on the spot.
   system carries position only and has no rotation lock, so
   Haywire syncs the carried animal's rotation to the farmer's
   facing on its fast tick; position is never touched, so the
-  ride stays smooth.) That sync now runs 40 times a second
+  ride stays smooth. It syncs to the farmer's HEAD/look
+  direction, not their body direction: the body turns after
+  the look, so body-sync left the chicken lagging a tiny bit
+  behind while turning — Alayna's 2026-12-11 test. The arms
+  in first person follow the look, so the chicken now wears
+  the look direction and should sit exactly forward in them,
+  turning fast or slow, standing or walking.) That sync now runs 40 times a second
   instead of 20, and the hold pose is re-played every few
   seconds instead of every second (each re-play restarts the
   looping arm clip, which hitched the farmer's arms) — both

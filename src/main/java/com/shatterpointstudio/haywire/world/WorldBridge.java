@@ -2479,6 +2479,32 @@ public final class WorldBridge implements MatchListener {
         return new Rotation3f(0f, farmerYaw, 0f);
     }
 
+    // Which farmer yaw should the chicken wear: the HEAD
+    // (look) yaw, with body yaw only as a fallback. Pure
+    // choice (no world code), so the harness can check it.
+    // Why head first (Alayna's live test, 2026-12-11: the
+    // chicken's rotation "lags behind a tiny bit" while
+    // turning): the client sends bodyOrientation and
+    // lookOrientation as SEPARATE values in its movement
+    // packet (verified in the 0.8.0 JAR: GamePacketHandler
+    // turns them into PlayerInput.SetBody / SetHead, which
+    // write TransformComponent rotation and HeadRotation
+    // respectively). The body turns after the look — that
+    // is the normal third-person body catching up — so
+    // syncing the chicken to body yaw made it trail the
+    // farmer's view and arms by that catch-up. The arms in
+    // first person follow the look, so the chicken must
+    // wear the look yaw to sit exactly forward in them.
+    public static Float farmerFacingYaw(Float headYaw, Float bodyYaw) {
+        if (headYaw != null && Float.isFinite(headYaw)) {
+            return headYaw;
+        }
+        if (bodyYaw != null && Float.isFinite(bodyYaw)) {
+            return bodyYaw;
+        }
+        return null;
+    }
+
     // Does this rotation need re-syncing to the farmer's yaw?
     // Pure maths for the harness. A tiny epsilon avoids
     // rewriting the same rotation forty times a second when
@@ -2514,7 +2540,10 @@ public final class WorldBridge implements MatchListener {
     // So Haywire syncs rotation itself, on the 25 ms fast
     // tick, ROTATION ONLY: the animal's body
     // rotation (and, for a dummy NPC, its head rotation) is
-    // set to the farmer's yaw. Position is never touched —
+    // set to the farmer's HEAD (look) yaw — body yaw trails
+    // the look while turning, which left the chicken a tiny
+    // bit behind the farmer's view (see farmerFacingYaw).
+    // Position is never touched —
     // the mount still does all the moving, smoothly, with no
     // teleport nudging (scrapped for good, 2026-12-11).
     // Writing TransformComponent rotation DOES reach other
@@ -2558,22 +2587,23 @@ public final class WorldBridge implements MatchListener {
                     return;
                 }
                 Store<EntityStore> store = animalEntity.getStore();
-                // The farmer's facing: body rotation first
-                // (the same frame the mount offset sits in),
-                // head rotation as a fallback.
-                Float farmerYaw = null;
+                // The farmer's facing: HEAD (look) yaw first,
+                // body yaw only as a fallback — see
+                // farmerFacingYaw for why body-first lagged a
+                // tiny bit behind while turning. Both are read
+                // here, inside world.execute, from the live
+                // components (the freshest values the server
+                // has; PlayerRef.getHeadRotation() is only a
+                // copy refreshed by a ticking system).
+                HeadRotation farmerHead = store.getComponent(
+                        farmerEntity, HeadRotation.getComponentType());
                 TransformComponent farmerTransform = store.getComponent(
                         farmerEntity, TransformComponent.getComponentType());
-                if (farmerTransform != null) {
-                    farmerYaw = farmerTransform.getRotation().yaw();
-                } else {
-                    HeadRotation farmerHead = store.getComponent(
-                            farmerEntity, HeadRotation.getComponentType());
-                    if (farmerHead != null) {
-                        farmerYaw = farmerHead.getRotation().yaw();
-                    }
-                }
-                if (farmerYaw == null || !Float.isFinite(farmerYaw)) {
+                Float farmerYaw = farmerFacingYaw(
+                        farmerHead == null ? null : farmerHead.getRotation().yaw(),
+                        farmerTransform == null ? null
+                                : farmerTransform.getRotation().yaw());
+                if (farmerYaw == null) {
                     return;
                 }
                 Rotation3f wanted = carryRotation(farmerYaw);
