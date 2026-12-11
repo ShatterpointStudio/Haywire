@@ -73,10 +73,26 @@ server). This commit adds the lobby and game state on top of it:
   when they land). Until it is set, players stay where they are
   when a match ends, exactly like an unset farm spawn — never
   teleported to 0, 0, 0.
+- **Task stations and the damage meter:** up to 6 stations on the
+  farm, set in-game with `/haywiretask add --name=<name>`
+  (operator only). Animals stand at a station and press the
+  skill-check when the "PRESS NOW!" chat prompt opens (3-second
+  idle, 2-second window); 3 good hits finish a station, a miss
+  loses a hit and alerts the farmer. Each finished station adds 1
+  to the damage meter, shown in chat to both teams, and banks +50
+  points to the animal who finished it. How many stations are
+  live and how many fill the meter scales with lobby size (4/need
+  3, 5/need 4, 6/need 5). The meter and timing are chat-based in
+  V1 — there is no verified on-screen timing bar or GUI meter in
+  Hytale 0.8.0 — and `/haywirepress` is the test harness for the
+  press, because the interact event is reported as non-functional
+  in the current API (see [docs/TESTING.md](docs/TESTING.md)).
 
-Not in yet: the role card / logo splash, the chicken model, task stations, the damage meter, pens,
-rescue, exit gates, points, or spectate. Those are later pieces, one
-at a time. Marker-based pad setup (placing a physical item to set a pad, instead of the command) is also still to come.
+Not in yet: the role card / logo splash, the chicken model, pens,
+rescue, exit gates, or spectate. Points are partly in — task points
+are banked as you go (+50 per finished task); escape / pen points
+and the end-screen recap are later pieces, one at a time.
+Marker-based pad setup (placing a physical item to set a pad, instead of the command) is also still to come.
 (Hytale 0.8.0 NPCs are asset-driven, with no simple verified Java
 spawn call — see `HaywireGame`).
 
@@ -96,13 +112,15 @@ What was actually verified for this version, and what was not:
   requests with an SSL error (curl to the same URLs works fine, so
   this is a quirk of that machine, not of this project). The same
   failure happened again for this commit. The Java code itself was
-  verified by compiling all 18 Java files directly against the real
+  verified by compiling all 22 Java files directly against the real
   downloaded Hytale Server 0.8.0 JAR with `javac --release 25` (clean
-  pass), and the lobby / game-state logic was verified by a 124-check
-  test harness (all passing), and the config JSON was verified by a
-  real save-and-load round-trip through Hytale's codec. But the
-  first `mvn package` of *this* commit on a normal machine is still
-  to be confirmed — see SETUP.md, step 5.
+  pass — two deprecation warnings only, for `Entity.getUuid()`, which
+  is the only UUID the interact event carries), and the task / lobby /
+  game-state logic was verified by a 206-check test harness (all
+  passing), and the config JSON was verified by a real save-and-load
+  round-trip through Hytale's codec (including the new task-station
+  slots). But the first `mvn package` of *this* commit on a normal
+  machine is still to be confirmed — see SETUP.md, step 5.
 
 Two mistakes the compile check caught (so you can see the process working): (1) the first draft of `manifest.json` had `//` comments in it, which are not valid JSON — Hytale would have rejected the plugin. It is now pure JSON, with the explanation moved here. (2) The first draft used `getLogger().info("...")`, which some Hytale guides show but which does **not** exist in the real 0.8.0 API — `getLogger()` returns a Flogger `HytaleLogger`, whose correct call is `getLogger().at(Level.INFO).log("...")`. The code now uses that, and the lifecycle methods match the real base class (`protected setup()` / `start()` / `shutdown()`).
 
@@ -146,14 +164,23 @@ haywire/
     │   │   │                   /haywiredummy add/remove/clear/list.
     │   │   ├── HaywirePadCommand.java    Operator-only setup command:
     │   │   │                       /haywirepad set/where (pad positions).
-    │   │   └── HaywireSpawnCommand.java  Operator-only setup command:
-    │   │                       /haywirespawn set/where (farm spawns).
-    │   │   └── HaywireLobbyCommand.java  Operator-only setup command:
-    │   │                       /haywirelobby set/where (lobby return
-    │   │                       point — where players land when a
-    │   │                       match ends).
+    │   │   ├── HaywireSpawnCommand.java  Operator-only setup command:
+    │   │   │                       /haywirespawn set/where (farm spawns).
+    │   │   ├── HaywireLobbyCommand.java  Operator-only setup command:
+    │   │   │                       /haywirelobby set/where (lobby return
+    │   │   │                       point — where players land when a
+    │   │   │                       match ends).
+    │   │   ├── HaywireTaskCommand.java   Operator-only setup command:
+    │   │   │                       /haywiretask add/list/clear (task
+    │   │   │                       stations on the farm).
+    │   │   └── HaywirePressCommand.java  TEST harness, any player:
+    │   │                           /haywirepress (press the skill-check
+    │   │                           at the station you stand at — a
+    │   │                           stand-in for the interact key).
     │   ├── world/              The Hytale side of the match.
-    │   │   ├── WorldBridge.java   Pads, teleports, role cards.
+    │   │   ├── WorldBridge.java   Pads, teleports, role cards, task
+    │   │   │                      stations (polling, prompts, presses,
+    │   │   │                      damage-meter chat).
     │   │   └── DummySpawner.java  Visible bodies for test dummies.
     │   ├── config/             Java versions of the config files.
     │   │   ├── GameConfig.java    Main game numbers + Hytale codec.
@@ -161,12 +188,18 @@ haywire/
     │   │   └── FarmerConfig.java  Farmer numbers + Hytale codec.
     │   ├── game/               The match itself.
     │   │   ├── GameState.java     LOBBY, SCRAMBLE, PLAYING, ENDED.
-    │   │   ├── HaywireGame.java   Match manager: state machine, timers.
+    │   │   ├── HaywireGame.java   Match manager: state machine, timers,
+    │   │   │                      task presses (gated by role/state).
     │   │   ├── LobbyManager.java  Lobby queue, countdown, role picks,
     │   │   │                      test dummies. Pure Java, no Hytale.
     │   │   ├── MatchListener.java Hook: "the scramble started" /
-    │   │   │                      "the match ended", for the world side.
+    │   │   │                      "the match ended" / task events, for
+    │   │   │                      the world side.
     │   │   ├── PadZone.java       Pure maths: "is this point on a pad?"
+    │   │   ├── TaskManager.java   Task stations, skill-check windows,
+    │   │   │                      damage meter, task points. Pure Java.
+    │   │   ├── TaskEvent.java     What happened in the task system, for
+    │   │   │                      the world side to show in chat.
     │   │   └── RolePreference.java ANIMAL / FARMER / ANY.
     │   └── setup/              Map building.
     │       └── MarkerType.java    Kinds of physical map markers.

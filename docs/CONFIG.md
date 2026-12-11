@@ -76,6 +76,9 @@ the plugin loaded and Hytale will create them from the defaults.
 | `TaskStations7To8Animals` | `task_stations_7_to_8_animals` | 6 | Stations on the map for 7–8 animals. |
 | `TasksNeeded7To8Animals` | `tasks_needed_7_to_8_animals` | 5 | Tasks to complete for 7–8 animals. |
 | `TaskHitsToComplete` | `task_hits_to_complete` | 3 | Good timed hits to finish one task. Draft. |
+| `TaskStationRadius` | `task_station_radius` | 2.0 | How far from a station's centre still counts as working on it, in blocks. Clamped to 0.5–10. |
+| `TaskStation1Name` … `TaskStation6Name` | `task_station_1_name` … `task_station_6_name` | "" | Name of the task station in slot 1 … 6. Empty = no station in that slot. Set with `/haywiretask add --name=<name>` (fills the first empty slot). |
+| `TaskStation1X` / `TaskStation1Y` / `TaskStation1Z` … `TaskStation6X` / `TaskStation6Y` / `TaskStation6Z` | `task_station_1_x` / `_y` / `_z` … `task_station_6_x` / `_y` / `_z` | 0 | Position of the task station in slot 1 … 6. Only used when that slot has a name. Set with `/haywiretask add` (standing where the station should be). |
 | `StruggleHitsToBreakFree` | `struggle_hits_to_break_free` | 4 | Struggle skill-checks in a row to break free. |
 | `PointsPerTask` | `points_per_task` | 50 | Points per finished task. Draft. |
 | `PointsPerEscape` | `points_per_escape` | 100 | Points per escape. Draft. |

@@ -136,6 +136,113 @@ public final class GameConfig {
                     (config, value) -> config.pointsConsolationPenned = value,
                     config -> config.pointsConsolationPenned)
             .add()
+            // How far from a station's centre a player can stand
+            // and still count as working on it, in blocks.
+            .append(new KeyedCodec<>("TaskStationRadius", Codec.DOUBLE),
+                    (config, value) -> config.taskStationRadius = value,
+                    config -> config.taskStationRadius)
+            .add()
+            // The six task-station slots. A slot is EMPTY until an
+            // operator sets it with /haywiretask add (or types a
+            // name and numbers into config.json by hand): an empty
+            // name ("") means "no station here". See the fields
+            // below for what each slot means.
+            .append(new KeyedCodec<>("TaskStation1Name", Codec.STRING),
+                    (config, value) -> config.taskStation1Name = value,
+                    config -> config.taskStation1Name)
+            .add()
+            .append(new KeyedCodec<>("TaskStation1X", Codec.DOUBLE),
+                    (config, value) -> config.taskStation1X = value,
+                    config -> config.taskStation1X)
+            .add()
+            .append(new KeyedCodec<>("TaskStation1Y", Codec.DOUBLE),
+                    (config, value) -> config.taskStation1Y = value,
+                    config -> config.taskStation1Y)
+            .add()
+            .append(new KeyedCodec<>("TaskStation1Z", Codec.DOUBLE),
+                    (config, value) -> config.taskStation1Z = value,
+                    config -> config.taskStation1Z)
+            .add()
+            .append(new KeyedCodec<>("TaskStation2Name", Codec.STRING),
+                    (config, value) -> config.taskStation2Name = value,
+                    config -> config.taskStation2Name)
+            .add()
+            .append(new KeyedCodec<>("TaskStation2X", Codec.DOUBLE),
+                    (config, value) -> config.taskStation2X = value,
+                    config -> config.taskStation2X)
+            .add()
+            .append(new KeyedCodec<>("TaskStation2Y", Codec.DOUBLE),
+                    (config, value) -> config.taskStation2Y = value,
+                    config -> config.taskStation2Y)
+            .add()
+            .append(new KeyedCodec<>("TaskStation2Z", Codec.DOUBLE),
+                    (config, value) -> config.taskStation2Z = value,
+                    config -> config.taskStation2Z)
+            .add()
+            .append(new KeyedCodec<>("TaskStation3Name", Codec.STRING),
+                    (config, value) -> config.taskStation3Name = value,
+                    config -> config.taskStation3Name)
+            .add()
+            .append(new KeyedCodec<>("TaskStation3X", Codec.DOUBLE),
+                    (config, value) -> config.taskStation3X = value,
+                    config -> config.taskStation3X)
+            .add()
+            .append(new KeyedCodec<>("TaskStation3Y", Codec.DOUBLE),
+                    (config, value) -> config.taskStation3Y = value,
+                    config -> config.taskStation3Y)
+            .add()
+            .append(new KeyedCodec<>("TaskStation3Z", Codec.DOUBLE),
+                    (config, value) -> config.taskStation3Z = value,
+                    config -> config.taskStation3Z)
+            .add()
+            .append(new KeyedCodec<>("TaskStation4Name", Codec.STRING),
+                    (config, value) -> config.taskStation4Name = value,
+                    config -> config.taskStation4Name)
+            .add()
+            .append(new KeyedCodec<>("TaskStation4X", Codec.DOUBLE),
+                    (config, value) -> config.taskStation4X = value,
+                    config -> config.taskStation4X)
+            .add()
+            .append(new KeyedCodec<>("TaskStation4Y", Codec.DOUBLE),
+                    (config, value) -> config.taskStation4Y = value,
+                    config -> config.taskStation4Y)
+            .add()
+            .append(new KeyedCodec<>("TaskStation4Z", Codec.DOUBLE),
+                    (config, value) -> config.taskStation4Z = value,
+                    config -> config.taskStation4Z)
+            .add()
+            .append(new KeyedCodec<>("TaskStation5Name", Codec.STRING),
+                    (config, value) -> config.taskStation5Name = value,
+                    config -> config.taskStation5Name)
+            .add()
+            .append(new KeyedCodec<>("TaskStation5X", Codec.DOUBLE),
+                    (config, value) -> config.taskStation5X = value,
+                    config -> config.taskStation5X)
+            .add()
+            .append(new KeyedCodec<>("TaskStation5Y", Codec.DOUBLE),
+                    (config, value) -> config.taskStation5Y = value,
+                    config -> config.taskStation5Y)
+            .add()
+            .append(new KeyedCodec<>("TaskStation5Z", Codec.DOUBLE),
+                    (config, value) -> config.taskStation5Z = value,
+                    config -> config.taskStation5Z)
+            .add()
+            .append(new KeyedCodec<>("TaskStation6Name", Codec.STRING),
+                    (config, value) -> config.taskStation6Name = value,
+                    config -> config.taskStation6Name)
+            .add()
+            .append(new KeyedCodec<>("TaskStation6X", Codec.DOUBLE),
+                    (config, value) -> config.taskStation6X = value,
+                    config -> config.taskStation6X)
+            .add()
+            .append(new KeyedCodec<>("TaskStation6Y", Codec.DOUBLE),
+                    (config, value) -> config.taskStation6Y = value,
+                    config -> config.taskStation6Y)
+            .add()
+            .append(new KeyedCodec<>("TaskStation6Z", Codec.DOUBLE),
+                    (config, value) -> config.taskStation6Z = value,
+                    config -> config.taskStation6Z)
+            .add()
             .append(new KeyedCodec<>("LobbyPadWorld", Codec.STRING),
                     (config, value) -> config.lobbyPadWorld = value,
                     config -> config.lobbyPadWorld)
@@ -311,6 +418,140 @@ public final class GameConfig {
     // The plan agreed on a small consolation but never picked a number —
     // 25 is a starting guess, not a locked value.
     public int pointsConsolationPenned = 25;
+
+    // How far from a task station's centre a player can stand and
+    // still count as working on it, in blocks. From config.yml:
+    // task_station_radius. Default: 2.0 (the same as a lobby pad,
+    // so a station is a 4-block-wide circle). Clamped to 0.5-10 below.
+    public double taskStationRadius = 2.0;
+
+    // The six task-station slots. One slot is one place on the farm
+    // where animals do the timed-press task. From config.yml:
+    // task_station_1_name / _x / _y / _z, and so on up to 6.
+    //
+    // A slot is EMPTY until it is set: its name is "" (empty) and
+    // its numbers are 0, 0, 0. An empty name is what "not set"
+    // means here — there is no separate "set" flag, because a
+    // station at 0, 0, 0 is harmless (nobody works on it; it just
+    // is not a station), unlike a teleport spawn at 0, 0, 0, which
+    // killed a player in the live test on 2026-12-10. The safe
+    // rule for stations is the opposite one: a slot with no name
+    // is ignored entirely.
+    //
+    // Set a slot in-game with /haywiretask add --name=<name>
+    // (operator only): stand where the station should be and run
+    // it — the command fills the first empty slot and saves
+    // config.json. Or type a name and numbers into config.json
+    // by hand. Up to 6 stations can be defined (the scaling table
+    // wants 6 for the biggest lobby); a match only uses the first
+    // N defined stations, where N is the table's number for that
+    // lobby size (see TaskManager.activate). Marker-based station
+    // setup (placing a physical item) is a LATER piece — this
+    // command is the simple, working version until then.
+    public String taskStation1Name = "";
+    public double taskStation1X = 0.0;
+    public double taskStation1Y = 0.0;
+    public double taskStation1Z = 0.0;
+    public String taskStation2Name = "";
+    public double taskStation2X = 0.0;
+    public double taskStation2Y = 0.0;
+    public double taskStation2Z = 0.0;
+    public String taskStation3Name = "";
+    public double taskStation3X = 0.0;
+    public double taskStation3Y = 0.0;
+    public double taskStation3Z = 0.0;
+    public String taskStation4Name = "";
+    public double taskStation4X = 0.0;
+    public double taskStation4Y = 0.0;
+    public double taskStation4Z = 0.0;
+    public String taskStation5Name = "";
+    public double taskStation5X = 0.0;
+    public double taskStation5Y = 0.0;
+    public double taskStation5Z = 0.0;
+    public String taskStation6Name = "";
+    public double taskStation6X = 0.0;
+    public double taskStation6Y = 0.0;
+    public double taskStation6Z = 0.0;
+
+    // Is there a station in this slot (1-6)? True only when its
+    // name is not blank. TaskManager and the setup command both
+    // ask this — it is the one place that decides "set or not".
+    public boolean isTaskStationSet(int slot) {
+        String name = taskStationName(slot);
+        return name != null && !name.isBlank();
+    }
+
+    // The name of the station in this slot (1-6), or "" if the
+    // slot is empty. An out-of-range slot also returns "" — a
+    // caller asking for slot 7 gets "no station", not a crash.
+    public String taskStationName(int slot) {
+        return switch (slot) {
+            case 1 -> taskStation1Name;
+            case 2 -> taskStation2Name;
+            case 3 -> taskStation3Name;
+            case 4 -> taskStation4Name;
+            case 5 -> taskStation5Name;
+            case 6 -> taskStation6Name;
+            default -> "";
+        };
+    }
+
+    // Where the station in this slot is, or null if the slot is
+    // empty (or out of range). Callers must check for null — a
+    // null means "no station here", never "the station is at
+    // 0, 0, 0".
+    public Vector3d taskStationPosition(int slot) {
+        if (!isTaskStationSet(slot)) {
+            return null;
+        }
+        return switch (slot) {
+            case 1 -> new Vector3d(taskStation1X, taskStation1Y, taskStation1Z);
+            case 2 -> new Vector3d(taskStation2X, taskStation2Y, taskStation2Z);
+            case 3 -> new Vector3d(taskStation3X, taskStation3Y, taskStation3Z);
+            case 4 -> new Vector3d(taskStation4X, taskStation4Y, taskStation4Z);
+            case 5 -> new Vector3d(taskStation5X, taskStation5Y, taskStation5Z);
+            case 6 -> new Vector3d(taskStation6X, taskStation6Y, taskStation6Z);
+            default -> null;
+        };
+    }
+
+    // Write a station into a slot (1-6): its name and position.
+    // Used by /haywiretask add. An out-of-range slot does nothing
+    // — the command checks the slot first, so this is just a
+    // backstop. Pass "" as the name to clear a slot.
+    public void setTaskStation(int slot, String name, double x, double y, double z) {
+        switch (slot) {
+            case 1 -> { taskStation1Name = name; taskStation1X = x; taskStation1Y = y; taskStation1Z = z; }
+            case 2 -> { taskStation2Name = name; taskStation2X = x; taskStation2Y = y; taskStation2Z = z; }
+            case 3 -> { taskStation3Name = name; taskStation3X = x; taskStation3Y = y; taskStation3Z = z; }
+            case 4 -> { taskStation4Name = name; taskStation4X = x; taskStation4Y = y; taskStation4Z = z; }
+            case 5 -> { taskStation5Name = name; taskStation5X = x; taskStation5Y = y; taskStation5Z = z; }
+            case 6 -> { taskStation6Name = name; taskStation6X = x; taskStation6Y = y; taskStation6Z = z; }
+            default -> { /* no such slot — do nothing */ }
+        }
+    }
+
+    // How many stations are defined right now (slots with a name).
+    public int definedTaskStationCount() {
+        int count = 0;
+        for (int slot = 1; slot <= 6; slot++) {
+            if (isTaskStationSet(slot)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // The first empty station slot (1-6), or -1 when all six are
+    // full. /haywiretask add fills this slot.
+    public int firstEmptyTaskStationSlot() {
+        for (int slot = 1; slot <= 6; slot++) {
+            if (!isTaskStationSet(slot)) {
+                return slot;
+            }
+        }
+        return -1;
+    }
 
     // Where the lobby pads live, and where the farm spawns are.
     // From config.yml: lobby_pad_world, lobby_animal_pad_x/y/z,
@@ -607,6 +848,12 @@ public final class GameConfig {
         }
         if (lobbyPadRadius > 10) {
             lobbyPadRadius = 10;
+        }
+        if (taskStationRadius < 0.5) {
+            taskStationRadius = 0.5;
+        }
+        if (taskStationRadius > 10) {
+            taskStationRadius = 10;
         }
         // Pad / spawn coordinates and world names are not clamped:
         // any position in any world can be a pad or a spawn, and an

@@ -1,5 +1,6 @@
 package com.shatterpointstudio.haywire;
 
+import com.hypixel.hytale.server.core.event.events.player.PlayerInteractEvent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.util.Config;
@@ -7,7 +8,9 @@ import com.hypixel.hytale.server.core.util.ConsoleColorUtil;
 import com.shatterpointstudio.haywire.commands.HaywireDummyCommand;
 import com.shatterpointstudio.haywire.commands.HaywireLobbyCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePadCommand;
+import com.shatterpointstudio.haywire.commands.HaywirePressCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSpawnCommand;
+import com.shatterpointstudio.haywire.commands.HaywireTaskCommand;
 import com.shatterpointstudio.haywire.config.ChickenConfig;
 import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
@@ -214,12 +217,37 @@ public class HaywirePlugin extends JavaPlugin {
         // anyone to the 0, 0, 0 placeholder.
         getCommandRegistry().registerCommand(new HaywireLobbyCommand(game, gameConfigFile));
 
+        // Register the operator-only setup command for task
+        // stations. See HaywireTaskCommand: stand where a station
+        // should be on the farm and run /haywiretask add
+        // --name=<name>. Until stations are defined, there is
+        // nothing to do tasks on — the match still runs, but the
+        // damage meter can never fill.
+        getCommandRegistry().registerCommand(new HaywireTaskCommand(game, gameConfigFile));
+
+        // Register the TEST HARNESS for pressing a skill-check.
+        // See HaywirePressCommand: /haywirepress lets any animal
+        // press the skill-check at the station they are standing
+        // at. It is a stand-in for the real interact key until
+        // the interact event is confirmed working live.
+        getCommandRegistry().registerCommand(new HaywirePressCommand(worldBridge));
+
+        // Listen for the interact key (PlayerInteractEvent). See
+        // WorldBridge.onPlayerInteract for the honesty note: the
+        // event is registered here because registerGlobal() is a
+        // real method in 0.8.0, but the event is reported as
+        // non-functional in the current API, so the first few
+        // events are logged as a diagnostic and /haywirepress
+        // above is the fallback that always works.
+        getEventRegistry().registerGlobal(PlayerInteractEvent.class, worldBridge::onPlayerInteract);
+
         logInfo("Haywire setup complete — lobby and game state ready. "
                 + "Test dummies: /haywiredummy add --role=animal --count=3 and "
                 + "/haywiredummy add --role=farmer --count=1 (operator only). "
                 + "Set the pads with /haywirepad set --role=animal / --role=farmer, the farm spawns with "
                 + "/haywirespawn set --role=animal / --role=farmer, and the lobby return point with "
-                + "/haywirelobby set (operator only, standing in the lobby — not on a pad).");
+                + "/haywirelobby set (operator only, standing in the lobby — not on a pad). "
+                + "Set task stations with /haywiretask add --name=<name> (operator only, standing on the farm).");
     }
 
     // start() runs after every plugin has finished setup, when the
@@ -274,15 +302,17 @@ public class HaywirePlugin extends JavaPlugin {
 
     // One tick: advance the match by one second, then poll the
     // lobby pads (pads only matter in LOBBY — WorldBridge checks
-    // the state itself). A tick must never kill the timer: if one
-    // tick throws, log it and keep ticking next second. (Without
-    // this, one bug in a tick would silently stop every countdown
-    // and timer in the game.)
+    // the state itself) and the task stations (stations only
+    // matter in PLAYING — WorldBridge checks that too). A tick
+    // must never kill the timer: if one tick throws, log it and
+    // keep ticking next second. (Without this, one bug in a tick
+    // would silently stop every countdown and timer in the game.)
     private void tickOnce() {
         try {
             game.tickOneSecond();
             if (worldBridge != null) {
                 worldBridge.pollPads();
+                worldBridge.pollStations();
             }
         } catch (RuntimeException error) {
             getLogger().at(Level.SEVERE).log("Haywire tick failed: " + error);

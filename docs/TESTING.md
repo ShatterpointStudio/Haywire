@@ -183,6 +183,128 @@ stand where players should land and run:
 - If the lobby world name does not exist, the player is teleported
   back inside their current world instead, and the log says so.
 
+## Task stations and the damage meter
+
+This is the core of the game: animals cause chaos by finishing
+tasks, and every finished task fills the damage meter by 1. When
+the meter is full, the gates are ready (the gates themselves are
+the next piece — for now, "full" just means the meter condition
+is met, and the log + chat say so).
+
+**How a task works (V1):**
+- Stand at a task station — a circle on the farm, 2 blocks across
+  by default (the same size as a lobby pad). You are told in chat
+  the first time you get close to one in a match ("you found a
+  task station — ...").
+- While you stand there, the station runs a skill-check cycle:
+  it waits 3 seconds, then opens a **PRESS NOW!** window for 2
+  seconds and tells you in chat. Press at the right moment:
+  - **Press while the window is open = a good hit.** 3 good hits
+    finish the station (that number is `TaskHitsToComplete` in
+    config.json). The station cannot be redone afterwards.
+  - **Press while the window is closed = a miss.** You lose one
+    hit of progress (never below 0), and the farmer is told in
+    chat where the noise came from.
+  - Pressing twice in the same second is ignored — the first
+    press already counted, so the second one cannot cost you a hit.
+- Each finished station adds 1 to the damage meter, and the animal
+  who landed the finishing hit banks **+50 points** immediately
+  (bank-as-you-go — the points are already yours even if you get
+  penned later). The meter is shown in chat to **both teams**
+  ("Damage meter: 2/3") whenever a station finishes, and when
+  PLAYING starts ("the damage meter is live — 0/3 tasks done").
+- How many stations are live, and how many tasks fill the meter,
+  depends on the lobby size — the scaling table from the plan:
+  3–4 animals: 4 stations, need 3. 5–6 animals: 5 stations,
+  need 4. 7–8 animals: 6 stations, need 5. There is always one
+  spare station, so the farmer cannot camp them all.
+- Tasks only work in PLAYING. They are locked in the lobby and
+  during the 15-second scramble, and only animals can do them —
+  the farmer pressing gets "only animals do tasks". Dummies do
+  nothing and earn no points, as always.
+
+**How to press — read this, it matters:**
+There are TWO ways to press, and they do exactly the same thing:
+1. **The interact key (the real way, if it works).** Press
+   interact while standing at a station. The plugin listens for
+   Hytale's interact event — but that event is reported as
+   non-functional in the current Hytale API, so the live server
+   is the final check. The plugin logs the first 5 interact
+   events it sees ("Haywire: interact event #1 seen: action=..."),
+   so check the log: if those lines never appear, the event is
+   not firing on this server and only way 2 below works. If they
+   DO appear, note which action type they show — that tells Glorp
+   which interact the server actually sends.
+2. **`/haywirepress` (the test harness, always works).** Type it
+   in chat while standing at a station. It calls the exact same
+   press as the interact key. It is open to every player (not
+   just operators) because every animal must be able to press —
+   the game still refuses farmers, dummies, and locked tasks.
+   This is a stand-in, clearly labelled TEST in the command's
+   description: when the interact key is confirmed working live,
+   this command can be deleted and nothing else changes.
+
+**What is NOT real yet (honest list):**
+- There is **no on-screen timing bar** and **no on-screen GUI
+  damage meter** in V1. The serverside UI system in Hytale 0.8.0
+  is demo-only — no simple, verified way to build a HUD from a
+  plugin could be found in the server JAR — so the timing is a
+  "PRESS NOW!" chat prompt and the meter is chat + log. The
+  on-screen bar and meter are a later piece, once a verified way
+  to build them is found. A guessed UI that fails live would be
+  worse than an honest chat meter that works.
+- There is **no glow** on stations either. Particle systems in
+  Hytale are asset-pack definitions, not a Java call a plugin can
+  make at a position — so the "you found a task station" chat
+  message, once per station per match, is the V1 stand-in for
+  glow. A real glow is a later piece.
+- Farmer repair is **post-V1** and is not built: a finished
+  station stays finished for the whole match.
+
+**Setting up the stations (operator only):**
+
+Stations are set up before any match, standing on the farm:
+
+```
+/haywiretask add --name=rusty barn latch   — put a station where you stand
+/haywiretask add                           — same, with an automatic name
+/haywiretask list                          — show all six station slots
+/haywiretask clear                         — remove all stations
+```
+
+- This is setup only, like the pad and spawn commands — it never
+  runs during a match. `add` and `clear` are refused while a match
+  is running; `list` always works. It also only works in-game (the
+  console has nowhere to stand). Only operators can run it.
+- `add` fills the **first empty slot**, so stations are packed
+  into slots 1, 2, 3... in the order you add them. That order
+  matters: at match start, the FIRST N defined stations are the
+  live ones (N from the scaling table above). So add the stations
+  in the order you want them to matter — and define **all 6**,
+  spread across the farm, or a big game can never fill its meter
+  (with 3–4 animals, only the first 4 are live; the other 2 are
+  spares for bigger lobbies).
+- If you do not give a name, the station gets an automatic one
+  from the plan's examples, in slot order: rusty barn latch,
+  chew through hay rope, pry loose floorboard, crank feed winch,
+  topple feed cart, peck coop padlock. ("Scratch under fence" is
+  a seventh example from the plan — use it with --name= if you
+  want it.) Names must be unique and 40 characters or fewer.
+  One honesty note: whether a name with spaces survives
+  Hytale's parser whole is untested — if the station comes out
+  named just "rusty", the parser split at the space. Use one
+  word or underscores then (for example --name=rusty_latch).
+- Setting a station saves it into `config.json` straight away
+  (and records which world the farm is in), so it survives a
+  restart. You can also type a name and numbers into `config.json`
+  by hand — see `TaskStation1Name` / `TaskStation1X/Y/Z` (up to 6)
+  and `TaskStationRadius` in docs/CONFIG.md. An empty name ("")
+  means "no station in this slot".
+- Marker-based station setup (placing a physical item to set a
+  station, instead of this command) is a later piece — for now
+  stations are set with `/haywiretask`, which is a setup command,
+  not a gameplay command.
+
 ## Dummy bodies — the Training Dummy problem
 
 By default, dummies now have a **Cactee body**: `DummyModelAsset`
@@ -274,18 +396,28 @@ than guessed.
    Check with `/haywirelobby where` — it should say SET. If it is
    not set, players stay where they are when a match ends, and the
    log says so.
-6. In-game, run `/haywiredummy add --role=animal --count=3` and then
+6. Set up the task stations (do this before any match, or there
+   is nothing to do tasks on): go to the farm, stand where a
+   station should be — spread them across the farm, not all in
+   one place — and run `/haywiretask add --name=rusty barn latch`,
+   then move to the next spot and run `/haywiretask add
+   --name=chew through hay rope`, and so on until you have 6.
+   (You can leave the name off and get an automatic one.) Check
+   with `/haywiretask list` — it should show 6 defined stations.
+   With 3–4 animals only the first 4 are live in a match; the
+   other 2 are spares for bigger lobbies.
+7. In-game, run `/haywiredummy add --role=animal --count=3` and then
    `/haywiredummy add --role=farmer --count=1` — that is 4 dummies in total (3 animals
    + 1 farmer), exactly the minimum to start a match. **The replies
    should now appear in chat** — that was a bug in the last test
    (replies only showed in the console log). If a reply shows twice,
    or still shows nothing, note it down: that tells Glorp which of
    the two reply paths is actually working on the live server.
-7. Watch the log: the countdown should start at 60 seconds.
+8. Watch the log: the countdown should start at 60 seconds.
    (For a quicker test, you can temporarily set `LobbyCountdownSeconds`
    to something small like 10 in `config.json` — see docs/CONFIG.md —
    and restart the server first.)
-8. Wait for the countdown. The log should show role assignment, then
+9. Wait for the countdown. The log should show role assignment, then
    "scramble started — 15 seconds", then "the farmer is released",
    then the match timer running. If you queued on a pad, you should
    have been teleported to the farm spawn and seen your role card
@@ -293,21 +425,41 @@ than guessed.
    for each dummy. Dummy bodies should move to the farm spawn with
    you; if a spawn was not set, the bodies stay on their pads and
    the log says why.
-9. When the timer ends, the log should say the match ended, and
-   `/haywiredummy list` should show an empty queue — the dummies are
-   gone, and the lobby is clean for a real game. Any dummy bodies
-   should be gone too. **You should be teleported back to the lobby
-   return point** (if you set it in step 5) and see "the match is
-   over — welcome back to the lobby!" in chat. **The lobby reopens
-   on its own when a match ends** — the pads should work again for
-   the next match, with no server restart, and you should NOT be
-   re-queued just by landing back in the lobby (unless your return
-   point is on a pad — move it if that happens). (That was a real
-   bug found in the live test on 2026-12-10: the lobby used to stay
-   closed after a match, so the pads never worked again.)
-10. Console colour: Haywire's log lines should now be cyan in the
-   console (the log file stays plain text). If they are not, note
-   it — the colour depends on the console supporting ANSI codes.
+10. Test a task (you need to be an animal for this — if you were
+    picked as the farmer, let the timer run out and try again, or
+    queue as an animal next time). During PLAYING, walk to a task
+    station: you should get a chat message ("you found a task
+    station — ..."). Stand there and wait: after about 3 seconds
+    you should get a **"PRESS NOW!"** chat prompt. Press interact
+    while the prompt is up — or type `/haywirepress` — and you
+    should get "good hit! ... 1/3 hits". Wait for the next prompt
+    and press again, twice more: the third good hit should finish
+    the station ("... is finished! +50 points. Damage meter:
+    1/3.") and the whole match (both teams) should see "task
+    complete" in chat. Press once WITHOUT waiting for the prompt:
+    that should be a miss ("miss! You lost a little progress...")
+    and the farmer should get a "you hear a loud clatter..."
+    message. **Check the log for the interact diagnostic:** the
+    first 5 interact events are logged ("Haywire: interact event
+    #1 seen: action=..."). If those lines never appear, the
+    interact event is not firing on this server — say so, and
+    keep using `/haywirepress` (that is what it is for). If they
+    DO appear, note which action type they show.
+11. When the timer ends, the log should say the match ended, and
+    `/haywiredummy list` should show an empty queue — the dummies are
+    gone, and the lobby is clean for a real game. Any dummy bodies
+    should be gone too. **You should be teleported back to the lobby
+    return point** (if you set it in step 5) and see "the match is
+    over — welcome back to the lobby!" in chat. **The lobby reopens
+    on its own when a match ends** — the pads should work again for
+    the next match, with no server restart, and you should NOT be
+    re-queued just by landing back in the lobby (unless your return
+    point is on a pad — move it if that happens). (That was a real
+    bug found in the live test on 2026-12-10: the lobby used to stay
+    closed after a match, so the pads never worked again.)
+12. Console colour: Haywire's log lines should now be cyan in the
+    console (the log file stays plain text). If they are not, note
+    it — the colour depends on the console supporting ANSI codes.
 
 ## What is still simulation-only
 
@@ -321,3 +473,12 @@ command, not a gameplay command.
 
 The role card is currently a chat message ("you are a Chicken!"),
 not a title / logo splash on screen — the splash is a later piece.
+
+The damage meter and the skill-check timing are currently shown
+in chat, not on screen (see "Task stations and the damage meter"
+above): there is no verified on-screen timing bar or GUI meter
+in Hytale 0.8.0, and no verified glow for stations — the chat
+prompt, the chat meter and the "you found a task station" message
+are the V1 stand-ins. `/haywirepress` is a test harness for the
+skill-check press, not the final gameplay input: the final input
+is the interact key, once it is confirmed working live.

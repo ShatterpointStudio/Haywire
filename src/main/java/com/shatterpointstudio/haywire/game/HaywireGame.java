@@ -64,6 +64,11 @@ public class HaywireGame {
     // because a game owns exactly one lobby.
     private final LobbyManager lobby;
 
+    // The task stations and the damage meter for this match.
+    // Created here (not passed in), because a game owns exactly
+    // one set of stations. See TaskManager for the rules.
+    private final TaskManager taskManager;
+
     // Where log messages go. In production this is the Hytale logger
     // (passed in by HaywirePlugin); in a test it can be a list that
     // collects the messages, so the test can check what was logged.
@@ -118,6 +123,7 @@ public class HaywireGame {
         this.farmerConfig = farmerConfig;
         this.log = log;
         this.lobby = new LobbyManager(gameConfig, random, log);
+        this.taskManager = new TaskManager(gameConfig, log);
     }
 
     // Convenience constructor for production use: a normal Random.
@@ -136,6 +142,20 @@ public class HaywireGame {
     // later piece) will call lobby.join() / lobby.leave() on this.
     public LobbyManager getLobby() {
         return lobby;
+    }
+
+    // The task stations and damage meter for this match. The world
+    // side (WorldBridge) reads the stations to check positions and
+    // calls pressTask() below when an animal presses. The task
+    // manager is pure logic, so tests can drive it directly too.
+    public TaskManager getTaskManager() {
+        return taskManager;
+    }
+
+    // Points one player has banked this match (0 if none). The
+    // end-screen recap (a later piece) will read the whole tally.
+    public synchronized int pointsFor(String playerId) {
+        return taskManager.pointsFor(playerId);
     }
 
     public GameConfig getGameConfig() {
@@ -205,6 +225,15 @@ public class HaywireGame {
         dummyIds = List.of();
         stageSecondsRemaining = 0;
         lobby.setOpen(true);
+        // A new lobby means the last match is fully over: forget
+        // its stations. The POINTS stay, though: the end screen
+        // (a later piece) reads them after the match ends, and
+        // the next match's activate() clears them when it starts.
+        // (resetAll() would wipe them here, in the same call
+        // chain as endMatch — the tally would never survive long
+        // enough to be shown. That was a real bug, caught by the
+        // test harness: points must live until the next match.)
+        taskManager.reset();
         log.accept("HaywireGame: lobby is open. Queue " + gameConfig.minTotalPlayers() + "-"
                 + gameConfig.maxTotalPlayers() + " players to start a match.");
     }
@@ -244,6 +273,21 @@ public class HaywireGame {
                 if (stageSecondsRemaining <= 0) {
                     log.accept("HaywireGame: time is up — the 10-minute timer ran out.");
                     endMatch("timer ended");
+                } else {
+                    // Tasks run while PLAYING: advance every worked
+                    // station's skill-check cycle, and hand any
+                    // events (a window opening) to the world side
+                    // so it can prompt the animals. A listener
+                    // error must never break the tick — the match
+                    // timer matters more than a prompt.
+                    List<TaskEvent> events = taskManager.tick();
+                    if (!events.isEmpty() && matchListener != null) {
+                        try {
+                            matchListener.onTaskEvents(events);
+                        } catch (RuntimeException error) {
+                            log.accept("HaywireGame: task-event hook failed (match still running): " + error);
+                        }
+                    }
                 }
             }
             case ENDED -> {
@@ -253,10 +297,9 @@ public class HaywireGame {
     }
 
     // Are tasks locked right now? Yes in every stage except PLAYING.
-    // The task system (a later piece) must ask this before letting
-    // an animal work on a task station — tasks are locked during the
-    // scramble, and task glow does not start until the farmer is
-    // released (PLAYING).
+    // pressTask() asks this before letting an animal press — tasks
+    // are locked during the scramble, and task glow does not start
+    // until the farmer is released (PLAYING).
     public synchronized boolean areTasksLocked() {
         return state != GameState.PLAYING;
     }
@@ -267,15 +310,66 @@ public class HaywireGame {
         return state == GameState.PLAYING;
     }
 
+    // An animal pressed the skill-check (interact, or the
+    // /haywirepress test command — see WorldBridge). This is the
+    // ONE gate for presses: it checks the match state, the role
+    // and the dummy rule, and only then lets TaskManager judge
+    // the press against the station's window. Every other caller
+    // must come through here — a press that skips these checks
+    // could let the farmer do tasks, or a dummy earn points.
+    // Returns what happened (see TaskManager.PressResult). A press
+    // that is refused here never reaches the TaskManager, so it
+    // can never change a station, the meter or the points.
+    public synchronized TaskManager.PressResult pressTask(String playerId) {
+        if (playerId == null) {
+            return new TaskManager.PressResult(TaskManager.PressOutcome.NOT_IN_MATCH, -1, "",
+                    0, gameConfig.taskHitsToComplete, 0,
+                    taskManager.completedCount(), taskManager.neededCount());
+        }
+        if (state != GameState.PLAYING) {
+            // Tasks are locked: in LOBBY, in SCRAMBLE, after the
+            // match ends. The press is ignored, with no penalty.
+            log.accept("HaywireGame: " + playerId + " pressed, but tasks are locked (state " + state + ").");
+            return new TaskManager.PressResult(TaskManager.PressOutcome.NOT_PLAYING, -1, "",
+                    0, gameConfig.taskHitsToComplete, 0,
+                    taskManager.completedCount(), taskManager.neededCount());
+        }
+        if (isDummy(playerId)) {
+            // Dummies do nothing in-game and earn no points — ever.
+            log.accept("HaywireGame: dummy " + playerId + " cannot press a task.");
+            return new TaskManager.PressResult(TaskManager.PressOutcome.DUMMY, -1, "",
+                    0, gameConfig.taskHitsToComplete, 0,
+                    taskManager.completedCount(), taskManager.neededCount());
+        }
+        if (playerId.equals(farmerId)) {
+            // Only animals do tasks. The farmer cannot fill the
+            // meter for the animals (or for themself).
+            log.accept("HaywireGame: the farmer cannot do tasks.");
+            return new TaskManager.PressResult(TaskManager.PressOutcome.FARMER, -1, "",
+                    0, gameConfig.taskHitsToComplete, 0,
+                    taskManager.completedCount(), taskManager.neededCount());
+        }
+        if (!animalIds.contains(playerId)) {
+            // Not an animal in this match (a spectator, or someone
+            // who joined after roles were assigned).
+            return new TaskManager.PressResult(TaskManager.PressOutcome.NOT_IN_MATCH, -1, "",
+                    0, gameConfig.taskHitsToComplete, 0,
+                    taskManager.completedCount(), taskManager.neededCount());
+        }
+        return taskManager.press(playerId);
+    }
+
     // End the match now, with a reason for the log. Later pieces
     // will call this when the last free-roaming animal is penned or
     // has escaped ("no free-roaming animals left"), which is the
     // other way a match ends besides the timer. The end-screen recap
-    // and the return to the lobby are later pieces too — for now,
-    // ending logs the reason, resets the lobby queue, and reopens
-    // the lobby straight away (bug 3 fix, 2026-12-10: the game
-    // used to stop in ENDED, the tick did nothing there, and the
-    // pads never worked again until a server restart).
+    // is still a later piece; the return to the lobby is done (the
+    // listener above teleports the real players back — see
+    // WorldBridge.onMatchEnded). For now, ending logs the reason,
+    // resets the lobby queue, and reopens the lobby straight away
+    // (bug 3 fix, 2026-12-10: the game used to stop in ENDED, the
+    // tick did nothing there, and the pads never worked again until
+    // a server restart).
     public synchronized void endMatch(String reason) {
         if (state == GameState.ENDED) {
             return;
@@ -311,14 +405,13 @@ public class HaywireGame {
         // TODO (end screen / points recap): show every player the
         // end screen with a recap of all points earned, plus the
         // small consolation for penned animals
-        // (gameConfig.pointsConsolationPenned). Points tracking is a
-        // later piece — nothing is tallied yet.
-        // (Returning to the lobby is done: the listener above
-        // teleports the real players back to the lobby return point
-        // — see WorldBridge.onMatchEnded. Players whose return
-        // point was never set stay where they are; the lobby queue
-        // is simply cleared and the lobby reopens, so they can walk
-        // back to the barn themselves.)
+        // (gameConfig.pointsConsolationPenned). The points ARE
+        // already tallied — TaskManager banks them as tasks are
+        // completed (see pressTask) and keeps the tally until the
+        // next match starts — but nothing shows the recap yet.
+        // The stations are forgotten at match end (their windows,
+        // hits and workers), so the next match starts clean.
+        taskManager.reset();
         lobby.clear();
         // Reopen the lobby for the next match. startLobby() is
         // allowed from ENDED (see there), resets the match fields
@@ -342,6 +435,12 @@ public class HaywireGame {
         dummyIds = assignment.dummyIds();
         state = GameState.SCRAMBLE;
         stageSecondsRemaining = gameConfig.scrambleSeconds;
+        // Tasks: decide which stations are live this match, from
+        // the scaling table and the stations defined in the config
+        // (see TaskManager.activate). They are LOCKED during the
+        // scramble — the windows do not run and presses are refused
+        // — until startPlaying() releases them.
+        taskManager.activate(animalIds.size());
         log.accept("HaywireGame: scramble started — " + stageSecondsRemaining
                 + " seconds. Animals hide; tasks are locked; the farmer is held behind the fence."
                 + (testMatch ? " (TEST MATCH — dummies present.)" : ""));
@@ -389,20 +488,34 @@ public class HaywireGame {
         stageSecondsRemaining = gameConfig.timerMinutes * 60;
         log.accept("HaywireGame: the farmer is released — tasks are unlocked, task glow starts, "
                 + "the damage meter appears. Match timer: " + gameConfig.timerMinutes + " minutes.");
-        // TODO (damage meter): show the on-screen GUI damage meter
-        // to both teams now that PLAYING has started. The meter
-        // itself is a later piece.
+        // Tell the world side the meter has started (0 completed
+        // out of the number needed), so it can show both teams the
+        // starting numbers in chat. The on-screen GUI meter is
+        // still a later piece — see WorldBridge for why the meter
+        // is shown in chat in V1.
+        if (matchListener != null) {
+            try {
+                matchListener.onTaskEvents(List.of(
+                        TaskEvent.meterStarted(taskManager.neededCount())));
+            } catch (RuntimeException error) {
+                log.accept("HaywireGame: task-event hook failed (match still running): " + error);
+            }
+        }
     }
 
-    // TODO (tasks / damage meter): when an animal finishes a task
-    // station (gameConfig.taskHitsToComplete good timed hits), add 1
-    // to the damage meter and give them gameConfig.pointsPerTask
-    // points, banked immediately. Show the meter to both teams.
-    // Task stations needed scales with lobby size: 3-4 animals need
-    // 3 completed, 5-6 need 4, 7-8 need 5 (see
-    // GameConfig.taskStationsForAnimalCount() /
-    // tasksNeededForAnimalCount()). A completed station cannot
-    // be redone (farmer repair, post-V1, is the only exception).
+    // TASKS / DAMAGE METER / POINTS — done, see TaskManager:
+    // when an animal finishes a task station (TaskHitsToComplete
+    // good timed hits), TaskManager adds 1 to the damage meter and
+    // banks PointsPerTask to that animal immediately, and tells
+    // the world side through TaskEvents (see tickOneSecond and
+    // pressTask). The meter is shown to both teams in chat — the
+    // on-screen GUI meter is still a later piece (no verified
+    // simple HUD call exists in 0.8.0; see WorldBridge). A
+    // completed station cannot be redone (farmer repair, post-V1,
+    // is the only exception, and there is no repair code here).
+    // The end-screen recap is still a later piece: the points
+    // tally already exists (taskManager.pointsSnapshot()), but
+    // nothing shows it to players yet.
 
     // TODO (farmer grab / carry / struggle): farmer picks up with
     // left-click and sets down with right-click. A carried animal
@@ -431,13 +544,14 @@ public class HaywireGame {
     // small consolation (gameConfig.pointsConsolationPenned) for
     // penned animals.
 
-    // TODO (points): bank points as they are earned — per task
-    // (gameConfig.pointsPerTask), per escape
-    // (gameConfig.pointsPerEscape), per pen for the farmer
-    // (gameConfig.pointsPerPen). V1 only tracks and saves them;
-    // there is no cosmetics shop yet. Dummies must NEVER earn
-    // points: any points code must skip ids where isDummy(id) is
-    // true, and test matches must not write points at all.
+    // POINTS — partly done: task points are banked by TaskManager
+    // (see above). Escape points (PointsPerEscape) and pen points
+    // (PointsPerPen) belong to the gates and pens pieces, which are
+    // not built yet. Dummies must NEVER earn points: pressTask()
+    // refuses dummy presses before they reach the TaskManager, and
+    // any future points code must skip ids where isDummy(id) is
+    // true. V1 only tracks and saves points; there is no
+    // cosmetics shop yet.
 
     // LOBBY PADS — physical input, handled by the world side:
     // WorldBridge.pollPads() (called once a second by the tick)

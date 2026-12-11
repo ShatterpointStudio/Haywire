@@ -3,7 +3,9 @@ package com.shatterpointstudio.haywire.world;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.math.vector.Transform;
+import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.server.core.Message;
+import com.hypixel.hytale.server.core.event.events.player.PlayerInteractEvent;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
@@ -15,6 +17,8 @@ import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.MatchListener;
 import com.shatterpointstudio.haywire.game.PadZone;
 import com.shatterpointstudio.haywire.game.RolePreference;
+import com.shatterpointstudio.haywire.game.TaskEvent;
+import com.shatterpointstudio.haywire.game.TaskManager;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,7 +34,7 @@ import java.util.function.Consumer;
 // BEGINNER NOTE — what is this file?
 // HaywireGame knows the RULES; this class knows the WORLD. It is the
 // only class that talks to Hytale's Universe / World / PlayerRef
-// APIs on behalf of the match, and it does three jobs:
+// APIs on behalf of the match, and it does four jobs:
 //   1. PADS (pollPads, once a second): watch where every online
 //      player is standing, and queue / unqueue them when they step
 //      on / off the animal or farmer pad in the lobby barn. The
@@ -47,6 +51,47 @@ import java.util.function.Consumer;
 //      back to the lobby return point, so the next match starts
 //      clean and nobody is left standing on the farm. Dummies are
 //      skipped here too.
+//   4. TASKS (pollStations, once a second, plus pressForPlayer):
+//      watch where every animal is standing on the farm, tell the
+//      task system who is working on which station, show the
+//      damage meter in chat, and turn skill-check presses into
+//      game logic (see the honesty note below).
+//
+// HONESTY NOTE — TASKS, THE INTERACT KEY, THE METER, AND GLOW
+// (verified against the real 0.8.0 JAR, December 2026):
+//   - There is NO verified simple way to show an on-screen timing
+//     bar or a GUI damage meter from a plugin in 0.8.0. The
+//     serverside UI system (UIHudWidget, UISurface) is demo-only:
+//     it needs custom UI types and resources registered through
+//     UITypeRegistry, and no working plugin example of it could
+//     be verified from the JAR alone. So the damage meter is shown
+//     in CHAT to both teams ("Damage meter: 2/3"), and the
+//     skill-check timing is shown with a "PRESS NOW!" chat prompt
+//     instead of a moving bar (see TaskManager for the cycle).
+//     The on-screen GUI meter and timing bar are still wanted —
+//     they are a later piece, once a verified way to build them
+//     is found. Do not guess one: a guessed UI that fails live
+//     would be worse than an honest chat meter that works.
+//   - There is NO verified glow / highlight call for a station
+//     either. Particle systems exist, but they are asset-pack
+//     definitions (ParticleSystem assets), not a Java call a
+//     plugin can make at a position. So the "glow" fallback in
+//     V1 is a chat message when an animal first gets close to an
+//     active station ("You found a task station: ..."), once per
+//     station per match. Same deal: a real glow is a later piece.
+//   - The interact key is the risky part. PlayerInteractEvent
+//     exists in the JAR and registerGlobal() is a real method,
+//     so this class registers for it — but the official docs mark
+//     the event Deprecated, and a community library
+//     (PlayerInteractLib) reports it as non-functional in the
+//     current API. The first few interact events are therefore
+//     LOGGED (see onPlayerInteract), so the live test can prove
+//     whether it fires at all and which InteractionType arrives.
+//     The test harness /haywirepress (see HaywirePressCommand)
+//     calls the exact same pressForPlayer() below, so the
+//     skill-check logic is fully testable even if the event never
+//     fires. When the event is confirmed working live, the
+//     harness can be deleted and nothing else changes.
 //
 // HOW POSITION / ZONE DETECTION WORKS (verified in 0.8.0):
 // There is no "player entered a zone" event to listen for, so the
@@ -100,6 +145,26 @@ public final class WorldBridge implements MatchListener {
     // unqueues the player, and so a player who stays on a pad is not
     // re-queued every second. Cleared when a match starts and ends.
     private final Map<String, RolePreference> lastPad = new HashMap<>();
+
+    // Player UUID string -> the task station slot (1-6) they were
+    // standing at last poll, or null when they were at no station.
+    // Remembered for the same reason as lastPad: so an animal gets
+    // one "you found a station" message when they arrive, and one
+    // "you left" message when they go, instead of one every second.
+    // Cleared when a match starts and ends.
+    private final Map<String, Integer> lastStation = new HashMap<>();
+
+    // "playerId:stationIndex" pairs that already got their
+    // "you found a task station" message this match. A station's
+    // glow fallback message is sent ONCE per animal per station
+    // per match — walking away and back must not repeat it.
+    // Cleared when a match starts and ends.
+    private final Set<String> foundStations = new HashSet<>();
+
+    // How many PlayerInteractEvents have been logged for diagnosis
+    // (see onPlayerInteract). Capped, so a busy server cannot flood
+    // the log with one line per interact forever.
+    private int interactEventsLogged;
 
     // Lobby world names we already warned about, so a missing world
     // logs once instead of once a second, every second, forever.
@@ -251,6 +316,455 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
+    // Check every online animal against the task stations. Called
+    // once a second by the tick (HaywirePlugin), after pollPads.
+    // Does nothing unless the match is PLAYING — stations are
+    // locked in LOBBY and during the SCRAMBLE, and there is nobody
+    // working on them after the match ends.
+    //
+    // WHAT IT DOES, in order:
+    //   1. For each real animal in this match, find the active
+    //      station they are standing in (if any), using the same
+    //      circle maths as the pads (PadZone.contains) with
+    //      TaskStationRadius. Only ACTIVE stations count — an
+    //      animal at an inactive station is not working on it.
+    //   2. Tell the animal once when they arrive at a station
+    //      (the glow fallback: "You found a task station..."),
+    //      and once when they leave it.
+    //   3. Hand the whole workers map to the TaskManager, so its
+    //      skill-check windows only run while someone is actually
+    //      working a station.
+    //
+    // The farmer is never a worker: they cannot do tasks, so their
+    // position is not checked here at all. Dummies have no
+    // PlayerRef, so they never appear in this poll either.
+    public void pollStations() {
+        if (game.getState() != GameState.PLAYING) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        // Stations live on the farm. If FarmWorld names a world,
+        // only players in that world can be working a station;
+        // if it is empty, the farm is wherever the player is
+        // (same fallback as the farm teleport).
+        World farmWorld = resolveFarmWorld(config, log);
+        // Workers per station slot, rebuilt from scratch every
+        // poll: the poll is the truth about who is where.
+        Map<Integer, Set<String>> workers = new HashMap<>();
+        for (TaskManager.StationView station : game.getTaskManager().stations()) {
+            if (station.active()) {
+                workers.put(station.index(), new HashSet<>());
+            }
+        }
+        for (PlayerRef playerRef : universe.getPlayers()) {
+            if (playerRef == null) {
+                continue;
+            }
+            String playerId = playerRef.getUuid().toString();
+            if (!game.getAnimalIds().contains(playerId) || game.isDummy(playerId)) {
+                continue;
+            }
+            World playerWorld = universe.getWorld(playerRef.getWorldUuid());
+            if (playerWorld == null) {
+                stepOffStation(playerId);
+                continue;
+            }
+            if (farmWorld != null && !playerWorld.getName().equals(farmWorld.getName())) {
+                // Not on the farm: if they were working a station,
+                // they have effectively stepped off it.
+                stepOffStation(playerId);
+                continue;
+            }
+            org.joml.Vector3d position = playerRef.getTransform().getPosition();
+            Integer stationNow = stationAt(position.x(), position.z());
+            Integer stationBefore = lastStation.get(playerId);
+            if (stationNow != null && stationNow.equals(stationBefore)) {
+                // No change: still working the same station.
+                workers.get(stationNow).add(playerId);
+                continue;
+            }
+            if (stationBefore != null) {
+                TaskManager.StationView before = game.getTaskManager().stationByIndex(stationBefore);
+                if (before != null) {
+                    sendChat(playerRef, "Haywire: you left \"" + before.name() + "\".");
+                }
+                lastStation.remove(playerId);
+            }
+            if (stationNow == null) {
+                continue;
+            }
+            lastStation.put(playerId, stationNow);
+            workers.get(stationNow).add(playerId);
+            TaskManager.StationView view = game.getTaskManager().stationByIndex(stationNow);
+            if (view == null) {
+                continue;
+            }
+            // The glow fallback (see the honesty note at the top
+            // of this file): there is no verified glow call in
+            // 0.8.0, so the first time an animal gets close to a
+            // station this match, chat tells them what it is and
+            // how the skill-check works. Once per animal per
+            // station per match — walking away and back does not
+            // repeat it.
+            String foundKey = playerId + ":" + stationNow;
+            if (foundStations.add(foundKey)) {
+                log.accept("Haywire: player " + playerRef.getUsername() + " found task station "
+                        + stationNow + " \"" + view.name() + "\".");
+                sendChat(playerRef, "Haywire: you found a task station — \"" + view.name() + "\"! "
+                        + "Stand here and wait for the PRESS NOW! prompt, then press interact "
+                        + "(or type /haywirepress) at the right moment. "
+                        + view.hitsNeeded() + " good hits finish it.");
+            } else {
+                sendChat(playerRef, "Haywire: you are working on \"" + view.name() + "\" ("
+                        + view.hits() + "/" + view.hitsNeeded() + " hits).");
+            }
+        }
+        // Hand the workers to the task system, including the empty
+        // sets: a station with no workers stops its skill-check
+        // cycle until someone comes back.
+        for (Map.Entry<Integer, Set<String>> entry : workers.entrySet()) {
+            game.getTaskManager().setWorkers(entry.getKey(), entry.getValue());
+        }
+    }
+
+    // Which ACTIVE station (if any) is the point (x, z) standing
+    // in? Stations are checked in slot order, lowest first — the
+    // same "first match wins" rule as the pads, for the same
+    // reason (zones should never overlap, but if they do, the
+    // answer must not flip randomly).
+    private Integer stationAt(double x, double z) {
+        double radius = config.taskStationRadius;
+        for (TaskManager.StationView station : game.getTaskManager().stations()) {
+            if (!station.active()) {
+                continue;
+            }
+            if (PadZone.contains(x, z, station.x(), station.z(), radius)) {
+                return station.index();
+            }
+        }
+        return null;
+    }
+
+    // An animal left the farm world (or logged out, or the match
+    // left PLAYING): if they were working a station, forget it.
+    // The "you left" chat message is sent by the main poll loop,
+    // not here — this helper is for the cases where the player
+    // cannot be messaged about it anyway, or where the message
+    // was already sent.
+    private void stepOffStation(String playerId) {
+        lastStation.remove(playerId);
+    }
+
+    // Task events from the game: turn each one into chat for the
+    // right players. Called from HaywireGame while PLAYING (and
+    // once when PLAYING starts, for the meter-started event).
+    // The damage meter is visible to BOTH teams, so completions
+    // and the meter filling are broadcast to the whole match;
+    // a window opening is only for the animals working that
+    // station; a miss alert is only for the farmer.
+    @Override
+    public void onTaskEvents(List<TaskEvent> events) {
+        for (TaskEvent event : events) {
+            switch (event.kind()) {
+                case WINDOW_OPENED -> {
+                    // The prompt goes only to the animals working
+                    // this station right now (sendWindowPrompt
+                    // finds them from the last poll) — nobody else
+                    // needs it, and the farmer must not be told
+                    // exactly when to look.
+                    sendWindowPrompt(event.stationIndex(), event.stationName());
+                }
+                case STATION_COMPLETED -> {
+                    // Completions normally arrive through the press
+                    // path (showPressResult, below), not through
+                    // events — but if one ever does, broadcast it
+                    // the same way. Points are PointsPerTask, not
+                    // the hit count (event.hits() is hits, 3).
+                    String who = playerName(event.playerId());
+                    broadcastToMatch("Haywire: task complete — \"" + event.stationName() + "\"! "
+                            + "Damage meter: " + event.completed() + "/" + event.needed() + ". "
+                            + who + " earned +" + game.getGameConfig().pointsPerTask + " points.");
+                }
+                case METER_FULL -> broadcastToMatch("Haywire: the damage meter is FULL ("
+                        + event.completed() + "/" + event.needed() + ") — the gates are ready!");
+                case FARMER_ALERT -> {
+                    // A miss is told to the farmer where the press
+                    // happens (showPressResult, below) — this event
+                    // is never produced by the tick, so if one ever
+                    // arrives, log it rather than dropping it
+                    // silently.
+                    log.accept("Haywire: farmer alert for \"" + event.stationName()
+                            + "\" arrived through the event path — the farmer was already told at press time.");
+                }
+                case METER_STARTED -> broadcastToMatch("Haywire: the damage meter is live — 0/"
+                        + event.needed() + " tasks done. Break things at the task stations to fill it!");
+            }
+        }
+    }
+
+    // Send the PRESS NOW prompt to the animals working a station.
+    // The workers are the players the last poll found at that
+    // station (see pollStations / lastStation).
+    private void sendWindowPrompt(int stationIndex, String stationName) {
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        for (Map.Entry<String, Integer> entry : lastStation.entrySet()) {
+            if (entry.getValue() == null || entry.getValue() != stationIndex) {
+                continue;
+            }
+            try {
+                UUID uuid = UUID.fromString(entry.getKey());
+                PlayerRef playerRef = universe.getPlayer(uuid);
+                if (playerRef != null) {
+                    sendChat(playerRef, "Haywire: PRESS NOW! — press interact at \"" + stationName
+                            + "\"! (or type /haywirepress)");
+                }
+            } catch (IllegalArgumentException notAUuid) {
+                // A dummy id or a bad id in lastStation: skip it.
+                // (Only real animals are ever put in lastStation,
+                // so this should not happen — but a bad id must
+                // never break the prompt for everyone else.)
+            }
+        }
+    }
+
+    // A player pressed the skill-check — from the interact event
+    // or from the /haywirepress test harness. Both paths call
+    // this same method, so the game logic never knows (or cares)
+    // which one the press came from. Returns nothing: the result
+    // is shown to the player (and, on a miss, to the farmer) in
+    // chat, and logged.
+    public void pressForPlayer(PlayerRef playerRef) {
+        if (playerRef == null) {
+            return;
+        }
+        String playerId = playerRef.getUuid().toString();
+        TaskManager.PressResult result = game.pressTask(playerId);
+        // Show the result in chat (see showPressResult, below).
+        // The event path (onPlayerInteract) presses and shows
+        // separately, so a press is never counted twice.
+        showPressResult(playerRef, result);
+    }
+
+    // The interact key was pressed. Registered with
+    // getEventRegistry().registerGlobal(...) in HaywirePlugin.
+    // See the honesty note at the top of this file: this event is
+    // reported as non-functional in the current API, so the first
+    // few events are LOGGED (action type + player) as a diagnostic
+    // — the live test will show whether it fires at all and which
+    // InteractionType an interact press actually arrives as. The
+    // /haywirepress harness calls the same pressForPlayer(), so
+    // the game works even if this event never fires.
+    public void onPlayerInteract(PlayerInteractEvent event) {
+        if (event == null || event.getPlayer() == null) {
+            return;
+        }
+        // Diagnostic, capped at 5 events: what arrived, from whom.
+        // (After 5, the log stays quiet — a busy server would
+        // otherwise log one line per interact forever.)
+        if (interactEventsLogged < 5) {
+            interactEventsLogged++;
+            String name;
+            try {
+                name = event.getPlayer().getUuid().toString();
+            } catch (RuntimeException error) {
+                name = "(unknown player)";
+            }
+            log.accept("Haywire: interact event #" + interactEventsLogged + " seen: action="
+                    + event.getActionType() + ", player=" + name
+                    + " (if this never appears, PlayerInteractEvent is not firing on this server).");
+        }
+        // Only the Use action is an interact press. Anything else
+        // (Primary / Secondary / ...) is a different input and is
+        // left alone — the game must never steal a player's attack
+        // or block use and call it a task press.
+        if (event.getActionType() != InteractionType.Use) {
+            return;
+        }
+        if (game.getState() != GameState.PLAYING) {
+            return;
+        }
+        UUID uuid;
+        try {
+            // Entity.getUuid() is deprecated in 0.8.0, but it is
+            // the only UUID the event carries: the event has no
+            // PlayerRef, only the Player entity. The deprecation
+            // warning at compile time is expected — see the
+            // honesty note at the top of this file.
+            uuid = event.getPlayer().getUuid();
+        } catch (RuntimeException error) {
+            log.accept("Haywire: interact event had no player UUID: " + error);
+            return;
+        }
+        String playerId = uuid.toString();
+        // Only a press AT a station counts. A player pressing
+        // interact anywhere else is doing something else entirely
+        // (using a block, opening a door) — the event is left
+        // alone so the game does not eat it.
+        if (!lastStation.containsKey(playerId)) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        PlayerRef playerRef = universe.getPlayer(uuid);
+        if (playerRef == null) {
+            return;
+        }
+        TaskManager.PressResult result = game.pressTask(playerId);
+        // Show the result exactly as the harness does (same chat
+        // lines, same farmer alert) — the two paths share the
+        // outcome handling, so a press feels the same either way.
+        // (pressForPlayer would call pressTask() a SECOND time,
+        // which would count the press twice — so the result is
+        // handled here directly instead. See showPressResult.)
+        showPressResult(playerRef, result);
+        // Cancel the event only when the press actually did
+        // something at a station — so the interact does not ALSO
+        // trigger whatever the player was looking at. A press
+        // that was refused (not at a station, too soon, locked)
+        // is left uncancelled.
+        switch (result.outcome()) {
+            case GOOD_HIT, COMPLETED, METER_FULL, MISS -> event.setCancelled(true);
+            default -> { /* leave the event alone */ }
+        }
+    }
+
+    // Show a press result in chat, shared by pressForPlayer()
+    // and onPlayerInteract() so both paths feel identical. (The
+    // two callers differ only in how they got the result: the
+    // harness calls pressForPlayer(), which presses AND shows;
+    // the event path presses here and shows here, so the press
+    // is never counted twice.)
+    private void showPressResult(PlayerRef playerRef, TaskManager.PressResult result) {
+        switch (result.outcome()) {
+            case GOOD_HIT -> sendChat(playerRef, "Haywire: good hit! \"" + result.stationName()
+                    + "\" — " + result.hits() + "/" + result.hitsNeeded() + " hits.");
+            case COMPLETED -> {
+                sendChat(playerRef, "Haywire: \"" + result.stationName() + "\" is finished! +"
+                        + result.points() + " points. Damage meter: "
+                        + result.completed() + "/" + result.needed() + ".");
+                broadcastToMatch("Haywire: task complete — \"" + result.stationName() + "\"! "
+                        + "Damage meter: " + result.completed() + "/" + result.needed() + ". "
+                        + playerRef.getUsername() + " earned +" + result.points() + " points.");
+            }
+            case METER_FULL -> {
+                sendChat(playerRef, "Haywire: \"" + result.stationName() + "\" is finished! +"
+                        + result.points() + " points. Damage meter: "
+                        + result.completed() + "/" + result.needed() + " — FULL!");
+                broadcastToMatch("Haywire: task complete — \"" + result.stationName() + "\"! "
+                        + "Damage meter: " + result.completed() + "/" + result.needed() + ". "
+                        + playerRef.getUsername() + " earned +" + result.points() + " points.");
+                broadcastToMatch("Haywire: the damage meter is FULL ("
+                        + result.completed() + "/" + result.needed() + ") — the gates are ready!");
+            }
+            case MISS -> {
+                sendChat(playerRef, "Haywire: miss! You lost a little progress on \""
+                        + result.stationName() + "\" (" + result.hits() + "/" + result.hitsNeeded()
+                        + " hits) — and the farmer heard that!");
+                log.accept("Haywire: " + playerRef.getUsername() + " missed a skill-check at \""
+                        + result.stationName() + "\" — noise alerted the farmer.");
+                sendToFarmer("Haywire: you hear a loud clatter from \"" + result.stationName()
+                        + "\" — an animal missed a task there!");
+            }
+            case TOO_SOON -> {
+                // Ignored, no penalty, no chat (see pressForPlayer).
+            }
+            case NOT_AT_STATION -> sendChat(playerRef, "Haywire: you need to stand at an active "
+                    + "task station first — then wait for the PRESS NOW! prompt.");
+            case STATION_INACTIVE -> sendChat(playerRef, "Haywire: \"" + result.stationName()
+                    + "\" is not active in this match — try another station.");
+            case STATION_COMPLETED -> sendChat(playerRef, "Haywire: \"" + result.stationName()
+                    + "\" is already finished — pick another station.");
+            case NOT_PLAYING -> sendChat(playerRef, "Haywire: tasks are locked right now — "
+                    + "they only work once the farmer is released.");
+            case FARMER -> sendChat(playerRef, "Haywire: only animals do tasks — you are the farmer.");
+            case DUMMY, NOT_IN_MATCH -> {
+                // Nothing to show (see pressForPlayer).
+            }
+        }
+    }
+
+    // Send one chat line to every REAL player in this match — the
+    // farmer and all the animals, both teams. Dummies are skipped:
+    // there is no real player behind a dummy id. A player who
+    // cannot be messaged (logged out mid-match) is skipped quietly,
+    // so one missing player never blocks the message for the rest.
+    private void broadcastToMatch(String text) {
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        Set<String> players = new LinkedHashSet<>();
+        if (game.getFarmerId() != null) {
+            players.add(game.getFarmerId());
+        }
+        players.addAll(game.getAnimalIds());
+        for (String playerId : players) {
+            if (game.isDummy(playerId)) {
+                continue;
+            }
+            try {
+                PlayerRef playerRef = universe.getPlayer(UUID.fromString(playerId));
+                if (playerRef != null) {
+                    sendChat(playerRef, text);
+                }
+            } catch (IllegalArgumentException notAUuid) {
+                // A dummy id or a bad id: skip it.
+            }
+        }
+    }
+
+    // Send one chat line to the farmer of this match (if there is
+    // one, and they are a real player online). Used for the miss
+    // noise alert. A missing farmer is not an error — the log
+    // line in the caller already recorded the miss.
+    private void sendToFarmer(String text) {
+        String farmerId = game.getFarmerId();
+        if (farmerId == null || game.isDummy(farmerId)) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        try {
+            PlayerRef farmer = universe.getPlayer(UUID.fromString(farmerId));
+            if (farmer != null) {
+                sendChat(farmer, text);
+            }
+        } catch (IllegalArgumentException notAUuid) {
+            // Bad id: skip it.
+        }
+    }
+
+    // A player's display name for chat messages ("Alayna" reads
+    // better than a UUID). Falls back to the id itself when the
+    // player cannot be found (logged out, or a dummy id).
+    private String playerName(String playerId) {
+        if (playerId == null || playerId.isBlank()) {
+            return "someone";
+        }
+        Universe universe = Universe.get();
+        if (universe != null) {
+            try {
+                PlayerRef playerRef = universe.getPlayer(UUID.fromString(playerId));
+                if (playerRef != null) {
+                    return playerRef.getUsername();
+                }
+            } catch (IllegalArgumentException notAUuid) {
+                // Not a UUID (a dummy id): fall through to the id.
+            }
+        }
+        return playerId;
+    }
+
     // Which pad (if any) is the point (x, z) standing on? Animal is
     // checked first — the two pads should never overlap, but if a
     // map builder puts them on top of each other, animal wins and
@@ -301,6 +815,9 @@ public final class WorldBridge implements MatchListener {
     @Override
     public void onScrambleStarted(String farmerId, List<String> animalIds, List<String> dummyIds) {
         lastPad.clear();
+        lastStation.clear();
+        foundStations.clear();
+        interactEventsLogged = 0;
         for (String animalId : animalIds) {
             teleportPlayer(animalId, false);
         }
@@ -320,6 +837,8 @@ public final class WorldBridge implements MatchListener {
     @Override
     public void onMatchEnded(String reason, String farmerId, List<String> animalIds) {
         lastPad.clear();
+        lastStation.clear();
+        foundStations.clear();
         dummySpawner.clearAll();
         // Farmer first, then animals — one set, so a player who
         // somehow appears in both lists (they cannot, but be safe)

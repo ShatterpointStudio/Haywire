@@ -38,6 +38,17 @@ public interface MatchListener {
     // dummy bodies.
     void onMatchEnded(String reason);
 
+    // Task events from the task system: a skill-check window
+    // opened, a station was completed, the damage meter filled or
+    // started, or an animal missed and made noise. A listener
+    // turns these into chat messages for the right players (see
+    // WorldBridge). The default does nothing, so a listener that
+    // does not care about tasks can ignore them — HaywireGame
+    // only calls this while PLAYING, and only when there is at
+    // least one event, so an empty call never happens.
+    default void onTaskEvents(java.util.List<TaskEvent> events) {
+    }
+
     // The same moment, but with the match's players attached: who
     // was the farmer, and who were the animals (real player UUID
     // strings plus any dummy ids). HaywireGame calls THIS version

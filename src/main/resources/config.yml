@@ -55,6 +55,10 @@ lobby_countdown_full_seconds: 10
 # Draft: may be revisited if it feels bad in game.
 task_hits_to_complete: 3
 
+# How far from a task station's centre a player can stand and still count as working on it, in blocks.
+# Default: 2.0 (the same as a lobby pad, so a station is a 4-block-wide circle)
+task_station_radius: 2.0
+
 # How many successful struggle skill-checks in a row it takes for a carried animal to break free.
 # A failed check resets progress back to 0.
 # Default: 4
@@ -83,6 +87,59 @@ task_stations_7_to_8_animals: 6
 # How many tasks must be completed to fill the damage meter when 7-8 animals are playing.
 # Default: 5
 tasks_needed_7_to_8_animals: 5
+
+# The six task-station slots. One slot is one place on the farm where animals do the timed-press task.
+# A slot is EMPTY until it has a name — an empty name ("") means "no station here".
+# Set a slot in-game with /haywiretask add --name=<name> (operator only): stand where the station
+# should be and run it — the command fills the first empty slot and saves config.json.
+# Or type a name and numbers into config.json by hand.
+# At match start, the FIRST N defined stations are the live ones, where N is the scaling table
+# above (4 for 3-4 animals, 5 for 5-6, 6 for 7-8). So define all 6, spread across the farm,
+# or the damage meter can never fill in a big game. Marker-based station setup (placing a
+# physical item) is a LATER piece — this command is the simple, working version until then.
+# The suggested names below are the examples from the plan.
+
+# Station 1: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_1_name: ""
+task_station_1_x: 0
+task_station_1_y: 0
+task_station_1_z: 0
+
+# Station 2: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_2_name: ""
+task_station_2_x: 0
+task_station_2_y: 0
+task_station_2_z: 0
+
+# Station 3: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_3_name: ""
+task_station_3_x: 0
+task_station_3_y: 0
+task_station_3_z: 0
+
+# Station 4: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_4_name: ""
+task_station_4_x: 0
+task_station_4_y: 0
+task_station_4_z: 0
+
+# Station 5: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_5_name: ""
+task_station_5_x: 0
+task_station_5_y: 0
+task_station_5_z: 0
+
+# Station 6: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_6_name: ""
+task_station_6_x: 0
+task_station_6_y: 0
+task_station_6_z: 0
 
 # Points earned for finishing one task.
 # Default: 50
