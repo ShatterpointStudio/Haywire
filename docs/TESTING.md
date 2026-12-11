@@ -21,10 +21,10 @@ What a dummy does:
 - Then does nothing. There is no real player behind a dummy id, so
   there is nobody to teleport, no model to change, and no points to
   give them. The server log says so for each dummy, so you can check
-  that the teleport step *would* have happened for them. (If dummy
-  bodies are enabled with `DummyModelAsset`, the body does move to
-  the farm spawn when the match starts — the body is just a visible
-  stand-in, the dummy still does nothing.)
+  that the teleport step *would* have happened for them. (By default
+  the dummy's Cactee body does move to the farm spawn when the match
+  starts — the body is just a visible stand-in, the dummy still does
+  nothing.)
 
 What a dummy never does:
 - Earns points, or affects a real player's points.
@@ -114,8 +114,8 @@ no real player behind a dummy id.
 
 ## Dummy bodies — the Training Dummy problem
 
-By default, dummies have **no visible body**: they are queue-only
-and invisible, exactly like before. That is deliberate, because of
+By default, dummies now have a **Cactee body**: `DummyModelAsset`
+in `config.json` defaults to `"Cactee"`. That is deliberate, because of
 something found while building this piece:
 
 **The Training Dummy is a decoration block, not a mob.** In Hytale
@@ -124,9 +124,12 @@ you place it like furniture. There is no "TrainingDummy" entry in
 Hytale's model list, so there is no model id we can spawn that *is*
 a Training Dummy. Inventing one would just fail silently.
 
-What you can do instead: set `DummyModelAsset` in `config.json` to
-a real model asset id that exists on the server — for example
-`"Chicken"` — and restart. Then a dummy gets a visible body:
+"Cactee" was chosen instead (2026-12-10, at Alayna's request): it is
+a real model asset id, listed in the Hytale models catalog and in
+the hytalemodding.dev Entities / AssetMap list. Set `DummyModelAsset`
+to `""` (empty) in `config.json` to go back to invisible, queue-only
+dummies, or to another real model asset id to change the body.
+Then a dummy gets a visible body:
 
 - It appears at its pad when you add it.
 - It moves to the farm spawn when the match starts.
@@ -187,12 +190,13 @@ than guessed.
 
 ## What is still simulation-only
 
-Dummies are **queue-only** in this piece unless you set
-`DummyModelAsset` (see "Dummy bodies" above). With no model set,
-they test the lobby, the countdown, the roles and the timers — not
-the visuals. Marker-based pad setup (placing a physical item to set
-a pad) is also still to come — for now pads are set with
-`/haywirepad`, which is a setup command, not a gameplay command.
+Dummies have a visible Cactee body by default (see "Dummy bodies"
+above). Set `DummyModelAsset` to `""` (empty) to go back to
+queue-only, invisible dummies — then they test the lobby, the
+countdown, the roles and the timers, not the visuals. Marker-based
+pad setup (placing a physical item to set a pad) is also still to
+come — for now pads are set with `/haywirepad`, which is a setup
+command, not a gameplay command.
 
 The role card is currently a chat message ("you are a Chicken!"),
 not a title / logo splash on screen — the splash is a later piece.

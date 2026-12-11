@@ -45,11 +45,12 @@ server). This commit adds the lobby and game state on top of it:
   teleported to their farm spawn (animal / farmer) and sent their
   role card in chat. Dummies are skipped. Farm spawns are set in
   `config.json` (or with `/haywirepad` for the pads).
-- **Physical dummy bodies:** if `DummyModelAsset` in `config.json`
-  is set to a real model asset id (for example "Chicken"), a dummy
-  gets a visible body at its pad, moves to the farm spawn when the
-  match starts, and despawns when the match ends. Empty (the
-  default) means no body. The Training Dummy is a decoration block,
+- **Physical dummy bodies:** a dummy gets a visible Cactee body
+  by default (`DummyModelAsset` in `config.json` defaults to
+  "Cactee"), at its pad, moving to the farm spawn when the match
+  starts, and despawning when the match ends. Set it to "" (empty)
+  for no body, or to another real model asset id to change the
+  body. The Training Dummy is a decoration block,
   not a model — see [docs/TESTING.md](docs/TESTING.md).
 
 Not in yet: the role card / logo splash, the chicken model, task stations, the damage meter, pens,

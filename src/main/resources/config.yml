@@ -151,11 +151,12 @@ farm_farmer_spawn_x: 0
 farm_farmer_spawn_y: 0
 farm_farmer_spawn_z: 0
 
-# Which model a test dummy's visible body uses, as a Hytale model asset id (for example "Chicken").
-# Empty means NO physical body: dummies stay queue-only and invisible, like before.
-# That is the safe default, because the Training Dummy is a decoration BLOCK in Hytale
-# (item Tinkering_Target_Dummy), not a mob or a model asset — there is no "TrainingDummy"
-# model id to put here. Do NOT invent one. Set this to a real model asset id that exists
-# on the server to give dummies a visible body. See docs/TESTING.md.
-# Default: (empty)
-dummy_model_asset: ""
+# Which model a test dummy's visible body uses, as a Hytale model asset id.
+# Default is "Cactee" (a real model asset id — see docs/TESTING.md).
+# Empty ("") means NO physical body: dummies stay queue-only and invisible, like before.
+# The Training Dummy is a decoration BLOCK in Hytale (item Tinkering_Target_Dummy),
+# not a mob or a model asset — there is no "TrainingDummy" model id to put here.
+# Do NOT invent one. Set this to a real model asset id that exists on the server
+# to give dummies a visible body. See docs/TESTING.md.
+# Default: "Cactee"
+dummy_model_asset: "Cactee"

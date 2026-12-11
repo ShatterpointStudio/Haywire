@@ -323,23 +323,22 @@ public final class GameConfig {
     public double farmFarmerSpawnZ = 0.0;
 
     // Which model a test dummy's visible body uses, as a Hytale
-    // model asset id (for example "Chicken").
-    // From config.yml: dummy_model_asset. Default: "" (empty).
-    //
-    // Empty means NO physical body: dummies stay queue-only and
-    // invisible, exactly like before. That is the safe default,
-    // because there is no model asset id that is guaranteed to
-    // exist — and because the Training Dummy Alayna asked for is
-    // a DECORATION BLOCK in Hytale (item Tinkering_Target_Dummy),
-    // not a mob or a model asset, so there is no "TrainingDummy"
-    // model id to put here. Do NOT invent one: if the id does not
-    // exist, the dummy simply gets no body and the log says so.
-    // To give dummies a visible body, set this to a real model
-    // asset id that exists on the server (for example "Chicken")
-    // and restart — then a dummy appears at its pad when added,
-    // moves to the farm spawn when the match starts, and despawns
-    // when the match ends or it is removed. See docs/TESTING.md.
-    public String dummyModelAsset = "";
+    // model asset id. Default: "Cactee" (changed from "" on
+    // 2026-12-10 at Alayna's request, after the Training Dummy
+    // turned out to be a decoration block, not a model).
+    // "Cactee" was verified as a real model asset id: it is in the
+    // Hytale models catalog (436 entries, OpenHytale) and in the
+    // hytalemodding.dev Entities / AssetMap list, alongside
+    // "Chicken" — the same lists that were used to rule out a
+    // "TrainingDummy" model id. Caveat, stated honestly: those
+    // lists are community-maintained and the asset names do not
+    // appear in the Server 0.8.0 JAR itself (assets live in the
+    // separate asset pack), so the live server is still the final
+    // check. If the id does not exist on the server, the dummy
+    // simply gets no body and the log says so — the match still
+    // works. Set this to "" (empty) for no body, or to another
+    // real model asset id to change the body. See docs/TESTING.md.
+    public String dummyModelAsset = "Cactee";
 
     // How many task stations the map should have for this many animals.
     // This is the scaling table from the plan, in code form, so the
@@ -486,8 +485,9 @@ public final class GameConfig {
         // Pad / spawn coordinates and world names are not clamped:
         // any position in any world can be a pad or a spawn, and an
         // empty world name ("") is a real setting (default world).
-        // DummyModelAsset is not clamped either: "" is the valid
-        // "no physical body" setting, and any other string is looked
-        // up as a model asset id when a dummy is added.
+        // DummyModelAsset is not clamped either: "" is still a valid
+        // "no physical body" setting if someone clears it by hand,
+        // and any other string is looked up as a model asset id
+        // when a dummy is added. The default is "Cactee".
     }
 }

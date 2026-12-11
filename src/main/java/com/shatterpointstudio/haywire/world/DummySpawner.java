@@ -64,10 +64,15 @@ import java.util.function.Consumer;
 // (checked against the asset list on hytalemodding.dev). So there
 // is no model id we can spawn that IS a Training Dummy. Instead,
 // the model id comes from config: DummyModelAsset (config.json).
-//   - Empty (the default) = no body at all. Dummies stay
-//     queue-only and invisible, exactly like before. Safe default.
-//   - Set it to a real model asset id that exists on the server
-//     (for example "Chicken") and the dummy gets that body.
+//   - Default is "Cactee" (set 2026-12-10 at Alayna's request):
+//     a real model asset id, in the Hytale models catalog and the
+//     hytalemodding.dev Entities / AssetMap list. A dummy gets a
+//     Cactee body at its pad, moves to the farm spawn when the
+//     match starts, and despawns when the match ends or it is
+//     removed. (Live-server appearance is still the final check —
+//     see GameConfig's comment on how "Cactee" was verified.)
+//   - Empty ("") = no body at all. Dummies stay queue-only and
+//     invisible. Set DummyModelAsset to "" to go back to that.
 //   - If the id does not exist, the dummy gets no body and the log
 //     says so, once per id — the match still works fine.
 // A future piece could place the actual Training Dummy BLOCK at a
@@ -139,7 +144,7 @@ public final class DummySpawner {
             if (!warnedNoModel) {
                 warnedNoModel = true;
                 log.accept("Haywire: test dummy " + dummyId + " has no visible body — DummyModelAsset is empty "
-                        + "in config.json. Set it to a real model asset id (for example \"Chicken\") to give "
+                        + "in config.json. Set it to a real model asset id (for example \"Cactee\") to give "
                         + "dummies a body. (The Training Dummy is a decoration block, not a model — see "
                         + "docs/TESTING.md.)");
             }
@@ -149,7 +154,7 @@ public final class DummySpawner {
         if (asset == null) {
             if (warnedBadAssets.add(assetId)) {
                 log.accept("Haywire: test dummy " + dummyId + " has no visible body — model asset '" + assetId
-                        + "' does not exist. Check DummyModelAsset in config.json (for example \"Chicken\").");
+                        + "' does not exist. Check DummyModelAsset in config.json (for example \"Cactee\").");
             }
             return;
         }

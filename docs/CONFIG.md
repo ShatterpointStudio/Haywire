@@ -88,7 +88,7 @@ the plugin loaded and Hytale will create them from the defaults.
 | `FarmWorld` | `farm_world` | (empty) | World the farm spawns are in. Empty = the world the player is already in. |
 | `FarmAnimalSpawnX` / `FarmAnimalSpawnY` / `FarmAnimalSpawnZ` | `farm_animal_spawn_x` / `_y` / `_z` | 0 | Where animals appear on the farm when the match starts. |
 | `FarmFarmerSpawnX` / `FarmFarmerSpawnY` / `FarmFarmerSpawnZ` | `farm_farmer_spawn_x` / `_y` / `_z` | 0 | Where the farmer appears on the farm when the match starts. |
-| `DummyModelAsset` | `dummy_model_asset` | (empty) | Model asset id for a test dummy's visible body (e.g. "Chicken"). Empty = no body. See docs/TESTING.md — the Training Dummy is a decoration block, not a model. |
+| `DummyModelAsset` | `dummy_model_asset` | "Cactee" | Model asset id for a test dummy's visible body. Empty = no body. See docs/TESTING.md — the Training Dummy is a decoration block, not a model. |
 
 ### `chicken.json` ← `animals/chicken.yml`
 
