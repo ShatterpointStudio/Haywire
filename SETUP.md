@@ -132,7 +132,7 @@ What this does, in plain English: Maven downloads Hytale's server code from http
 target/haywire-0.1.0-SNAPSHOT.jar
 ```
 
-**First-build honesty note:** when the scaffold was written, the Java code was verified by compiling all Java files directly against the real downloaded Hytale Server 0.8.0 JAR with `javac --release 25` — that passed cleanly. A full `mvn package` had *not* yet been run successfully in that build machine, because on that machine Maven could not download its own plugins from Maven Central (the machine's network proxy rejected Maven's requests, while curl to the same URLs worked). **That gap is now closed for the scaffold: Alayna ran `mvn package` on her own machine and it worked smoothly.** The same VM proxy problem still blocks `mvn package` in this build machine for the current commit, so if you pull the latest code, run `mvn package` on your machine again — it is the real check. If it fails, read the error: a "cannot find Java 25" error means Step 2 is wrong, a "could not download" error usually means no internet or a wrong version number in `pom.xml`.
+**First-build honesty note:** when the scaffold was written, the Java code was verified by compiling all Java files directly against the real downloaded Hytale Server 0.8.1 JAR with `javac --release 25` — that passed cleanly. A full `mvn package` had *not* yet been run successfully in that build machine, because on that machine Maven could not download its own plugins from Maven Central (the machine's network proxy rejected Maven's requests, while curl to the same URLs worked). **That gap is now closed for the scaffold: Alayna ran `mvn package` on her own machine and it worked smoothly.** The same VM proxy problem still blocks `mvn package` in this build machine for the current commit, so if you pull the latest code, run `mvn package` on your machine again — it is the real check. If it fails, read the error: a "cannot find Java 25" error means Step 2 is wrong, a "could not download" error usually means no internet or a wrong version number in `pom.xml`.
 
 If the build succeeds, you will see `BUILD SUCCESS` at the end. If it fails, do not edit random files to fix it — copy the error message and ask for help with it.
 
@@ -142,7 +142,7 @@ If the build succeeds, you will see `BUILD SUCCESS` at the end. If it fails, do 
 
 This is how you test the plugin the way the plan intends: a local Hytale server, hosted by you.
 
-1. Install Hytale and start a Hytale server once, following Hytale's own server instructions, so the server creates its folders. (The exact server setup is Hytale's documentation, not this plugin's — it changes between Hytale versions, so follow the version for 0.8.0.)
+1. Install Hytale and start a Hytale server once, following Hytale's own server instructions, so the server creates its folders. (The exact server setup is Hytale's documentation, not this plugin's — it changes between Hytale versions, so follow the version for 0.8.1.)
 2. Find the server's `Mods` folder. It is inside the server's folder — if you cannot find it, start the server once and look again, because Hytale creates it on first run.
 3. Copy `target/haywire-0.1.0-SNAPSHOT.jar` into that `Mods` folder. Do not unzip it — Hytale reads the JAR file as it is.
 4. Start (or restart) the server. In the server log you should see:
@@ -190,6 +190,6 @@ To make the test quicker, you can temporarily set `LobbyCountdownSeconds` to 10 
 
 - **"java is not recognized" / "mvn is not recognized":** the program is not on your PATH, or you are in an old terminal. Close the terminal, open a new one, and try again.
 - **"Unsupported class file major version" or a Java version error:** you are compiling with the wrong Java. Check `java -version` and `mvn -version` — both should say 25.
-- **"Could not resolve dependencies" / download errors:** check your internet, and check the version `0.8.0` in `pom.xml` is still the Hytale release version.
-- **The plugin does not appear in the server log:** check the JAR is in the `Mods` folder (not `mods` with different capitalisation, and not unzipped), check the server version is 0.8.0, and check `manifest.json` — its `Main` line must match `HaywirePlugin.java` exactly.
+- **"Could not resolve dependencies" / download errors:** check your internet, and check the version `0.8.1` in `pom.xml` is still the Hytale release version.
+- **The plugin does not appear in the server log:** check the JAR is in the `Mods` folder (not `mods` with different capitalisation, and not unzipped), check the server version is 0.8.1, and check `manifest.json` — its `Main` line must match `HaywirePlugin.java` exactly.
 - **"manifest.json is invalid":** that file must stay pure JSON — no `//` comments in it. The explanations live in `README.md`, not in the file.

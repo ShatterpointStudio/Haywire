@@ -4,7 +4,7 @@ The full finalised V1 plan is in this repo at [Barn-Escape-V1-Plan.md](Barn-Esca
 
 ## What Haywire is
 
-An asymmetrical, Dead by Daylight-style Hytale minigame (Barn Escape), for Hytale 0.8.0. Animals cause chaos and damage as a tiny wrecking crew to escape a farm; one farmer grabs them one at a time and walks them back to their pens. No one is ever out forever — penned animals can be rescued.
+An asymmetrical, Dead by Daylight-style Hytale minigame (Barn Escape), for Hytale 0.8.1. Animals cause chaos and damage as a tiny wrecking crew to escape a farm; one farmer grabs them one at a time and walks them back to their pens. No one is ever out forever — penned animals can be rescued.
 
 ## V1 scope — in
 

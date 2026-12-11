@@ -18,7 +18,7 @@ do not drift apart.
 
 ## Why two sets?
 
-Hytale's config system (verified against the real 0.8.0 server code)
+Hytale's config system (verified against the real 0.8.0 server code, re-verified on 0.8.1)
 works like this:
 
 - A plugin defines its settings in Java with a `BuilderCodec` — a list
@@ -28,7 +28,7 @@ works like this:
 - Hytale loads the JSON file during `preLoad()`, and creates it from
   the defaults in the codec if it does not exist yet. Haywire also
   calls `load()` and `save()` in `setup()` to make sure the files exist.
-- JSON keys **must start with a capital letter** in Hytale 0.8.0
+- JSON keys **must start with a capital letter** in Hytale 0.8.1
   ("TimerMinutes", not "timer_minutes"). A lowercase key throws an
   error when the file loads. That is why the JSON keys look different
   from the `snake_case` keys in the `.yml` files.

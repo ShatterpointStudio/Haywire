@@ -83,6 +83,15 @@ import java.util.logging.Level;
 // "Hytale Server Booted!" line does, without touching the log file.
 // SEVERE lines are left alone: the formatter already colours those
 // red, and a red line should always mean "something went wrong".
+//
+// NOTE ON HYTALE VERSION: Haywire is pinned to Hytale 0.8.1
+// (pom.xml dependency + manifest.json ServerVersion). It was
+// bumped from 0.8.0 on 2026-12-11: every Hytale class Haywire
+// uses was diffed between the 0.8.0 and 0.8.1 JARs with javap
+// and no public/protected API changed, so no code changes were
+// needed. Comments below and in other files that say "verified
+// in the 0.8.0 JAR" are historical notes about when that check
+// was first done — they stay accurate as history.
 public class HaywirePlugin extends JavaPlugin {
 
     // The three config files, registered with Hytale's config system.

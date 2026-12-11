@@ -11,9 +11,9 @@
   You almost never need to edit this file by hand. The two numbers that
   matter most are:
     - <version>0.1.0-SNAPSHOT</version>  — our plugin's version
-    - <version>0.8.0</version> under the Hytale dependency — the Hytale
+    - <version>0.8.1</version> under the Hytale dependency — the Hytale
       version we are building against. It must match the server version.
-      The plan pins Hytale 0.8.0. If you update Hytale, update this too.
+      The plan pins Hytale 0.8.1. If you update Hytale, update this too.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -49,7 +49,7 @@
         <!--
           Where Maven finds the Hytale server code. This is Hypixel's
           official public Maven repository. The release channel's latest
-          version is 0.8.0 (verified in the Maven metadata at
+          version is 0.8.1 (verified in the Maven metadata at
           https://maven.hytale.com/release/com/hypixel/hytale/Server/maven-metadata.xml).
         -->
         <repository>
@@ -69,7 +69,7 @@
         <dependency>
             <groupId>com.hypixel.hytale</groupId>
             <artifactId>Server</artifactId>
-            <version>0.8.0</version>
+            <version>0.8.1</version>
             <scope>provided</scope>
         </dependency>
     </dependencies>

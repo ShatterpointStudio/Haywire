@@ -2,7 +2,7 @@
 
 **A Hytale chaotic minigame where farm animals try to escape while a farmer tries to keep them all in their pens.**
 
-Haywire is an asymmetrical, Dead by Daylight-style minigame for Hytale 0.8.0. Three to eight animals (in V1, chickens) cause chaos and damage around a farm to fill a damage meter and escape through one of two exit gates. One farmer grabs animals one at a time — left-click to pick up, right-click to set down — and walks them back to their pen. Penned animals are never out forever: a teammate can rescue them. Animals win if over half escape. The farmer wins if the timer runs out with under half escaped, or if all animals are penned at the same time.
+Haywire is an asymmetrical, Dead by Daylight-style minigame for Hytale 0.8.1. Three to eight animals (in V1, chickens) cause chaos and damage around a farm to fill a damage meter and escape through one of two exit gates. One farmer grabs animals one at a time — left-click to pick up, right-click to set down — and walks them back to their pen. Penned animals are never out forever: a teammate can rescue them. Animals win if over half escape. The farmer wins if the timer runs out with under half escaped, or if all animals are penned at the same time.
 
 This repository is the plugin that makes that game happen. It is a Hytale server plugin, written in Java.
 
@@ -134,37 +134,37 @@ partly in — task points (+50 per finished task) and pen points
 (+100 per pen) are banked as you go; escape points and the
 end-screen recap are later pieces, one at a time.
 Marker-based pad setup (placing a physical item to set a pad, instead of the command) is also still to come.
-(Hytale 0.8.0 NPCs are asset-driven, with no simple verified Java
+(Hytale 0.8.1 NPCs are asset-driven, with no simple verified Java
 spawn call — see `HaywireGame`).
 
 ### Honest build note
 
 What was actually verified for this version, and what was not:
 
-- **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.8.0 JAR was downloaded from https://maven.hytale.com/release (116 MB, matching the published 0.8.0 build), and all 24 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly, with no warnings. That check caught two real mistakes in the first draft (see below), which were fixed before pushing.
-- **Verified:** the Maven metadata at https://maven.hytale.com/release/com/hypixel/hytale/Server/maven-metadata.xml lists `0.8.0` as both latest and release, so the `0.8.0` dependency in `pom.xml` is a real published version.
+- **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.8.1 JAR was downloaded from https://maven.hytale.com/release (116 MB, matching the published 0.8.1 build), and all 35 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly, with no warnings. Every Hytale class Haywire uses was also diffed between the 0.8.0 and 0.8.1 JARs with `javap` — no public/protected API changed, so the 0.8.1 bump needed no code changes. (The same compile check caught two real mistakes in the original scaffold draft — see below.)
+- **Verified:** the Maven metadata at https://maven.hytale.com/release/com/hypixel/hytale/Server/maven-metadata.xml lists `0.8.1` as both latest and release, so the `0.8.1` dependency in `pom.xml` is a real published version.
 - **Verified on Alayna's machine (2026-12-10, for the earlier scaffold build):** `mvn package` runs
   smoothly and the plugin loads on her local test server with the
   launch message in the console. The earlier "not verified" gap for
-  the Maven build is now closed for that build — but see the next bullet: this 0.8.0 commit still needs its own `mvn package` on a normal machine.
+  the Maven build is now closed for that build — but see the next bullet: this 0.8.1 commit still needs its own `mvn package` on a normal machine.
 - **NOT verified in this workspace:** a full `mvn package` run. In
   this build machine, Maven could not download its own plugins from
   Maven Central — the machine's network proxy rejected Maven's
   requests with an SSL error (curl to the same URLs works fine, so
   this is a quirk of that machine, not of this project). The same
   failure happened again for this commit. The Java code itself was
-  verified by compiling all 24 Java files directly against the real
-  downloaded Hytale Server 0.8.0 JAR with `javac --release 25` (clean
+  verified by compiling all 35 Java files directly against the real
+  downloaded Hytale Server 0.8.1 JAR with `javac --release 25` (clean
   pass, no warnings — the two old `Entity.getUuid()` deprecation
   warnings went away with the dead interact event), and the task /
-  lobby / game-state logic was verified by a 272-check test harness
+  lobby / game-state logic was verified by a 448-check test harness
   (all passing), and the config JSON was verified by a real
   save-and-load round-trip through Hytale's codec (including the
   new task-station slots). But the first `mvn package` of *this*
   commit on a normal machine is still to be confirmed — see
   SETUP.md, step 5.
 
-Two mistakes the compile check caught (so you can see the process working): (1) the first draft of `manifest.json` had `//` comments in it, which are not valid JSON — Hytale would have rejected the plugin. It is now pure JSON, with the explanation moved here. (2) The first draft used `getLogger().info("...")`, which some Hytale guides show but which does **not** exist in the real 0.8.0 API — `getLogger()` returns a Flogger `HytaleLogger`, whose correct call is `getLogger().at(Level.INFO).log("...")`. The code now uses that, and the lifecycle methods match the real base class (`protected setup()` / `start()` / `shutdown()`).
+Two mistakes the compile check caught (so you can see the process working): (1) the first draft of `manifest.json` had `//` comments in it, which are not valid JSON — Hytale would have rejected the plugin. It is now pure JSON, with the explanation moved here. (2) The first draft used `getLogger().info("...")`, which some Hytale guides show but which does **not** exist in the real 0.8.1 API — `getLogger()` returns a Flogger `HytaleLogger`, whose correct call is `getLogger().at(Level.INFO).log("...")`. The code now uses that, and the lifecycle methods match the real base class (`protected setup()` / `start()` / `shutdown()`).
 
 ## The V1 plan
 
@@ -279,7 +279,7 @@ haywire/
 - `Version`: `0.1.0` — our version.
 - `Description`: one sentence about the game.
 - `Main`: `com.shatterpointstudio.haywire.HaywirePlugin` — the main class, package name included. This must match `HaywirePlugin.java` exactly, or the plugin will not load.
-- `ServerVersion`: `>=0.8.0` — needs Hytale 0.8.0 or newer. This field is part of the documented Hytale manifest format.
+- `ServerVersion`: `>=0.8.1` — needs Hytale 0.8.1 or newer. This field is part of the documented Hytale manifest format.
 
 ## How to build and run (short version)
 
