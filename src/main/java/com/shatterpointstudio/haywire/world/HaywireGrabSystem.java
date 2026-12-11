@@ -68,13 +68,14 @@ import java.util.function.Consumer;
 // ONE CATCH, verified from the EntitysRealm source: this only
 // works when the farm world's PvP is ON (EntitysRealm's trial
 // maps have WorldConfig.IsPvpEnabled: true, and without it no
-// damage events are created at all). The world side logs the
-// first few damage events as a diagnostic — if the farmer
-// left-clicks an animal and NOTHING is logged, PvP is off in
-// the farm world and the grab can never fire. The fallback is
-// the pickup action (Q): it needs no damage event at all, so it
-// works even with PvP off. Both paths call the same
-// HaywireGame.grabAnimal(), so a grab is a grab either way.
+// damage events are created at all). That is why the main
+// left-click grab now goes through interactions instead (see
+// WorldBridge's farmer clicks — no PvP needed, dummies too),
+// and this damage path remains as a backstop that also cancels
+// match damage. The pickup action (Q) is the other fallback:
+// it needs no damage event at all, so it works even with PvP
+// off. Every path calls the same HaywireGame.grabAnimal(), so
+// a grab is a grab either way.
 //
 // ONE MORE LIMIT, same source: a left-click on a DUMMY chicken
 // can never grab it through this system. A dummy body is a prop
@@ -103,17 +104,8 @@ import java.util.function.Consumer;
 // HaywireGame fires after grabAnimal() lands.
 public final class HaywireGrabSystem extends DamageEventSystem {
 
-    // How many damage events to describe in the log, then stop
-    // (the diagnostic is only useful while the grab is being
-    // tested — after that it would just be noise, one line per
-    // punch). 5, like the other "first few" diagnostics.
-    private static final int DIAGNOSTIC_EVENTS = 5;
-
     private final com.shatterpointstudio.haywire.game.HaywireGame game;
     private final Consumer<String> log;
-
-    // How many damage events have been described so far.
-    private int diagnosticLogged = 0;
 
     public HaywireGrabSystem(com.shatterpointstudio.haywire.game.HaywireGame game,
                              Consumer<String> log) {
@@ -153,17 +145,6 @@ public final class HaywireGrabSystem extends DamageEventSystem {
 
     private void handleDamage(int index, ArchetypeChunk<EntityStore> chunk, Store<EntityStore> store,
                               Damage damage) {
-        // The first few damage events, whatever they are, are
-        // logged: "damage event #N seen: attacker=..., target=...".
-        // If the farmer left-clicks an animal and NO such line
-        // ever appears, PvP is off in the farm world — that is the
-        // diagnostic the operator needs (see the class comment).
-        if (diagnosticLogged < DIAGNOSTIC_EVENTS) {
-            diagnosticLogged++;
-            log.accept("Haywire grab: damage event #" + diagnosticLogged
-                    + " seen (attacker=" + describeSource(damage)
-                    + ", target=" + describeTarget(chunk, index) + ").");
-        }
         // No match running: leave the damage alone. Normal
         // survival punching in the lobby world still works.
         if (game.getState() != GameState.PLAYING) {
@@ -217,38 +198,5 @@ public final class HaywireGrabSystem extends DamageEventSystem {
         // the farmer just punched air, and the damage was already
         // cancelled, so nothing bad happened.
         game.grabAnimal(attackerId, targetId);
-    }
-
-    // A short description of a damage source for the diagnostic
-    // log: what kind of source it was, and the attacker ref when
-    // there is one. Never throws — a diagnostic must never break
-    // the game.
-    private static String describeSource(Damage damage) {
-        try {
-            Object source = damage.getSource();
-            if (source instanceof Damage.EntitySource entitySource) {
-                Ref<EntityStore> ref = entitySource.getRef();
-                return "entity " + (ref == null ? "null" : ref.toString());
-            }
-            return source == null ? "null" : source.getClass().getSimpleName();
-        } catch (RuntimeException error) {
-            return "unknown (" + error + ")";
-        }
-    }
-
-    // A short description of a damage target for the diagnostic
-    // log: the target player's UUID when it has one, else the row
-    // index. Never throws — a diagnostic must never break the
-    // game.
-    private static String describeTarget(ArchetypeChunk<EntityStore> chunk, int index) {
-        try {
-            PlayerRef target = chunk.getComponent(index, PlayerRef.getComponentType());
-            if (target != null) {
-                return "player " + target.getUuid();
-            }
-            return "row " + index;
-        } catch (RuntimeException error) {
-            return "unknown (" + error + ")";
-        }
     }
 }

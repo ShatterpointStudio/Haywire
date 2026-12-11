@@ -13,7 +13,9 @@ import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent
 import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.server.core.entity.AnimationUtils;
+import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.protocol.MovementControllerType;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
@@ -171,9 +173,8 @@ import java.util.function.Consumer;
 //     exactly this for its killer's melee hits. ONE CATCH: it
 //     only works when the farm world's PvP is ON (EntitysRealm's
 //     trial maps have WorldConfig.IsPvpEnabled: true). If the
-//     farmer left-clicks and nothing is logged, PvP is off —
-//     the grab system logs its first 5 damage events as the
-//     diagnostic for exactly that. The fallback needs no damage
+//     farmer left-clicks through this path and nothing
+//     happens, PvP is off. The Q fallback needs no damage
 //     event at all, so it works with PvP off: see Q, below.
 //   - Q PICKS UP, G PUTS DOWN. The plan says left-click to pick
 //     up and right-click to set down — but right-click has no
@@ -846,7 +847,10 @@ public final class WorldBridge implements MatchListener {
     // are real NPCs that walk themselves. This tick only:
     //   1. refreshes NPC dummy positions for grab range checks;
     //   2. re-asserts the carry mount if the animal dismounted
-    //      itself (struggle is the way out, not dismounting).
+    //      itself (struggle is the way out, not dismounting);
+    //   3. locks the carried animal's ROTATION to the farmer's
+    //      facing (see syncCarryRotation) — rotation only,
+    //      never position, so this is not nudging.
     public void carryTick() {
         if (game.getState() != GameState.PLAYING) {
             return;
@@ -861,6 +865,7 @@ public final class WorldBridge implements MatchListener {
             playHoldPose(game.getFarmerId());
         }
         if (carriedId != null && carriedId.equals(mountedAnimalId)) {
+            syncCarryRotation();
             if (!mountGivenUp) {
                 assertMount();
             }
@@ -2426,6 +2431,138 @@ public final class WorldBridge implements MatchListener {
         return new org.joml.Vector3f(0f,
                 (float) game.getFarmerConfig().carryMountHeight,
                 (float) -game.getFarmerConfig().carryMountForwardDistance);
+    }
+
+    // The rotation a carried animal should wear: the farmer's
+    // yaw, with pitch and roll flat. Pure maths (no world
+    // code), so the test harness can check it. Rotation3f is
+    // (pitch, yaw, roll) — verified in the 0.8.0 JAR, where
+    // pitch() reads x, yaw() reads y and roll() reads z.
+    public static Rotation3f carryRotation(float farmerYaw) {
+        return new Rotation3f(0f, farmerYaw, 0f);
+    }
+
+    // Does this rotation need re-syncing to the farmer's yaw?
+    // Pure maths for the harness. A tiny epsilon avoids
+    // rewriting the same rotation twenty times a second when
+    // the farmer is standing still; pitch or roll creeping in
+    // (an NPC look controller, say) also counts as needing a
+    // sync, because a carried chicken should sit flat.
+    public static boolean carryRotationNeedsSync(Rotation3f current, float farmerYaw) {
+        if (current == null) {
+            return true;
+        }
+        float yawDifference = current.yaw() - farmerYaw;
+        // Wrap to -pi..pi so facing almost the same way across
+        // the -pi/pi seam does not look like a huge turn.
+        yawDifference = (float) Math.atan2(Math.sin(yawDifference), Math.cos(yawDifference));
+        return Math.abs(yawDifference) > 0.001f
+                || Math.abs(current.pitch()) > 0.001f
+                || Math.abs(current.roll()) > 0.001f;
+    }
+
+    // ROTATION LOCK — a carried chicken faces the way the
+    // farmer faces, turning with them, instead of free
+    // spinning in their hands (Alayna's live test,
+    // 2026-12-11). Why it spun: the mount system carries
+    // POSITION only. Verified in the 0.8.0 JAR:
+    // MountedComponent and the MountedUpdate packet have no
+    // rotation field at all (mounted-to entity, seat, anchor
+    // node, attachment offset, movement controller — that is
+    // the whole list), so there is no seat rotation-lock to
+    // switch on, for boats and minecarts either: a passenger
+    // keeps their own facing. A dummy chicken is also an NPC
+    // whose head/look can wander even in the Held state
+    // (BodyMotion Nothing stops its feet, not its head).
+    // So Haywire syncs rotation itself, on the existing
+    // 50 ms fast tick, ROTATION ONLY: the animal's body
+    // rotation (and, for a dummy NPC, its head rotation) is
+    // set to the farmer's yaw. Position is never touched —
+    // the mount still does all the moving, smoothly, with no
+    // teleport nudging (scrapped for good, 2026-12-11).
+    // Writing TransformComponent rotation DOES reach other
+    // players: the engine's entity tracker
+    // (TransformSystems$EntityTrackerUpdate, verified in the
+    // JAR) compares body/head rotation against what it last
+    // sent every tick and queues a TransformUpdate when it
+    // changes — the same path that shows NPCs turning as
+    // they walk. For a REAL carried animal only the body is
+    // synced, never the head: their camera and look stay
+    // theirs (locked third person and F-struggle untouched),
+    // while everyone else sees their chicken body facing
+    // with the farmer.
+    private void syncCarryRotation() {
+        String farmerId = mountedFarmerId;
+        String animalId = mountedAnimalId;
+        if (farmerId == null || animalId == null) {
+            return;
+        }
+        PlayerRef farmerRef = playerRefOf(farmerId);
+        if (farmerRef == null) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        World world = universe.getWorld(farmerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        world.execute(() -> {
+            try {
+                if (!animalId.equals(mountedAnimalId)) {
+                    return;
+                }
+                Ref<EntityStore> farmerEntity = farmerRef.getReference();
+                Ref<EntityStore> animalEntity = carriedEntityRef(animalId);
+                if (farmerEntity == null || !farmerEntity.isValid()
+                        || animalEntity == null || !animalEntity.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = animalEntity.getStore();
+                // The farmer's facing: body rotation first
+                // (the same frame the mount offset sits in),
+                // head rotation as a fallback.
+                Float farmerYaw = null;
+                TransformComponent farmerTransform = store.getComponent(
+                        farmerEntity, TransformComponent.getComponentType());
+                if (farmerTransform != null) {
+                    farmerYaw = farmerTransform.getRotation().yaw();
+                } else {
+                    HeadRotation farmerHead = store.getComponent(
+                            farmerEntity, HeadRotation.getComponentType());
+                    if (farmerHead != null) {
+                        farmerYaw = farmerHead.getRotation().yaw();
+                    }
+                }
+                if (farmerYaw == null || !Float.isFinite(farmerYaw)) {
+                    return;
+                }
+                Rotation3f wanted = carryRotation(farmerYaw);
+                TransformComponent animalTransform = store.getComponent(
+                        animalEntity, TransformComponent.getComponentType());
+                if (animalTransform != null
+                        && carryRotationNeedsSync(animalTransform.getRotation(), farmerYaw)) {
+                    animalTransform.setRotation(wanted);
+                }
+                // Dummy NPCs only: lock the head too, or the
+                // NPC look controller can still spin the
+                // chicken's head in the farmer's hands. A real
+                // player's head is never touched (see above).
+                if (game.isDummy(animalId)) {
+                    HeadRotation animalHead = store.getComponent(
+                            animalEntity, HeadRotation.getComponentType());
+                    if (animalHead != null
+                            && carryRotationNeedsSync(animalHead.getRotation(), farmerYaw)) {
+                        animalHead.setRotation(wanted);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Next tick tries again; a failed rotation
+                // sync must never break the carry.
+            }
+        });
     }
 
     // Put the carried animal on the farmer as a passenger

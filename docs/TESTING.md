@@ -441,6 +441,17 @@ farmer wins on the spot.
   the chicken sits too high/low or too far/close, say so —
   the height and distance are the `farmer.json` numbers
   above and are easy to tune.
+  **The chicken faces the way the farmer faces** and turns
+  with them — no free spinning in their hands. (The mount
+  system carries position only and has no rotation lock, so
+  Haywire syncs the carried animal's rotation to the farmer's
+  facing on its fast tick; position is never touched, so the
+  ride stays smooth.) Turn in a full circle while carrying,
+  in first person and third person (V): the chicken should
+  keep facing forward with you the whole way round, at the
+  same height, with the hold pose unchanged. Punching things
+  should also no longer log "Haywire grab: damage event #N
+  seen" lines — that leftover diagnostic has been removed.
   The farmer moves slower while carrying (0.75 by default,
   `CarrySpeedMultiplier` in `farmer.json`) — and slower still
   while the animal struggles (another 0.8 on top). The farmer's
