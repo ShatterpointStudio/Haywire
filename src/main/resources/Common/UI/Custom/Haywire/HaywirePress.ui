@@ -1,0 +1,32 @@
+// The skill-check prompt, centre of the screen, just above the
+// crosshair area. Hidden until a PRESS NOW window opens at the
+// station the animal is working on, then hidden again when the
+// window closes (pressed or not). Both lines are set from code
+// (HaywireHud): "PRESS NOW!" and e.g. "rusty barn latch — 1/3 hits".
+
+Group #HaywirePressGroup {
+  Anchor: (Bottom: 260, Width: 440, Height: 70);
+  LayoutMode: Top;
+  Visible: false;
+
+  Label #HaywirePressLabel {
+    Style: (
+      FontSize: 32,
+      TextColor: #ffe14d,
+      RenderBold: true,
+      RenderUppercase: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+
+  Label #HaywirePressDetail {
+    Style: (
+      FontSize: 16,
+      TextColor: #ffffff,
+      RenderBold: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+}

@@ -3,14 +3,16 @@ package com.shatterpointstudio.haywire.world;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.math.vector.Transform;
-import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.server.core.Message;
-import com.hypixel.hytale.server.core.event.events.player.PlayerInteractEvent;
+import com.hypixel.hytale.server.core.entity.entities.Player;
+import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.core.util.EventTitleUtil;
+import com.hypixel.hytale.protocol.packets.interface_.EventTitleStyle;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
@@ -21,6 +23,7 @@ import com.shatterpointstudio.haywire.game.RolePreference;
 import com.shatterpointstudio.haywire.game.TaskEvent;
 import com.shatterpointstudio.haywire.game.TaskManager;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -62,20 +65,45 @@ import java.util.function.Consumer;
 //      game logic (see the honesty note below).
 //
 // HONESTY NOTE — TASKS, THE INTERACT KEY, THE METER, AND GLOW
-// (verified against the real 0.8.0 JAR, December 2026):
-//   - There is NO verified simple way to show an on-screen timing
-//     bar or a GUI damage meter from a plugin in 0.8.0. The
-//     serverside UI system (UIHudWidget, UISurface) is demo-only:
-//     it needs custom UI types and resources registered through
-//     UITypeRegistry, and no working plugin example of it could
-//     be verified from the JAR alone. So the damage meter is shown
-//     in CHAT to both teams ("Damage meter: 2/3"), and the
-//     skill-check timing is shown with a "PRESS NOW!" chat prompt
-//     instead of a moving bar (see TaskManager for the cycle).
-//     The on-screen GUI meter and timing bar are still wanted —
-//     they are a later piece, once a verified way to build them
-//     is found. Do not guess one: a guessed UI that fails live
-//     would be worse than an honest chat meter that works.
+// (verified against the real 0.8.0 JAR, December 2026, plus the
+// EntitysRealm reference plugin's source, which Alayna shared):
+//   - THE INTERACT KEY IS F NOW. PlayerInteractEvent is dead: it
+//     is @Deprecated in 0.8.0, nothing in the JAR fires it, and
+//     Alayna's live test was completely silent. The working path
+//     is a SERVER INPUT ACTION: the asset
+//     Server/InputActions/Haywire_Press.json declares an action
+//     bound to F by default, and HaywirePlugin registers for it
+//     with registerInputAction(PlayerInputActionEvent.Started,
+//     "Haywire_Press", ...). The 0.8.0 JAR's
+//     InputActionPacketHandler builds and dispatches the Started
+//     event from the client's key press (repeats ignored), and
+//     the action shows up in Settings -> Controls as "Haywire
+//     Press", where the player can rebind it. Pressing F calls
+//     the same pressForPlayer() as /haywirepress, so the game
+//     logic never knows which path the press came from. The
+//     /haywirepress command stays as the fallback that always
+//     works. Live firing still needs Alayna's test — the first
+//     few F presses are LOGGED (see onHaywirePress).
+//   - THE DAMAGE METER AND SKILL-CHECK PROMPT ARE ON SCREEN NOW,
+//     via HaywireHud (CustomUIHud): the meter number at the top
+//     ("Damage 2/3") and a "PRESS NOW!" prompt in the middle
+//     while a window is open. Verified in the 0.8.0 JAR
+//     (CustomUIHud, HudManager.addCustomHud, UICommandBuilder)
+//     and in EntitysRealm's TrialHud, which does exactly this
+//     with a live progress bar. Chat messages stay alongside as
+//     the fallback: if the HUD ever fails, the chat still says
+//     the same thing. What is NOT on screen yet: a fill BAR for
+//     the meter (a ProgressBar needs a PNG fill texture, and
+//     Haywire ships no PNG assets yet), and the player's real key
+//     binding (Hytale's HotkeyLabel draws nothing in a server
+//     HUD — only the client's own UIs fill it in, tested by the
+//     EntitysRealm author 2026-11-02).
+//   - BIG TITLES use EventTitleUtil.showEventTitleToPlayer with
+//     the non-deprecated EventTitleStyle overload (verified in
+//     the 0.8.0 JAR; the boolean overloads are deprecated). Used
+//     sparingly: the role title at match start and "damage meter
+//     FULL". Titles queue on the client, so they are never used
+//     for the fast skill-check prompt — that is the HUD's job.
 //   - There is NO verified glow / highlight call for a station
 //     either. Particle systems exist, but they are asset-pack
 //     definitions (ParticleSystem assets), not a Java call a
@@ -83,19 +111,14 @@ import java.util.function.Consumer;
 //     V1 is a chat message when an animal first gets close to an
 //     active station ("You found a task station: ..."), once per
 //     station per match. Same deal: a real glow is a later piece.
-//   - The interact key is the risky part. PlayerInteractEvent
-//     exists in the JAR and registerGlobal() is a real method,
-//     so this class registers for it — but the official docs mark
-//     the event Deprecated, and a community library
-//     (PlayerInteractLib) reports it as non-functional in the
-//     current API. The first few interact events are therefore
-//     LOGGED (see onPlayerInteract), so the live test can prove
-//     whether it fires at all and which InteractionType arrives.
-//     The test harness /haywirepress (see HaywirePressCommand)
-//     calls the exact same pressForPlayer() below, so the
-//     skill-check logic is fully testable even if the event never
-//     fires. When the event is confirmed working live, the
-//     harness can be deleted and nothing else changes.
+//   - The OTHER verified interaction path, NOT used here, is a
+//     custom ChargingInteraction (EntitysRealm's HoldCharge):
+//     a block's JSON maps Use to a custom interaction type
+//     registered with getCodecRegistry(Interaction.CODEC), and
+//     tick0 runs on the server every tick while Use is held
+//     (chargeValue == -1). That fits a HOLD-to-fill task, not
+//     Haywire's timed PRESS, so it is documented here for a
+//     future hold-based task variant, not built.
 //
 // HOW POSITION / ZONE DETECTION WORKS (verified in 0.8.0):
 // There is no "player entered a zone" event to listen for, so the
@@ -165,10 +188,17 @@ public final class WorldBridge implements MatchListener {
     // Cleared when a match starts and ends.
     private final Set<String> foundStations = new HashSet<>();
 
-    // How many PlayerInteractEvents have been logged for diagnosis
-    // (see onPlayerInteract). Capped, so a busy server cannot flood
-    // the log with one line per interact forever.
-    private int interactEventsLogged;
+    // Player UUID string -> that player's on-screen HUD (see
+    // HaywireHud). One HUD per real player, added at scramble
+    // start and removed at match end. Dummies have no HUD: there
+    // is no real player behind a dummy id to show one to.
+    // Cleared when a match starts and ends.
+    private final Map<String, HaywireHud> huds = new HashMap<>();
+
+    // How many Haywire_Press input-action events have been logged
+    // for diagnosis (see onHaywirePress). Capped, so a busy
+    // server cannot flood the log with one line per F press.
+    private int inputActionPressesLogged;
 
     // Lobby world names we already warned about, so a missing world
     // logs once instead of once a second, every second, forever.
@@ -396,6 +426,10 @@ public final class WorldBridge implements MatchListener {
                     sendChat(playerRef, "Haywire: you left \"" + before.name() + "\".");
                 }
                 lastStation.remove(playerId);
+                // Walking away closes the prompt too: the window
+                // may still be open, but this player is not
+                // working the station any more.
+                hideHudPrompt(playerRef);
             }
             if (stationNow == null) {
                 continue;
@@ -418,7 +452,7 @@ public final class WorldBridge implements MatchListener {
                 log.accept("Haywire: player " + playerRef.getUsername() + " found task station "
                         + stationNow + " \"" + view.name() + "\".");
                 sendChat(playerRef, "Haywire: you found a task station — \"" + view.name() + "\"! "
-                        + "Stand here and wait for the PRESS NOW! prompt, then press interact "
+                        + "Stand here and wait for the PRESS NOW! prompt, then press F "
                         + "(or type /haywirepress) at the right moment. "
                         + view.hitsNeeded() + " good hits finish it.");
             } else {
@@ -501,8 +535,10 @@ public final class WorldBridge implements MatchListener {
     }
 
     // Task events from the game: turn each one into chat for the
-    // right players. Called from HaywireGame while PLAYING (and
-    // once when PLAYING starts, for the meter-started event).
+    // right players, plus the on-screen HUD (see HaywireHud) and,
+    // for the meter filling, a big centre-screen title. Called
+    // from HaywireGame while PLAYING (and once when PLAYING
+    // starts, for the meter-started event).
     // The damage meter is visible to BOTH teams, so completions
     // and the meter filling are broadcast to the whole match;
     // a window opening is only for the animals working that
@@ -519,6 +555,11 @@ public final class WorldBridge implements MatchListener {
                     // exactly when to look.
                     sendWindowPrompt(event.stationIndex(), event.stationName());
                 }
+                case WINDOW_CLOSED -> {
+                    // The window ran out unpressed: hide the
+                    // prompt for the animals working this station.
+                    hideWindowPrompt(event.stationIndex());
+                }
                 case STATION_COMPLETED -> {
                     // Completions normally arrive through the press
                     // path (showPressResult, below), not through
@@ -529,9 +570,15 @@ public final class WorldBridge implements MatchListener {
                     broadcastToMatch("Haywire: task complete — \"" + event.stationName() + "\"! "
                             + "Damage meter: " + event.completed() + "/" + event.needed() + ". "
                             + who + " earned +" + game.getGameConfig().pointsPerTask + " points.");
+                    broadcastHudDamage(event.completed(), event.needed());
                 }
-                case METER_FULL -> broadcastToMatch("Haywire: the damage meter is FULL ("
-                        + event.completed() + "/" + event.needed() + ") — the gates are ready!");
+                case METER_FULL -> {
+                    broadcastToMatch("Haywire: the damage meter is FULL ("
+                            + event.completed() + "/" + event.needed() + ") — the gates are ready!");
+                    broadcastHudDamage(event.completed(), event.needed());
+                    broadcastEventTitle("Damage meter FULL!",
+                            "The gates are ready!");
+                }
                 case FARMER_ALERT -> {
                     // A miss is told to the farmer where the press
                     // happens (showPressResult, below) — this event
@@ -541,16 +588,53 @@ public final class WorldBridge implements MatchListener {
                     log.accept("Haywire: farmer alert for \"" + event.stationName()
                             + "\" arrived through the event path — the farmer was already told at press time.");
                 }
-                case METER_STARTED -> broadcastToMatch("Haywire: the damage meter is live — 0/"
-                        + event.needed() + " tasks done. Break things at the task stations to fill it!");
+                case METER_STARTED -> {
+                    broadcastToMatch("Haywire: the damage meter is live — 0/"
+                            + event.needed() + " tasks done. Break things at the task stations to fill it!");
+                    broadcastHudDamage(0, event.needed());
+                }
             }
         }
     }
 
-    // Send the PRESS NOW prompt to the animals working a station.
-    // The workers are the players the last poll found at that
-    // station (see pollStations / lastStation).
+    // Send the PRESS NOW prompt to the animals working a station:
+    // in chat AND on screen (see HaywireHud). The workers are the
+    // players the last poll found at that station (see pollStations
+    // / lastStation).
     private void sendWindowPrompt(int stationIndex, String stationName) {
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        TaskManager.StationView view = game.getTaskManager().stationByIndex(stationIndex);
+        int hits = view == null ? 0 : view.hits();
+        int hitsNeeded = view == null ? 3 : view.hitsNeeded();
+        for (Map.Entry<String, Integer> entry : lastStation.entrySet()) {
+            if (entry.getValue() == null || entry.getValue() != stationIndex) {
+                continue;
+            }
+            try {
+                UUID uuid = UUID.fromString(entry.getKey());
+                PlayerRef playerRef = universe.getPlayer(uuid);
+                if (playerRef != null) {
+                    sendChat(playerRef, "Haywire: PRESS NOW! — press F at \"" + stationName
+                            + "\"! (or type /haywirepress)");
+                    withHud(playerRef, hud -> hud.showPressPrompt(stationName, hits, hitsNeeded));
+                }
+            } catch (IllegalArgumentException notAUuid) {
+                // A dummy id or a bad id in lastStation: skip it.
+                // (Only real animals are ever put in lastStation,
+                // so this should not happen — but a bad id must
+                // never break the prompt for everyone else.)
+            }
+        }
+    }
+
+    // Hide the PRESS NOW prompt for the animals working a station:
+    // the window closed without a press, so the prompt must not
+    // linger into the next idle wait. Same worker lookup as
+    // sendWindowPrompt, above.
+    private void hideWindowPrompt(int stationIndex) {
         Universe universe = Universe.get();
         if (universe == null) {
             return;
@@ -563,131 +647,70 @@ public final class WorldBridge implements MatchListener {
                 UUID uuid = UUID.fromString(entry.getKey());
                 PlayerRef playerRef = universe.getPlayer(uuid);
                 if (playerRef != null) {
-                    sendChat(playerRef, "Haywire: PRESS NOW! — press interact at \"" + stationName
-                            + "\"! (or type /haywirepress)");
+                    hideHudPrompt(playerRef);
                 }
             } catch (IllegalArgumentException notAUuid) {
-                // A dummy id or a bad id in lastStation: skip it.
-                // (Only real animals are ever put in lastStation,
-                // so this should not happen — but a bad id must
-                // never break the prompt for everyone else.)
+                // A dummy id or a bad id: skip it.
             }
         }
     }
 
-    // A player pressed the skill-check — from the interact event
-    // or from the /haywirepress test harness. Both paths call
-    // this same method, so the game logic never knows (or cares)
-    // which one the press came from. Returns nothing: the result
-    // is shown to the player (and, on a miss, to the farmer) in
-    // chat, and logged.
+    // A player pressed the skill-check — from the F key (the
+    // Haywire_Press input action) or from the /haywirepress test
+    // harness. Both paths call this same method, so the game
+    // logic never knows (or cares) which one the press came from.
+    // Returns nothing: the result is shown to the player (and,
+    // on a miss, to the farmer) in chat and on the HUD, and logged.
     public void pressForPlayer(PlayerRef playerRef) {
         if (playerRef == null) {
             return;
         }
         String playerId = playerRef.getUuid().toString();
         TaskManager.PressResult result = game.pressTask(playerId);
-        // Show the result in chat (see showPressResult, below).
-        // The event path (onPlayerInteract) presses and shows
-        // separately, so a press is never counted twice.
+        // Show the result in chat and on the HUD (see
+        // showPressResult, below).
         showPressResult(playerRef, result);
     }
 
-    // The interact key was pressed. Registered with
-    // getEventRegistry().registerGlobal(...) in HaywirePlugin.
-    // See the honesty note at the top of this file: this event is
-    // reported as non-functional in the current API, so the first
-    // few events are LOGGED (action type + player) as a diagnostic
-    // — the live test will show whether it fires at all and which
-    // InteractionType an interact press actually arrives as. The
-    // /haywirepress harness calls the same pressForPlayer(), so
-    // the game works even if this event never fires.
-    public void onPlayerInteract(PlayerInteractEvent event) {
-        if (event == null || event.getPlayer() == null) {
+    // The Haywire_Press input action fired: the player pressed F
+    // (or their rebound key). Registered with
+    // registerInputAction(...) in HaywirePlugin — see the honesty
+    // note at the top of this file for why this replaced the dead
+    // PlayerInteractEvent. The first few presses are LOGGED as a
+    // diagnostic, so the live test can prove the action fires at
+    // all. The press itself goes through pressForPlayer(), the
+    // same path /haywirepress uses — and unlike the old event,
+    // there is nothing to cancel here: an input action is just a
+    // key press, it does not also trigger a block use.
+    public void onHaywirePress(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) {
             return;
         }
-        // Diagnostic, capped at 5 events: what arrived, from whom.
-        // (After 5, the log stays quiet — a busy server would
-        // otherwise log one line per interact forever.)
-        if (interactEventsLogged < 5) {
-            interactEventsLogged++;
-            String name;
-            try {
-                name = event.getPlayer().getUuid().toString();
-            } catch (RuntimeException error) {
-                name = "(unknown player)";
-            }
-            log.accept("Haywire: interact event #" + interactEventsLogged + " seen: action="
-                    + event.getActionType() + ", player=" + name
-                    + " (if this never appears, PlayerInteractEvent is not firing on this server).");
+        // Diagnostic, capped at 5 presses: who pressed, and that
+        // the action fired. (After 5, the log stays quiet — a
+        // busy server would otherwise log one line per F press.)
+        if (inputActionPressesLogged < 5) {
+            inputActionPressesLogged++;
+            log.accept("Haywire: input action 'Haywire_Press' seen #" + inputActionPressesLogged
+                    + " from " + event.getPlayerRefComponent().getUsername()
+                    + " (if this never appears, the F-key action is not firing on this server).");
         }
-        // Only the Use action is an interact press. Anything else
-        // (Primary / Secondary / ...) is a different input and is
-        // left alone — the game must never steal a player's attack
-        // or block use and call it a task press.
-        if (event.getActionType() != InteractionType.Use) {
-            return;
-        }
-        if (game.getState() != GameState.PLAYING) {
-            return;
-        }
-        UUID uuid;
-        try {
-            // Entity.getUuid() is deprecated in 0.8.0, but it is
-            // the only UUID the event carries: the event has no
-            // PlayerRef, only the Player entity. The deprecation
-            // warning at compile time is expected — see the
-            // honesty note at the top of this file.
-            uuid = event.getPlayer().getUuid();
-        } catch (RuntimeException error) {
-            log.accept("Haywire: interact event had no player UUID: " + error);
-            return;
-        }
-        String playerId = uuid.toString();
-        // Only a press AT a station counts. A player pressing
-        // interact anywhere else is doing something else entirely
-        // (using a block, opening a door) — the event is left
-        // alone so the game does not eat it.
-        if (!lastStation.containsKey(playerId)) {
-            return;
-        }
-        Universe universe = Universe.get();
-        if (universe == null) {
-            return;
-        }
-        PlayerRef playerRef = universe.getPlayer(uuid);
-        if (playerRef == null) {
-            return;
-        }
-        TaskManager.PressResult result = game.pressTask(playerId);
-        // Show the result exactly as the harness does (same chat
-        // lines, same farmer alert) — the two paths share the
-        // outcome handling, so a press feels the same either way.
-        // (pressForPlayer would call pressTask() a SECOND time,
-        // which would count the press twice — so the result is
-        // handled here directly instead. See showPressResult.)
-        showPressResult(playerRef, result);
-        // Cancel the event only when the press actually did
-        // something at a station — so the interact does not ALSO
-        // trigger whatever the player was looking at. A press
-        // that was refused (not at a station, too soon, locked)
-        // is left uncancelled.
-        switch (result.outcome()) {
-            case GOOD_HIT, COMPLETED, METER_FULL, MISS -> event.setCancelled(true);
-            default -> { /* leave the event alone */ }
-        }
+        pressForPlayer(event.getPlayerRefComponent());
     }
 
-    // Show a press result in chat, shared by pressForPlayer()
-    // and onPlayerInteract() so both paths feel identical. (The
-    // two callers differ only in how they got the result: the
-    // harness calls pressForPlayer(), which presses AND shows;
-    // the event path presses here and shows here, so the press
-    // is never counted twice.)
+    // Show a press result in chat and on the HUD. Both press
+    // paths (the F key and /haywirepress) come through here via
+    // pressForPlayer(), so a press feels the same either way.
+    // Every press closes the skill-check window, so the on-screen
+    // prompt is hidden for the presser on every outcome that
+    // had a window (good hit, completed, meter full, miss).
     private void showPressResult(PlayerRef playerRef, TaskManager.PressResult result) {
         switch (result.outcome()) {
-            case GOOD_HIT -> sendChat(playerRef, "Haywire: good hit! \"" + result.stationName()
-                    + "\" — " + result.hits() + "/" + result.hitsNeeded() + " hits.");
+            case GOOD_HIT -> {
+                sendChat(playerRef, "Haywire: good hit! \"" + result.stationName()
+                        + "\" — " + result.hits() + "/" + result.hitsNeeded() + " hits.");
+                hideHudPrompt(playerRef);
+            }
             case COMPLETED -> {
                 sendChat(playerRef, "Haywire: \"" + result.stationName() + "\" is finished! +"
                         + result.points() + " points. Damage meter: "
@@ -695,6 +718,8 @@ public final class WorldBridge implements MatchListener {
                 broadcastToMatch("Haywire: task complete — \"" + result.stationName() + "\"! "
                         + "Damage meter: " + result.completed() + "/" + result.needed() + ". "
                         + playerRef.getUsername() + " earned +" + result.points() + " points.");
+                hideHudPrompt(playerRef);
+                broadcastHudDamage(result.completed(), result.needed());
             }
             case METER_FULL -> {
                 sendChat(playerRef, "Haywire: \"" + result.stationName() + "\" is finished! +"
@@ -705,6 +730,10 @@ public final class WorldBridge implements MatchListener {
                         + playerRef.getUsername() + " earned +" + result.points() + " points.");
                 broadcastToMatch("Haywire: the damage meter is FULL ("
                         + result.completed() + "/" + result.needed() + ") — the gates are ready!");
+                hideHudPrompt(playerRef);
+                broadcastHudDamage(result.completed(), result.needed());
+                broadcastEventTitle("Damage meter FULL!",
+                        "The gates are ready!");
             }
             case MISS -> {
                 sendChat(playerRef, "Haywire: miss! You lost a little progress on \""
@@ -714,6 +743,7 @@ public final class WorldBridge implements MatchListener {
                         + result.stationName() + "\" — noise alerted the farmer.");
                 sendToFarmer("Haywire: you hear a loud clatter from \"" + result.stationName()
                         + "\" — an animal missed a task there!");
+                hideHudPrompt(playerRef);
             }
             case TOO_SOON -> {
                 // Ignored, no penalty, no chat (see pressForPlayer).
@@ -759,6 +789,179 @@ public final class WorldBridge implements MatchListener {
                 }
             } catch (IllegalArgumentException notAUuid) {
                 // A dummy id or a bad id: skip it.
+            }
+        }
+    }
+
+    // The real players in this match (farmer + animals), as
+    // PlayerRefs, for the HUD and title broadcasts. Dummies are
+    // skipped: there is no real player behind a dummy id to show
+    // anything to. A player who logged out mid-match is skipped
+    // too (universe.getPlayer returns null for them).
+    private List<PlayerRef> matchPlayerRefs() {
+        List<PlayerRef> refs = new ArrayList<>();
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return refs;
+        }
+        Set<String> players = new LinkedHashSet<>();
+        if (game.getFarmerId() != null) {
+            players.add(game.getFarmerId());
+        }
+        players.addAll(game.getAnimalIds());
+        for (String playerId : players) {
+            if (game.isDummy(playerId)) {
+                continue;
+            }
+            try {
+                PlayerRef playerRef = universe.getPlayer(UUID.fromString(playerId));
+                if (playerRef != null) {
+                    refs.add(playerRef);
+                }
+            } catch (IllegalArgumentException notAUuid) {
+                // A dummy id or a bad id: skip it.
+            }
+        }
+        return refs;
+    }
+
+    // Show the on-screen HUD to one real player (see HaywireHud).
+    // The add runs on the player's world thread, inside
+    // world.execute() — the same rule as teleports: entity work
+    // (here, the Player component's HudManager) never happens on
+    // the tick thread or a command thread. A failure must never
+    // break the match: it is caught and logged, and the chat
+    // messages still carry the same information.
+    private void showHud(PlayerRef playerRef) {
+        if (playerRef == null) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        String playerId = playerRef.getUuid().toString();
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                Store<EntityStore> store = ref.getStore();
+                Player player = store.getComponent(ref, Player.getComponentType());
+                if (player == null) {
+                    log.accept("Haywire: could not show the HUD to " + playerRef.getUsername()
+                            + " — no Player component.");
+                    return;
+                }
+                HaywireHud hud = new HaywireHud(playerRef);
+                huds.put(playerId, hud);
+                player.getHudManager().addCustomHud(playerRef, hud);
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not show the HUD to " + playerRef.getUsername() + ": " + error);
+            }
+        });
+    }
+
+    // Take the on-screen HUD away from one player (match end).
+    // The map entry is forgotten first, so a second call for the
+    // same player is a no-op; the removal itself runs on the
+    // player's world thread, like the add.
+    private void hideHud(String playerId) {
+        if (playerId == null || huds.remove(playerId) == null) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        try {
+            PlayerRef playerRef = universe.getPlayer(UUID.fromString(playerId));
+            if (playerRef == null) {
+                return;
+            }
+            World world = universe.getWorld(playerRef.getWorldUuid());
+            if (world == null) {
+                return;
+            }
+            world.execute(() -> {
+                try {
+                    Ref<EntityStore> ref = playerRef.getReference();
+                    Store<EntityStore> store = ref.getStore();
+                    Player player = store.getComponent(ref, Player.getComponentType());
+                    if (player != null) {
+                        player.getHudManager().removeCustomHud(playerRef, HaywireHud.KEY);
+                    }
+                } catch (RuntimeException error) {
+                    log.accept("Haywire: could not remove the HUD from " + playerRef.getUsername() + ": " + error);
+                }
+            });
+        } catch (IllegalArgumentException notAUuid) {
+            // Not a UUID (a dummy id): nothing to remove.
+        }
+    }
+
+    // Run one small HUD update for a player, on their world
+    // thread. The HUD object lives in the huds map; if there is
+    // no HUD for this player (not in a match, or the add failed),
+    // the update is skipped silently — the chat message that
+    // always goes with it still carries the information.
+    private void withHud(PlayerRef playerRef, java.util.function.Consumer<HaywireHud> work) {
+        if (playerRef == null) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        world.execute(() -> {
+            try {
+                HaywireHud hud = huds.get(playerRef.getUuid().toString());
+                if (hud != null) {
+                    work.accept(hud);
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: HUD update failed for " + playerRef.getUsername() + ": " + error);
+            }
+        });
+    }
+
+    // Hide one player's skill-check prompt (see HaywireHud).
+    // Called when their window closes (pressed or not) or they
+    // walk away from the station.
+    private void hideHudPrompt(PlayerRef playerRef) {
+        withHud(playerRef, HaywireHud::hidePressPrompt);
+    }
+
+    // Update the damage-meter number on every real player's HUD.
+    // Both teams see the same number, like the chat broadcast.
+    private void broadcastHudDamage(int completed, int needed) {
+        for (PlayerRef playerRef : matchPlayerRefs()) {
+            withHud(playerRef, hud -> hud.showDamage(completed, needed));
+        }
+    }
+
+    // Show a big centre-screen title to every real player in the
+    // match. Used sparingly — role titles at match start and the
+    // meter filling — because titles queue on the client and must
+    // never be used for the fast skill-check prompt (that is the
+    // HUD's job). This is a direct packet send through
+    // EventTitleUtil, the same path the built-in /eventtitle
+    // command uses, so it is called directly (not inside
+    // world.execute). The icon is "" (no icon).
+    private void broadcastEventTitle(String title, String subtitle) {
+        for (PlayerRef playerRef : matchPlayerRefs()) {
+            try {
+                EventTitleUtil.showEventTitleToPlayer(playerRef,
+                        Message.raw(title), Message.raw(subtitle),
+                        EventTitleStyle.Major, "", 3.0f, 0.5f, 0.5f);
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not show the title to " + playerRef.getUsername() + ": " + error);
             }
         }
     }
@@ -853,18 +1056,60 @@ public final class WorldBridge implements MatchListener {
 
     // The scramble started: roles are assigned. Teleport every REAL
     // player to their farm spawn, move dummy bodies to the farm,
-    // and forget who was on which pad (the lobby is over).
+    // show every real player their on-screen HUD and their big
+    // role title, and forget who was on which pad (the lobby is over).
     @Override
     public void onScrambleStarted(String farmerId, List<String> animalIds, List<String> dummyIds) {
         lastPad.clear();
         lastStation.clear();
         foundStations.clear();
-        interactEventsLogged = 0;
+        huds.clear();
+        inputActionPressesLogged = 0;
         for (String animalId : animalIds) {
             teleportPlayer(animalId, false);
         }
         teleportPlayer(farmerId, true);
         dummySpawner.moveBodiesToFarmSpawn();
+        Universe universe = Universe.get();
+        if (universe != null) {
+            for (String animalId : animalIds) {
+                showHudAndRoleTitle(universe, animalId, false);
+            }
+            showHudAndRoleTitle(universe, farmerId, true);
+        }
+    }
+
+    // Show one real player their HUD and their role title at match
+    // start. Dummies are skipped (no real player to show anything
+    // to). The HUD is added on the player's world thread (see
+    // showHud); the title is a direct packet send (see
+    // broadcastEventTitle for why that is fine).
+    private void showHudAndRoleTitle(Universe universe, String playerId, boolean isFarmer) {
+        if (playerId == null || game.isDummy(playerId)) {
+            return;
+        }
+        try {
+            PlayerRef playerRef = universe.getPlayer(UUID.fromString(playerId));
+            if (playerRef == null) {
+                return;
+            }
+            showHud(playerRef);
+            if (isFarmer) {
+                EventTitleUtil.showEventTitleToPlayer(playerRef,
+                        Message.raw("You are the Farmer"),
+                        Message.raw("Catch every animal!"),
+                        EventTitleStyle.Major, "", 3.0f, 0.5f, 0.5f);
+            } else {
+                EventTitleUtil.showEventTitleToPlayer(playerRef,
+                        Message.raw("You are a Chicken"),
+                        Message.raw("Break things to escape!"),
+                        EventTitleStyle.Major, "", 3.0f, 0.5f, 0.5f);
+            }
+        } catch (IllegalArgumentException notAUuid) {
+            // Not a UUID: skip it.
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not show the HUD / role title to '" + playerId + "': " + error);
+        }
     }
 
     // The match ended: despawn every dummy body, forget the pads,
@@ -893,8 +1138,12 @@ public final class WorldBridge implements MatchListener {
             players.addAll(animalIds);
         }
         for (String playerId : players) {
+            // The HUD goes away with the match, before the player
+            // is sent back to the lobby.
+            hideHud(playerId);
             returnPlayerToLobby(playerId);
         }
+        huds.clear();
     }
 
     // The match ended, without a player list (an old-style listener

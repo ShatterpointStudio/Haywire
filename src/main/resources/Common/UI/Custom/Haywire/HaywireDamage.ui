@@ -1,0 +1,20 @@
+// The damage meter, top centre of the screen, visible to both teams
+// for the whole match. The text is set from code (HaywireHud):
+// "Damage 0/3", "Damage 2/3", and so on. A real fill bar is a later
+// step (see HaywireHud) — the number is the meter for now.
+
+Group #HaywireDamageGroup {
+  Anchor: (Top: 20, Width: 440, Height: 30);
+  LayoutMode: Top;
+
+  Label #HaywireDamageLabel {
+    Style: (
+      FontSize: 18,
+      TextColor: #ffd75e,
+      RenderBold: true,
+      RenderUppercase: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+}

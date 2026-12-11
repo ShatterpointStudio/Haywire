@@ -587,9 +587,8 @@ public class HaywireGame {
                 + "the damage meter appears. Match timer: " + gameConfig.timerMinutes + " minutes.");
         // Tell the world side the meter has started (0 completed
         // out of the number needed), so it can show both teams the
-        // starting numbers in chat. The on-screen GUI meter is
-        // still a later piece — see WorldBridge for why the meter
-        // is shown in chat in V1.
+        // starting numbers in chat AND on the on-screen HUD
+        // (see WorldBridge / HaywireHud).
         if (matchListener != null) {
             try {
                 matchListener.onTaskEvents(List.of(
@@ -605,9 +604,8 @@ public class HaywireGame {
     // good timed hits), TaskManager adds 1 to the damage meter and
     // banks PointsPerTask to that animal immediately, and tells
     // the world side through TaskEvents (see tickOneSecond and
-    // pressTask). The meter is shown to both teams in chat — the
-    // on-screen GUI meter is still a later piece (no verified
-    // simple HUD call exists in 0.8.0; see WorldBridge). A
+    // pressTask). The meter is shown to both teams in chat and on
+    // the on-screen HUD (see WorldBridge / HaywireHud). A
     // completed station cannot be redone (farmer repair, post-V1,
     // is the only exception, and there is no repair code here).
     // The end-screen recap is still a later piece: the points

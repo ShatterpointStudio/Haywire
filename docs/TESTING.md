@@ -279,34 +279,52 @@ is met, and the log + chat say so).
 
 **How to press — read this, it matters:**
 There are TWO ways to press, and they do exactly the same thing:
-1. **The interact key (the real way, if it works).** Press
-   interact while standing at a station. The plugin listens for
-   Hytale's interact event — but that event is reported as
-   non-functional in the current Hytale API, so the live server
-   is the final check. The plugin logs the first 5 interact
-   events it sees ("Haywire: interact event #1 seen: action=..."),
-   so check the log: if those lines never appear, the event is
-   not firing on this server and only way 2 below works. If they
-   DO appear, note which action type they show — that tells Glorp
-   which interact the server actually sends.
+1. **The F key (the real way).** Press **F** while standing at a
+   station. The plugin declares a server input action
+   ("Haywire Press", F by default) and listens for its press
+   event — this replaced the old interact event, which is dead in
+   Hytale 0.8.0 and never fired in the live test. The plugin logs
+   the first 5 F presses it sees ("Haywire: input action
+   'Haywire_Press' seen #1 from ..."), so check the log: if
+   those lines never appear, the action is not firing on this
+   server and only way 2 below works. You can also check in
+   Settings → Controls: "Haywire Press" should be listed there,
+   bound to F — if it is missing entirely, the plugin's asset
+   pack did not load. Rebind it there if F does not suit you.
+   Note: F is also Hytale's own Interact key, so pressing F may
+   also try a vanilla interact on whatever you are looking at —
+   at a station there is nothing to interact with, so it does
+   nothing. That is harmless.
 2. **`/haywirepress` (the test harness, always works).** Type it
    in chat while standing at a station. It calls the exact same
-   press as the interact key. It is open to every player (not
-   just operators) because every animal must be able to press —
-   the game still refuses farmers, dummies, and locked tasks.
-   This is a stand-in, clearly labelled TEST in the command's
-   description: when the interact key is confirmed working live,
-   this command can be deleted and nothing else changes.
+   press as the F key. It is open to every player (not just
+   operators) because every animal must be able to press — the
+   game still refuses farmers, dummies, and locked tasks. This
+   is a fallback, clearly labelled TEST in the command's
+   description: when the F key is confirmed working live, this
+   command can be deleted and nothing else changes.
+
+**What is on screen now (new):**
+- A **damage meter number at the top of the screen** ("Damage
+  0/3", "Damage 2/3"), visible to both teams for the whole
+  match, updated live whenever a station is completed.
+- A **"PRESS NOW!" prompt in the middle of the screen** while a
+  skill-check window is open at the station you are working on,
+  with the station name and hits ("rusty barn latch — 1/3
+  hits"). It hides when the window closes, whether you pressed
+  or not, or when you walk away from the station.
+- A **big centre-screen title** at match start ("You are a
+  Chicken" / "You are the Farmer") and when the damage meter
+  fills ("Damage meter FULL! — The gates are ready!").
+- Chat still says all of the same things alongside the screen —
+  if the on-screen elements ever fail, the chat is the fallback,
+  and the game still works.
 
 **What is NOT real yet (honest list):**
-- There is **no on-screen timing bar** and **no on-screen GUI
-  damage meter** in V1. The serverside UI system in Hytale 0.8.0
-  is demo-only — no simple, verified way to build a HUD from a
-  plugin could be found in the server JAR — so the timing is a
-  "PRESS NOW!" chat prompt and the meter is chat + log. The
-  on-screen bar and meter are a later piece, once a verified way
-  to build them is found. A guessed UI that fails live would be
-  worse than an honest chat meter that works.
+- There is **no fill bar** for the damage meter yet — only the
+  number ("Damage 2/3"). A ProgressBar needs a PNG fill
+  texture, and Haywire ships no PNG assets yet. The number
+  carries the same information, so the bar is a later step.
 - There is **no glow** on stations either. Particle systems in
   Hytale are asset-pack definitions, not a Java call a plugin can
   make at a position — so the "you found a task station" chat
@@ -488,21 +506,28 @@ than guessed.
     queue as an animal next time). During PLAYING, walk to a task
     station: you should get a chat message ("you found a task
     station — ..."). Stand there and wait: after about 3 seconds
-    you should get a **"PRESS NOW!"** chat prompt. Press interact
-    while the prompt is up — or type `/haywirepress` — and you
-    should get "good hit! ... 1/3 hits". Wait for the next prompt
-    and press again, twice more: the third good hit should finish
-    the station ("... is finished! +50 points. Damage meter:
-    1/3.") and the whole match (both teams) should see "task
-    complete" in chat. Press once WITHOUT waiting for the prompt:
+    you should get a **"PRESS NOW!"** prompt — on screen in the
+    middle, and in chat too. Press **F** while the prompt is up
+    — or type `/haywirepress` — and you should get "good hit!
+    ... 1/3 hits". Wait for the next prompt and press again,
+    twice more: the third good hit should finish the station
+    ("... is finished! +50 points. Damage meter: 1/3.") and the
+    whole match (both teams) should see "task complete" in chat
+    and the damage number at the top of the screen should change
+    to "Damage 1/3". Press once WITHOUT waiting for the prompt:
     that should be a miss ("miss! You lost a little progress...")
     and the farmer should get a "you hear a loud clatter..."
-    message. **Check the log for the interact diagnostic:** the
-    first 5 interact events are logged ("Haywire: interact event
-    #1 seen: action=..."). If those lines never appear, the
-    interact event is not firing on this server — say so, and
-    keep using `/haywirepress` (that is what it is for). If they
-    DO appear, note which action type they show.
+    message. **Check the log for the F-key diagnostic:** the
+    first 5 F presses are logged ("Haywire: input action
+    'Haywire_Press' seen #1 from ..."). If those lines never
+    appear, the F-key action is not firing on this server — say
+    so, and keep using `/haywirepress` (that is what it is for).
+    Also check Settings → Controls: "Haywire Press" should be
+    listed there, bound to F. **Check the screen too:** the
+    damage number should be at the top from match start
+    ("Damage 0/3"), and the "PRESS NOW!" prompt should appear
+    and disappear with the windows. If the screen stays empty
+    but chat works, say so — the HUD part needs a closer look.
 11. When the timer ends — or when you skip it with `/haywireskip`
     in PLAYING — the log should say the match ended, and
     `/haywiredummy list` should show an empty queue — the dummies are
@@ -530,14 +555,16 @@ pad setup (placing a physical item to set a pad) is also still to
 come — for now pads are set with `/haywirepad`, which is a setup
 command, not a gameplay command.
 
-The role card is currently a chat message ("you are a Chicken!"),
-not a title / logo splash on screen — the splash is a later piece.
+The role card is a chat message ("you are a Chicken!") AND a big
+on-screen title at match start — the logo splash is still a later
+piece.
 
-The damage meter and the skill-check timing are currently shown
-in chat, not on screen (see "Task stations and the damage meter"
-above): there is no verified on-screen timing bar or GUI meter
-in Hytale 0.8.0, and no verified glow for stations — the chat
-prompt, the chat meter and the "you found a task station" message
-are the V1 stand-ins. `/haywirepress` is a test harness for the
-skill-check press, not the final gameplay input: the final input
-is the interact key, once it is confirmed working live.
+The damage meter and the skill-check timing are shown in chat AND
+on screen now (see "Task stations and the damage meter" above):
+the meter number at the top and the "PRESS NOW!" prompt in the
+middle. There is still no fill bar for the meter and no verified
+glow for stations — the chat prompt, the on-screen meter number
+and the "you found a task station" message are the V1 stand-ins.
+`/haywirepress` is a test harness for the skill-check press, not
+the final gameplay input: the final input is the F key, once it
+is confirmed working live.

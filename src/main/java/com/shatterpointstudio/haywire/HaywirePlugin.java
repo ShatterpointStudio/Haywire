@@ -1,6 +1,6 @@
 package com.shatterpointstudio.haywire;
 
-import com.hypixel.hytale.server.core.event.events.player.PlayerInteractEvent;
+import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.util.Config;
@@ -229,8 +229,9 @@ public class HaywirePlugin extends JavaPlugin {
         // Register the TEST HARNESS for pressing a skill-check.
         // See HaywirePressCommand: /haywirepress lets any animal
         // press the skill-check at the station they are standing
-        // at. It is a stand-in for the real interact key until
-        // the interact event is confirmed working live.
+        // at. It is the fallback for the real press key (F, below)
+        // — the harness always works, even if the input action
+        // never fires on a server.
         getCommandRegistry().registerCommand(new HaywirePressCommand(worldBridge));
 
         // Register the TEST command for skipping time. See
@@ -240,14 +241,20 @@ public class HaywirePlugin extends JavaPlugin {
         // without waiting out the full 10-minute timer.
         getCommandRegistry().registerCommand(new HaywireSkipCommand(game));
 
-        // Listen for the interact key (PlayerInteractEvent). See
-        // WorldBridge.onPlayerInteract for the honesty note: the
-        // event is registered here because registerGlobal() is a
-        // real method in 0.8.0, but the event is reported as
-        // non-functional in the current API, so the first few
-        // events are logged as a diagnostic and /haywirepress
-        // above is the fallback that always works.
-        getEventRegistry().registerGlobal(PlayerInteractEvent.class, worldBridge::onPlayerInteract);
+        // Listen for the real press key: the Haywire_Press server
+        // input action (F by default). See WorldBridge for the
+        // honesty note: the action is declared in the asset pack
+        // (Server/InputActions/Haywire_Press.json, shipped because
+        // the manifest sets IncludesAssetPack), and this registers
+        // for its Started event — one event per key press, repeats
+        // ignored by the engine. The first few presses are logged
+        // as a diagnostic (see WorldBridge.onHaywirePress), and
+        // /haywirepress above is the fallback that always works.
+        // This REPLACES the old PlayerInteractEvent registration:
+        // that event is deprecated in 0.8.0, nothing in the JAR
+        // fires it, and Alayna's live test was completely silent.
+        registerInputAction(PlayerInputActionEvent.Started.class,
+                "Haywire_Press", worldBridge::onHaywirePress);
 
         logInfo("Haywire setup complete — lobby and game state ready. "
                 + "Test dummies: /haywiredummy add --role=animal --count=3 and "
@@ -256,6 +263,8 @@ public class HaywirePlugin extends JavaPlugin {
                 + "/haywirespawn set --role=animal / --role=farmer, and the lobby return point with "
                 + "/haywirelobby set (operator only, standing in the lobby — not on a pad). "
                 + "Set task stations with /haywiretask add --name=<name> (operator only, standing on the farm). "
+                + "Press F at a task station to press the skill-check (rebindable in Settings -> Controls as 'Haywire Press'; "
+                + "/haywirepress is the fallback that always works). "
                 + "Skip the current timed stage while testing with /haywireskip (operator only, test only).");
     }
 

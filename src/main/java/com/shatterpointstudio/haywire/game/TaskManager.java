@@ -35,20 +35,21 @@ import java.util.function.Consumer;
 //     meter-full event only means the meter condition is met.
 //
 // HOW THE TIMED PRESS WORKS IN V1 (read this before changing it):
-// There is no verified on-screen timing bar in Hytale 0.8.0 — the
-// serverside UI system is demo-only (see WorldBridge for the full
-// story) — so the timing is done with chat prompts instead. While
-// an animal stands at an active station, that station runs a
-// cycle: it waits WINDOW_IDLE_TICKS seconds (3), then opens a
-// PRESS NOW window for WINDOW_OPEN_TICKS seconds (2) and tells
-// the animals working on it. Pressing while the window is open
+// The timing is shown ON SCREEN now (see WorldBridge / HaywireHud:
+// a "PRESS NOW!" prompt and a damage-meter number), with the same
+// chat prompt alongside it as a fallback. While an animal stands
+// at an active station, that station runs a cycle: it waits
+// WINDOW_IDLE_TICKS seconds (3), then opens a PRESS NOW window for
+// WINDOW_OPEN_TICKS seconds (2) and tells the animals working on
+// it — on screen AND in chat. Pressing while the window is open
 // is a GOOD hit; pressing while it is closed is a MISS. A press
 // (good or miss) closes the window and the cycle starts again.
+// A window nobody presses closes on its own and sends a
+// WINDOW_CLOSED event, so the on-screen prompt is hidden again.
 // That is a real timed press — the window really does open and
-// close on a clock — just shown in chat instead of on a bar. The
-// final version should replace the chat prompt with a real timing
-// bar; the logic below (window open / closed, hits, misses) is
-// written so the bar can plug into the same press() call.
+// close on a clock — shown on screen instead of only in chat.
+// The logic below (window open / closed, hits, misses) is written
+// so the display can plug into the same press() call.
 //
 // SCALING — which stations are live this match:
 // Up to MAX_STATIONS (6) stations can be defined in the config
@@ -389,9 +390,8 @@ public final class TaskManager {
     // One second passes, in PLAYING only (HaywireGame only calls
     // this while PLAYING — tasks are locked in every other state).
     // Advances every worked station's skill-check cycle and returns
-    // the events the world side needs to show: a window opening.
-    // A window closing needs no event — the next window's opening
-    // is the next thing anyone needs to know about.
+    // the events the world side needs to show: a window opening
+    // (show the prompt) and a window closing unpressed (hide it).
     public synchronized List<TaskEvent> tick() {
         tickCount++;
         List<TaskEvent> events = new ArrayList<>();
@@ -410,8 +410,12 @@ public final class TaskManager {
                 // The window's time is up and nobody pressed: it
                 // closes with no penalty. A miss only happens when
                 // someone actually presses at the wrong moment.
+                // The event tells the world side to hide the
+                // on-screen prompt for this station's workers.
                 station.windowOpen = false;
                 station.phaseTicks = 0;
+                events.add(TaskEvent.windowClosed(station.index, station.name,
+                        completedCount, needed));
             }
         }
         return events;

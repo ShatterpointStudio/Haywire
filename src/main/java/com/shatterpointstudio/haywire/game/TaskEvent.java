@@ -25,6 +25,12 @@ package com.shatterpointstudio.haywire.game;
 //   WINDOW_OPENED    — a station's skill-check window just opened
 //                      for the animals working on it. WorldBridge
 //                      tells those animals "PRESS NOW!".
+//   WINDOW_CLOSED    — a station's skill-check window just closed
+//                      WITHOUT being pressed (its time ran out).
+//                      WorldBridge hides the on-screen prompt for
+//                      the animals working it. (A pressed window
+//                      closes through the press result instead, so
+//                      it never sends this event.)
 //   STATION_COMPLETED — a station reached its good hits and is
 //                      finished. WorldBridge tells the whole match.
 //   METER_FULL       — the completed count reached the number
@@ -41,6 +47,7 @@ public record TaskEvent(Kind kind, int stationIndex, String stationName,
 
     public enum Kind {
         WINDOW_OPENED,
+        WINDOW_CLOSED,
         STATION_COMPLETED,
         METER_FULL,
         FARMER_ALERT,
@@ -53,6 +60,11 @@ public record TaskEvent(Kind kind, int stationIndex, String stationName,
     public static TaskEvent windowOpened(int stationIndex, String stationName,
                                          int completed, int needed) {
         return new TaskEvent(Kind.WINDOW_OPENED, stationIndex, stationName, "", completed, needed, 0);
+    }
+
+    public static TaskEvent windowClosed(int stationIndex, String stationName,
+                                         int completed, int needed) {
+        return new TaskEvent(Kind.WINDOW_CLOSED, stationIndex, stationName, "", completed, needed, 0);
     }
 
     public static TaskEvent stationCompleted(int stationIndex, String stationName,

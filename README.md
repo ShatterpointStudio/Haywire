@@ -88,23 +88,24 @@ server). This commit adds the lobby and game state on top of it:
   teleported to 0, 0, 0.
 - **Task stations and the damage meter:** up to 6 stations on the
   farm, set in-game with `/haywiretask add --name=<name>`
-  (operator only). Animals stand at a station and press the
-  skill-check when the "PRESS NOW!" chat prompt opens (3-second
-  idle, 2-second window); 3 good hits finish a station, a miss
-  loses a hit and alerts the farmer. Each finished station adds 1
-  to the damage meter, shown in chat to both teams, and banks +50
-  points to the animal who finished it. How many stations are
-  live and how many fill the meter scales with lobby size (4/need
-  3, 5/need 4, 6/need 5). The meter and timing are chat-based in
-  V1 — there is no verified on-screen timing bar or GUI meter in
-  Hytale 0.8.0 — and `/haywirepress` is the test harness for the
-  press, because the interact event is reported as non-functional
-  in the current API (see [docs/TESTING.md](docs/TESTING.md)).
+  (operator only). Animals stand at a station and press F when
+  the "PRESS NOW!" prompt opens on screen (3-second idle,
+  2-second window, chat prompt alongside); 3 good hits finish a
+  station, a miss loses a hit and alerts the farmer. Each finished
+  station adds 1 to the damage meter, shown at the top of the
+  screen and in chat to both teams, and banks +50 points to the
+  animal who finished it. How many stations are live and how many
+  fill the meter scales with lobby size (4/need 3, 5/need 4, 6/need
+  5). The F key is a server input action ("Haywire Press",
+  rebindable in Settings → Controls); `/haywirepress` stays as the
+  test harness fallback (see [docs/TESTING.md](docs/TESTING.md)).
 
-Not in yet: the role card / logo splash, the chicken model, pens,
-rescue, exit gates, or spectate. Points are partly in — task points
-are banked as you go (+50 per finished task); escape / pen points
-and the end-screen recap are later pieces, one at a time.
+Not in yet: the logo splash, the chicken model, pens, rescue,
+exit gates, or spectate. The role title ("You are a Chicken" /
+"You are the Farmer") is on screen at match start. Points are
+partly in — task points are banked as you go (+50 per finished
+task); escape / pen points and the end-screen recap are later
+pieces, one at a time.
 Marker-based pad setup (placing a physical item to set a pad, instead of the command) is also still to come.
 (Hytale 0.8.0 NPCs are asset-driven, with no simple verified Java
 spawn call — see `HaywireGame`).
@@ -113,7 +114,7 @@ spawn call — see `HaywireGame`).
 
 What was actually verified for this version, and what was not:
 
-- **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.8.0 JAR was downloaded from https://maven.hytale.com/release (116 MB, matching the published 0.8.0 build), and all 23 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly. That check caught two real mistakes in the first draft (see below), which were fixed before pushing.
+- **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.8.0 JAR was downloaded from https://maven.hytale.com/release (116 MB, matching the published 0.8.0 build), and all 24 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly, with no warnings. That check caught two real mistakes in the first draft (see below), which were fixed before pushing.
 - **Verified:** the Maven metadata at https://maven.hytale.com/release/com/hypixel/hytale/Server/maven-metadata.xml lists `0.8.0` as both latest and release, so the `0.8.0` dependency in `pom.xml` is a real published version.
 - **Verified on Alayna's machine (2026-12-10, for the earlier scaffold build):** `mvn package` runs
   smoothly and the plugin loads on her local test server with the
@@ -125,15 +126,16 @@ What was actually verified for this version, and what was not:
   requests with an SSL error (curl to the same URLs works fine, so
   this is a quirk of that machine, not of this project). The same
   failure happened again for this commit. The Java code itself was
-  verified by compiling all 22 Java files directly against the real
+  verified by compiling all 24 Java files directly against the real
   downloaded Hytale Server 0.8.0 JAR with `javac --release 25` (clean
-  pass — two deprecation warnings only, for `Entity.getUuid()`, which
-  is the only UUID the interact event carries), and the task / lobby /
-  game-state logic was verified by a 206-check test harness (all
-  passing), and the config JSON was verified by a real save-and-load
-  round-trip through Hytale's codec (including the new task-station
-  slots). But the first `mvn package` of *this* commit on a normal
-  machine is still to be confirmed — see SETUP.md, step 5.
+  pass, no warnings — the two old `Entity.getUuid()` deprecation
+  warnings went away with the dead interact event), and the task /
+  lobby / game-state logic was verified by a 272-check test harness
+  (all passing), and the config JSON was verified by a real
+  save-and-load round-trip through Hytale's codec (including the
+  new task-station slots). But the first `mvn package` of *this*
+  commit on a normal machine is still to be confirmed — see
+  SETUP.md, step 5.
 
 Two mistakes the compile check caught (so you can see the process working): (1) the first draft of `manifest.json` had `//` comments in it, which are not valid JSON — Hytale would have rejected the plugin. It is now pure JSON, with the explanation moved here. (2) The first draft used `getLogger().info("...")`, which some Hytale guides show but which does **not** exist in the real 0.8.0 API — `getLogger()` returns a Flogger `HytaleLogger`, whose correct call is `getLogger().at(Level.INFO).log("...")`. The code now uses that, and the lifecycle methods match the real base class (`protected setup()` / `start()` / `shutdown()`).
 

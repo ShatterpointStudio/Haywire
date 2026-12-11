@@ -12,34 +12,34 @@ import com.shatterpointstudio.haywire.world.WorldBridge;
 // ===================================================================
 // BEGINNER NOTE — what is this file, and why does it exist?
 // In the final game, an animal presses the skill-check by pressing
-// the interact key while standing at a task station (see
-// WorldBridge.onPlayerInteract). This command is NOT that — it is
-// a test harness, a stand-in that lets Alayna test the skill-check
-// logic on the live server even if the interact event never fires:
+// F while standing at a task station (the Haywire_Press input
+// action — see WorldBridge.onHaywirePress). This command is NOT
+// that — it is a test harness, a stand-in that lets Alayna test
+// the skill-check logic on the live server even if the F-key
+// action never fires:
 //
 //   /haywirepress   — press the skill-check at the station you are standing at
 //
 // WHY a harness at all? Two honest reasons, both verified while
 // building this piece:
-//   1. PlayerInteractEvent exists in the 0.8.0 JAR and can be
-//      registered with getEventRegistry().registerGlobal(...),
-//      but the official docs mark it Deprecated, and a community
-//      library (PlayerInteractLib) reports it as non-functional
-//      in the current API — it had to restore the event itself.
-//      So the interact path is registered AND logged, but the
-//      live server is the final check that it ever fires. If it
-//      does not fire, /haywirepress is the only way to press.
-//   2. Even if the event DOES fire, its exact InteractionType for
-//      "the player pressed interact" (Use? Secondary?) is
-//      unverified — the first events are logged so the live test
-//      can tell us which type actually arrives.
+//   1. The FIRST press path tried, PlayerInteractEvent, is dead:
+//      it is @Deprecated in 0.8.0, nothing in the JAR fires it,
+//      and Alayna's live test on 2026-12-10 was completely
+//      silent — no event lines at all. It was removed, and the
+//      F-key input action replaced it. But the input action is
+//      new and unproven live, so the harness stays until the
+//      F key is confirmed working on the real server.
+//   2. Even if F works, the harness is the fallback that always
+//      works: a chat command needs no key binding, no asset
+//      pack, and no client support, so it keeps tasks testable
+//      on any server.
 //
-// So: this command does exactly what a real interact press would
-// do — it calls the same WorldBridge.pressForPlayer() with the
-// same player — and the real interact path calls the same method
-// too. When the interact path is confirmed working live, this
-// command can be deleted and nothing else changes: the game logic
-// never knew which path the press came from.
+// So: this command does exactly what a real F press would do —
+// it calls the same WorldBridge.pressForPlayer() with the same
+// player — and the real press path calls the same method too.
+// When the F key is confirmed working live, this command can be
+// deleted and nothing else changes: the game logic never knew
+// which path the press came from.
 //
 // WHY is it open to EVERYONE (not operator-only)?
 // Every animal in a match must be able to press — not just the

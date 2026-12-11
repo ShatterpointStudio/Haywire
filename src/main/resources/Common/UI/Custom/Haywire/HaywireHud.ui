@@ -1,0 +1,8 @@
+// Haywire's on-screen HUD: the full-screen container. The plugin
+// appends each element file into this root from HaywireHud.build().
+// Element ids (#Haywire..., set from code) must be kept when editing.
+
+Group #HaywireRoot {
+  Anchor: (Full: 0);
+  LayoutMode: Full;
+}
