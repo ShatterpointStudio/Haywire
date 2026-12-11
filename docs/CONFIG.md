@@ -90,6 +90,8 @@ the plugin loaded and Hytale will create them from the defaults.
 | `FarmAnimalSpawnSet` | `farm_animal_spawn_set` | false | Has the animal farm spawn been set? False = animals are NOT teleported at match start. Set by `/haywirespawn set --role=animal`. |
 | `FarmFarmerSpawnX` / `FarmFarmerSpawnY` / `FarmFarmerSpawnZ` | `farm_farmer_spawn_x` / `_y` / `_z` | 0 | Where the farmer appears on the farm when the match starts. Only used once `FarmFarmerSpawnSet` is true. |
 | `FarmFarmerSpawnSet` | `farm_farmer_spawn_set` | false | Has the farmer farm spawn been set? False = the farmer is NOT teleported at match start. Set by `/haywirespawn set --role=farmer`. |
+| `LobbyReturnSpawnX` / `LobbyReturnSpawnY` / `LobbyReturnSpawnZ` | `lobby_return_spawn_x` / `_y` / `_z` | 0 | Where players land in the lobby when a match ends. Only used once `LobbyReturnSpawnSet` is true. Set with `/haywirelobby set` — stand in the lobby, NOT on a pad, or players are instantly re-queued when they land. |
+| `LobbyReturnSpawnSet` | `lobby_return_spawn_set` | false | Has the lobby return point been set? False = players are NOT teleported back when a match ends. Set by `/haywirelobby set`. |
 | `DummyModelAsset` | `dummy_model_asset` | "Cactee" | Model asset id for a test dummy's visible body. Empty = no body. See docs/TESTING.md — the Training Dummy is a decoration block, not a model. |
 
 ### `chicken.json` ← `animals/chicken.yml`

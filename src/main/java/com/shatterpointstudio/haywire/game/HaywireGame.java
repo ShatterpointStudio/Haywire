@@ -285,14 +285,23 @@ public class HaywireGame {
         log.accept("HaywireGame: match ended (" + reason + ")."
                 + (testMatch ? " (TEST MATCH — dummies did nothing and earned no points.)" : ""));
         // Tell the world side the match is over, so it can clean up
-        // anything it created for the match (dummy bodies). The
-        // try/catch is there so a world error can never break the
-        // state machine: ending the match matters more than cleanup.
+        // anything it created for the match (dummy bodies) and send
+        // the real players back to the lobby. The player ids are
+        // captured here, BEFORE the match fields are cleared below:
+        // startLobby() (called at the end of this method) resets
+        // farmerId / animalIds to empty, so a listener that asked
+        // for them afterwards would get nothing. Passing them with
+        // the call means the listener can never read a cleared list.
         // (The listener gets the reason, but not the dummy ids —
-        // it tracks its own bodies and removes all of them.)
+        // it tracks its own bodies and removes all of them, and it
+        // skips dummy ids when teleporting players back.)
+        // The try/catch is there so a world error can never break the
+        // state machine: ending the match matters more than cleanup.
         if (matchListener != null) {
+            String endedFarmerId = farmerId;
+            List<String> endedAnimalIds = List.copyOf(animalIds);
             try {
-                matchListener.onMatchEnded(reason);
+                matchListener.onMatchEnded(reason, endedFarmerId, endedAnimalIds);
             } catch (RuntimeException error) {
                 log.accept("HaywireGame: match-end hook failed (match still ended): " + error);
             }
@@ -304,10 +313,12 @@ public class HaywireGame {
         // small consolation for penned animals
         // (gameConfig.pointsConsolationPenned). Points tracking is a
         // later piece — nothing is tallied yet.
-        // TODO (return to lobby): send everyone back to the lobby
-        // barn. For now the lobby queue is simply cleared and the
-        // lobby reopens; players walk back to the barn themselves.
-        // (Teleporting players back to the lobby is a later piece.)
+        // (Returning to the lobby is done: the listener above
+        // teleports the real players back to the lobby return point
+        // — see WorldBridge.onMatchEnded. Players whose return
+        // point was never set stay where they are; the lobby queue
+        // is simply cleared and the lobby reopens, so they can walk
+        // back to the barn themselves.)
         lobby.clear();
         // Reopen the lobby for the next match. startLobby() is
         // allowed from ENDED (see there), resets the match fields

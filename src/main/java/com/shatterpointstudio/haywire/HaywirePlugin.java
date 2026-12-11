@@ -5,6 +5,7 @@ import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.util.Config;
 import com.hypixel.hytale.server.core.util.ConsoleColorUtil;
 import com.shatterpointstudio.haywire.commands.HaywireDummyCommand;
+import com.shatterpointstudio.haywire.commands.HaywireLobbyCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePadCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSpawnCommand;
 import com.shatterpointstudio.haywire.config.ChickenConfig;
@@ -205,11 +206,20 @@ public class HaywirePlugin extends JavaPlugin {
         // farm gets safe spawns instead of the deadly 0, 0, 0 default.
         getCommandRegistry().registerCommand(new HaywireSpawnCommand(game, gameConfigFile));
 
+        // Register the operator-only setup command for the lobby
+        // return point. See HaywireLobbyCommand: stand in the lobby
+        // (NOT on a pad) and run /haywirelobby set. Until it is set,
+        // players are NOT teleported back when a match ends — they
+        // stay where they are, so a default config can never send
+        // anyone to the 0, 0, 0 placeholder.
+        getCommandRegistry().registerCommand(new HaywireLobbyCommand(game, gameConfigFile));
+
         logInfo("Haywire setup complete — lobby and game state ready. "
                 + "Test dummies: /haywiredummy add --role=animal --count=3 and "
                 + "/haywiredummy add --role=farmer --count=1 (operator only). "
-                + "Set the pads with /haywirepad set --role=animal / --role=farmer and the farm spawns with "
-                + "/haywirespawn set --role=animal / --role=farmer (operator only).");
+                + "Set the pads with /haywirepad set --role=animal / --role=farmer, the farm spawns with "
+                + "/haywirespawn set --role=animal / --role=farmer, and the lobby return point with "
+                + "/haywirelobby set (operator only, standing in the lobby — not on a pad).");
     }
 
     // start() runs after every plugin has finished setup, when the

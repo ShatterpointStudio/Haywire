@@ -37,4 +37,25 @@ public interface MatchListener {
     // anything it created for the match — for example, despawning
     // dummy bodies.
     void onMatchEnded(String reason);
+
+    // The same moment, but with the match's players attached: who
+    // was the farmer, and who were the animals (real player UUID
+    // strings plus any dummy ids). HaywireGame calls THIS version
+    // when a match ends; a listener that only cares about the
+    // reason can ignore it and just implement onMatchEnded(reason)
+    // — this default forwards to that method, so old listeners
+    // keep working unchanged. A listener that needs the players
+    // (WorldBridge, to teleport them back to the lobby) overrides
+    // this one instead.
+    // WHY pass the ids instead of letting the listener ask the
+    // game? The ids are captured before the match's player list is
+    // cleared (endMatch clears it when it reopens the lobby), so
+    // the listener can never read a list that is already empty.
+    // The ids are a copy, so the listener cannot change the match
+    // by changing the list. Dummy ids are included in the lists;
+    // a listener must skip them (game.isDummy(id)) — there is no
+    // real player behind a dummy to teleport.
+    default void onMatchEnded(String reason, String farmerId, java.util.List<String> animalIds) {
+        onMatchEnded(reason);
+    }
 }

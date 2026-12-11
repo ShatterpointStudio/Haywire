@@ -55,7 +55,24 @@ server). This commit adds the lobby and game state on top of it:
   starts, and despawning when the match ends. Set it to "" (empty)
   for no body, or to another real model asset id to change the
   body. The Training Dummy is a decoration block,
-  not a model — see [docs/TESTING.md](docs/TESTING.md).
+  not a model — see [docs/TESTING.md](docs/TESTING.md). Bodies are
+  live-session props only: they deliberately do **not** carry a
+  `PersistentModel` component, so a body can never be saved into
+  the world and come back after a restart (a bug found live on
+  2026-12-10).
+- **Queue chat messages:** stepping on a pad tells you in chat
+  ("you joined the queue as Animal (1/9 queued)"), switching pads
+  sends one message with your new role, stepping off tells you
+  that you left the queue, and a full lobby tells you that you
+  could not join. The console log lines are unchanged.
+- **Return to the lobby:** when a match ends, every real player is
+  teleported back to the lobby return point and told so in chat
+  ("the match is over — welcome back to the lobby!"). Set the
+  point in-game with `/haywirelobby set` (operator only, standing
+  in the lobby — NOT on a pad, or players are instantly re-queued
+  when they land). Until it is set, players stay where they are
+  when a match ends, exactly like an unset farm spawn — never
+  teleported to 0, 0, 0.
 
 Not in yet: the role card / logo splash, the chicken model, task stations, the damage meter, pens,
 rescue, exit gates, points, or spectate. Those are later pieces, one
@@ -67,7 +84,7 @@ spawn call — see `HaywireGame`).
 
 What was actually verified for this version, and what was not:
 
-- **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.8.0 JAR was downloaded from https://maven.hytale.com/release (116 MB, matching the published 0.8.0 build), and all 17 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly. That check caught two real mistakes in the first draft (see below), which were fixed before pushing.
+- **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.8.0 JAR was downloaded from https://maven.hytale.com/release (116 MB, matching the published 0.8.0 build), and all 18 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly. That check caught two real mistakes in the first draft (see below), which were fixed before pushing.
 - **Verified:** the Maven metadata at https://maven.hytale.com/release/com/hypixel/hytale/Server/maven-metadata.xml lists `0.8.0` as both latest and release, so the `0.8.0` dependency in `pom.xml` is a real published version.
 - **Verified on Alayna's machine (2026-12-10, for the earlier scaffold build):** `mvn package` runs
   smoothly and the plugin loads on her local test server with the
@@ -79,9 +96,9 @@ What was actually verified for this version, and what was not:
   requests with an SSL error (curl to the same URLs works fine, so
   this is a quirk of that machine, not of this project). The same
   failure happened again for this commit. The Java code itself was
-  verified by compiling all 17 Java files directly against the real
+  verified by compiling all 18 Java files directly against the real
   downloaded Hytale Server 0.8.0 JAR with `javac --release 25` (clean
-  pass), and the lobby / game-state logic was verified by a 112-check
+  pass), and the lobby / game-state logic was verified by a 124-check
   test harness (all passing), and the config JSON was verified by a
   real save-and-load round-trip through Hytale's codec. But the
   first `mvn package` of *this* commit on a normal machine is still
@@ -131,6 +148,10 @@ haywire/
     │   │   │                       /haywirepad set/where (pad positions).
     │   │   └── HaywireSpawnCommand.java  Operator-only setup command:
     │   │                       /haywirespawn set/where (farm spawns).
+    │   │   └── HaywireLobbyCommand.java  Operator-only setup command:
+    │   │                       /haywirelobby set/where (lobby return
+    │   │                       point — where players land when a
+    │   │                       match ends).
     │   ├── world/              The Hytale side of the match.
     │   │   ├── WorldBridge.java   Pads, teleports, role cards.
     │   │   └── DummySpawner.java  Visible bodies for test dummies.

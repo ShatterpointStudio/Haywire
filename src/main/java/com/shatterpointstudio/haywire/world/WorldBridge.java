@@ -18,6 +18,7 @@ import com.shatterpointstudio.haywire.game.RolePreference;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,13 +33,20 @@ import java.util.function.Consumer;
 // APIs on behalf of the match, and it does three jobs:
 //   1. PADS (pollPads, once a second): watch where every online
 //      player is standing, and queue / unqueue them when they step
-//      on / off the animal or farmer pad in the lobby barn.
+//      on / off the animal or farmer pad in the lobby barn. The
+//      player is also told in chat when they join, switch pads, or
+//      leave the queue (added 2026-12-10, at Alayna's request —
+//      before that, joining only showed up in the console log, so
+//      the player had no idea they were queued).
 //   2. TELEPORT (onScrambleStarted): when the countdown finishes,
 //      move every REAL player to their farm spawn and send them
 //      their role card in chat. Dummies are skipped — there is no
 //      real player behind a dummy id.
-//   3. CLEANUP (onMatchEnded): despawn dummy bodies, forget who
-//      was on which pad, so the next match starts clean.
+//   3. CLEANUP + RETURN (onMatchEnded): despawn dummy bodies,
+//      forget who was on which pad, and teleport every REAL player
+//      back to the lobby return point, so the next match starts
+//      clean and nobody is left standing on the farm. Dummies are
+//      skipped here too.
 //
 // HOW POSITION / ZONE DETECTION WORKS (verified in 0.8.0):
 // There is no "player entered a zone" event to listen for, so the
@@ -175,7 +183,7 @@ public final class WorldBridge implements MatchListener {
             if (playerWorld == null || !playerWorld.getName().equals(lobbyWorld.getName())) {
                 // Not in the lobby world: if they were queued from a
                 // pad, they have effectively stepped off it.
-                stepOffPad(playerId);
+                stepOffPad(playerRef, playerId);
                 continue;
             }
             org.joml.Vector3d position = playerRef.getTransform().getPosition();
@@ -185,19 +193,40 @@ public final class WorldBridge implements MatchListener {
                 // No change: still on the same pad, or still off both.
                 continue;
             }
-            if (padBefore != null) {
+            // The pad changed. Whatever happened, the player gets
+            // exactly ONE chat message about it (see below) — never
+            // a "left" message followed by a "joined" message when
+            // they just switched pads. The console log keeps its
+            // own lines, as before.
+            boolean wasQueued = padBefore != null;
+            if (wasQueued) {
                 game.getLobby().leave(playerId);
             }
             if (padNow == null) {
                 lastPad.remove(playerId);
                 log.accept("Haywire: player " + playerRef.getUsername() + " stepped off the pads and left the queue.");
+                if (wasQueued) {
+                    sendChat(playerRef, "Haywire: you stepped off the pad and left the queue.");
+                }
             } else {
                 boolean joined = game.getLobby().join(playerId, padNow);
+                String roleWord = padNow == RolePreference.FARMER ? "Farmer" : "Animal";
                 if (joined) {
                     lastPad.put(playerId, padNow);
                     log.accept("Haywire: player " + playerRef.getUsername() + " stepped on the "
                             + (padNow == RolePreference.FARMER ? "farmer" : "animal")
                             + " pad and joined the queue (" + game.getLobby().queuedCount() + " queued).");
+                    if (wasQueued) {
+                        // Switched pads: one message, with the new
+                        // role — not a leave message plus a join
+                        // message.
+                        sendChat(playerRef, "Haywire: you switched to the " + roleWord
+                                + " pad — you are now queued as " + roleWord
+                                + " (" + game.getLobby().queuedCount() + "/" + game.getGameConfig().maxTotalPlayers() + " queued).");
+                    } else {
+                        sendChat(playerRef, "Haywire: you joined the queue as " + roleWord
+                                + " (" + game.getLobby().queuedCount() + "/" + game.getGameConfig().maxTotalPlayers() + " queued).");
+                    }
                 } else {
                     // Lobby full: they are on the pad but could not
                     // queue. Forget the pad so stepping off and back
@@ -206,6 +235,8 @@ public final class WorldBridge implements MatchListener {
                     log.accept("Haywire: player " + playerRef.getUsername() + " stepped on the "
                             + (padNow == RolePreference.FARMER ? "farmer" : "animal")
                             + " pad, but the lobby is full — they could not queue.");
+                    sendChat(playerRef, "Haywire: the lobby is full — you could not join the queue. "
+                            + "Step off and try again when a seat frees up.");
                 }
             }
         }
@@ -236,10 +267,31 @@ public final class WorldBridge implements MatchListener {
     }
 
     // A player left the lobby world / logged out: if they were
-    // queued from a pad, unqueue them and forget the pad.
-    private void stepOffPad(String playerId) {
+    // queued from a pad, unqueue them and forget the pad. The
+    // player gets the same "left the queue" chat message as
+    // stepping off a pad — they are still online, just somewhere
+    // else. (Logged-out players are handled by the sweep in
+    // pollPads instead: they cannot read chat, so no message.)
+    private void stepOffPad(PlayerRef playerRef, String playerId) {
         if (lastPad.remove(playerId) != null) {
             game.getLobby().leave(playerId);
+            log.accept("Haywire: player " + playerRef.getUsername() + " left the lobby world and left the queue.");
+            sendChat(playerRef, "Haywire: you left the lobby and left the queue.");
+        }
+    }
+
+    // Send one chat line straight to a player. This is the direct
+    // path (PlayerRef.sendMessage), the same one the role card uses:
+    // command-context replies (context.sendMessage) were unreliable
+    // in the live test on 2026-12-10 — replies vanished — so pad
+    // messages never go through the context. A failure to send
+    // must never break the tick: it is caught and logged, and the
+    // queue change itself has already happened.
+    private void sendChat(PlayerRef playerRef, String text) {
+        try {
+            playerRef.sendMessage(Message.raw(text));
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not send a chat message to " + playerRef.getUsername() + ": " + error);
         }
     }
 
@@ -256,12 +308,128 @@ public final class WorldBridge implements MatchListener {
         dummySpawner.moveBodiesToFarmSpawn();
     }
 
-    // The match ended: despawn every dummy body and forget the pads,
-    // so nothing from this match leaks into the next lobby.
+    // The match ended: despawn every dummy body, forget the pads,
+    // and send every REAL player back to the lobby return point, so
+    // nobody is left standing on the farm. This is the version
+    // HaywireGame calls — it passes the match's players along, so
+    // the list is captured before endMatch clears it (see
+    // MatchListener). Dummies are skipped: there is no real player
+    // behind a dummy id to teleport. Nobody is re-queued on return:
+    // the return point must not be on a pad (see GameConfig), and
+    // the lobby queue was already cleared by endMatch.
     @Override
-    public void onMatchEnded(String reason) {
+    public void onMatchEnded(String reason, String farmerId, List<String> animalIds) {
         lastPad.clear();
         dummySpawner.clearAll();
+        // Farmer first, then animals — one set, so a player who
+        // somehow appears in both lists (they cannot, but be safe)
+        // is only teleported once.
+        Set<String> players = new LinkedHashSet<>();
+        if (farmerId != null) {
+            players.add(farmerId);
+        }
+        if (animalIds != null) {
+            players.addAll(animalIds);
+        }
+        for (String playerId : players) {
+            returnPlayerToLobby(playerId);
+        }
+    }
+
+    // The match ended, without a player list (an old-style listener
+    // call). Same cleanup, but with nobody to send back — the
+    // players were never passed along. WorldBridge itself is never
+    // called this way by HaywireGame (it calls the version above),
+    // but the method has to exist for the MatchListener interface.
+    @Override
+    public void onMatchEnded(String reason) {
+        onMatchEnded(reason, null, List.of());
+    }
+
+    // Send one real player back to the lobby return point after a
+    // match ends, and tell them in chat. Dummies are refused
+    // outright, exactly like teleportPlayer at match start.
+    // Same safety rules as the farm teleport (see teleportPlayer):
+    //   - If the return point has never been SET
+    //     (LobbyReturnSpawnSet, flipped by /haywirelobby set), the
+    //     player stays exactly where they are — never teleported to
+    //     the 0, 0, 0 default, which is Y=0 underground — and gets
+    //     a chat message (and a log line) saying how to set it.
+    //   - The teleport itself runs inside currentWorld.execute(),
+    //     on the world thread, with a Teleport component — the only
+    //     trigger Hytale's move system listens for.
+    //   - The return point lives in the lobby world (LobbyPadWorld,
+    //     resolved the same way the pads are). A named lobby world
+    //     that does not exist falls back to the player's current
+    //     world, with a log line, so a missing world never strands
+    //     a player.
+    private void returnPlayerToLobby(String playerId) {
+        if (playerId == null || game.isDummy(playerId)) {
+            return;
+        }
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(playerId);
+        } catch (IllegalArgumentException notAUuid) {
+            log.accept("Haywire: cannot return '" + playerId + "' to the lobby — that is not a player UUID.");
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        PlayerRef playerRef = universe.getPlayer(uuid);
+        if (playerRef == null) {
+            log.accept("Haywire: player " + playerId + " is not online — skipped their return to the lobby.");
+            return;
+        }
+        World currentWorld = universe.getWorld(playerRef.getWorldUuid());
+        if (currentWorld == null) {
+            log.accept("Haywire: player " + playerId + " has no world — skipped their return to the lobby.");
+            return;
+        }
+        // Unset return point: stay put, say so in chat and in the
+        // log. This is the same refusal as the farm spawn (live
+        // test, 2026-12-10): a default config must never teleport
+        // a player to their death at 0, 0, 0.
+        org.joml.Vector3d returnPoint = config.lobbyReturnSpawnPosition();
+        if (returnPoint == null) {
+            log.accept("Haywire: lobby return point is NOT set yet — " + playerRef.getUsername()
+                    + " was NOT teleported back to the lobby. Set it with /haywirelobby set (operator only, "
+                    + "standing in the lobby, not on a pad).");
+            sendChat(playerRef, "Haywire: the match is over! The lobby return point has not been set yet, "
+                    + "so you were not teleported back. An operator can set it with /haywirelobby set.");
+            return;
+        }
+        World targetWorld = currentWorld;
+        World lobbyWorld = resolveLobbyWorld(config, log);
+        if (lobbyWorld != null) {
+            targetWorld = lobbyWorld;
+        }
+        Transform target = new Transform(returnPoint.x(), returnPoint.y(), returnPoint.z());
+        World finalTargetWorld = targetWorld;
+        currentWorld.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                if (store == null) {
+                    return;
+                }
+                store.addComponent(ref, Teleport.getComponentType(),
+                        Teleport.createForPlayer(finalTargetWorld, target));
+                // Sent directly to the player (see sendChat): the
+                // context path was unreliable in the live test.
+                // Sent inside execute(), like the role card, so it
+                // runs on the world thread with the teleport.
+                playerRef.sendMessage(Message.raw("Haywire: the match is over — welcome back to the lobby!"));
+            } catch (RuntimeException error) {
+                log.accept("Haywire: return to the lobby failed for " + playerRef.getUsername() + ": " + error);
+            }
+        });
+        log.accept("Haywire: returning " + playerRef.getUsername() + " to the lobby.");
     }
 
     // Teleport one real player to their farm spawn and send them

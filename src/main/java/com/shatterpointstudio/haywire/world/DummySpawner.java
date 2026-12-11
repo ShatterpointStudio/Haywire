@@ -10,7 +10,6 @@ import com.hypixel.hytale.server.core.asset.type.model.config.Model;
 import com.hypixel.hytale.server.core.asset.type.model.config.ModelAsset;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
-import com.hypixel.hytale.server.core.modules.entity.component.PersistentModel;
 import com.hypixel.hytale.server.core.modules.entity.component.PropComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
@@ -47,8 +46,12 @@ import java.util.function.Consumer;
 // we build a Holder (an entity under construction), add these
 // components, and hand it to the world's store:
 //   TransformComponent — where it is (position + rotation).
-//   ModelComponent     — what it looks like (the model).
-//   PersistentModel    — the model reference, so it survives saves.
+//   ModelComponent     — what it looks like (the model). This is
+//                        the component that makes the body visible:
+//                        it holds the Model and drives the network
+//                        sync to the client, and it has no save
+//                        codec, so it only exists while the server
+//                        is running.
 //   BoundingBox        — how big it is, so the client can see it.
 //   UUIDComponent      — a unique id, so the server can track it.
 //   NetworkId          — a network id, so the client can see it.
@@ -56,6 +59,28 @@ import java.util.function.Consumer;
 //                        not move, think, or need AI.
 // Every component type, constructor and method used here was
 // checked with javap against Server-0.8.0.jar. Nothing is guessed.
+//
+// WHAT IS DELIBERATELY NOT HERE — PersistentModel (removed
+// 2026-12-10, see below): the body used to carry a
+// PersistentModel component too — "the model reference, so it
+// survives saves". That is exactly what a TEST body must never
+// do. Worlds save on a timer (World.SAVE_INTERVAL), and the
+// removal of a body is queued on the world thread
+// (world.execute in clearAll) — so if the server stops while a
+// match is running, the queued removal may never run before the
+// world saves, and a body that carries PersistentModel is written
+// into the world save and comes back on the next start, with no
+// entry left in this class's map to ever remove it. That is what
+// Alayna saw on 2026-12-10: dummy bodies from a previous test
+// were still standing in the world. A body without
+// PersistentModel has no saved model reference to come back
+// with — it is a live-session prop only, and it is gone when the
+// server stops. (Two honest limits: the world-save trigger itself
+// could not be proven from the JAR alone — the saver writes
+// entities generically — so the live server is the final check
+// that new bodies no longer persist; and bodies ALREADY saved
+// into an old world file are not cleaned up by this change, they
+// need the world restart Alayna already did for her clean test.)
 //
 // THE TRAINING DUMMY PROBLEM — read this before changing the model:
 // Alayna asked for the body to use a Training Dummy as the model.
@@ -170,7 +195,6 @@ public final class DummySpawner {
             holder.addComponent(TransformComponent.getComponentType(),
                     new TransformComponent(position, new Rotation3f()));
             holder.addComponent(ModelComponent.getComponentType(), new ModelComponent(model));
-            holder.addComponent(PersistentModel.getComponentType(), new PersistentModel(model.toReference()));
             holder.addComponent(BoundingBox.getComponentType(), new BoundingBox(model.getBoundingBox()));
             holder.addComponent(UUIDComponent.getComponentType(), UUIDComponent.randomUUID());
             holder.addComponent(NetworkId.getComponentType(), new NetworkId(entityStore.takeNextNetworkId()));
@@ -199,6 +223,16 @@ public final class DummySpawner {
     // Remove every dummy body. Called when the match ends
     // (WorldBridge.onMatchEnded) and on shutdown, so no test body
     // can ever survive into the next match or a real game.
+    // NOTE — the removals are QUEUED on the world thread (see
+    // removeNow), not done here: this method only asks for them,
+    // and the log line below says so. On a normal match end the
+    // world thread is alive and runs them straight away (the live
+    // test on 2026-12-10 confirmed 8 bodies removed at match end).
+    // On shutdown the world may stop before the queued removals
+    // run — that is why bodies must not carry PersistentModel (see
+    // the note at the top of this file): without it, a body that
+    // is still standing when the world saves has no saved model
+    // reference to come back with on the next start.
     public void clearAll() {
         if (bodies.isEmpty()) {
             return;

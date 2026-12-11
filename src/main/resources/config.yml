@@ -173,6 +173,23 @@ farm_farmer_spawn_z: 0
 # Default: false
 farm_farmer_spawn_set: false
 
+# Where players land in the lobby when a match ends (X, Y, Z).
+# Set it in-game with /haywirelobby set (operator only): stand where players should
+# land and run it. Do NOT stand on a pad when you set it — a player who lands on a
+# pad is instantly re-queued for the next match. Stand a few blocks away from both
+# pads, in the barn.
+# Only used once lobby_return_spawn_set below is true — until then, players are NOT
+# teleported back when a match ends (they stay where they are, and get a chat message).
+# Default: 0
+lobby_return_spawn_x: 0
+lobby_return_spawn_y: 0
+lobby_return_spawn_z: 0
+
+# Has the lobby return point been set in-game yet (with /haywirelobby set)?
+# False means "not set — do not teleport anyone back". An old config.json without this key loads as false.
+# Default: false
+lobby_return_spawn_set: false
+
 # Which model a test dummy's visible body uses, as a Hytale model asset id.
 # Default is "Cactee" (a real model asset id — see docs/TESTING.md).
 # Empty ("") means NO physical body: dummies stay queue-only and invisible, like before.

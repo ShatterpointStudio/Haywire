@@ -213,6 +213,25 @@ public final class GameConfig {
                     (config, value) -> config.dummyModelAsset = value,
                     config -> config.dummyModelAsset)
             .add()
+            // Where players come back to when a match ends: the
+            // lobby return point (see the fields below). Same
+            // "only counts once set" rule as the farm spawns.
+            .append(new KeyedCodec<>("LobbyReturnSpawnX", Codec.DOUBLE),
+                    (config, value) -> config.lobbyReturnSpawnX = value,
+                    config -> config.lobbyReturnSpawnX)
+            .add()
+            .append(new KeyedCodec<>("LobbyReturnSpawnY", Codec.DOUBLE),
+                    (config, value) -> config.lobbyReturnSpawnY = value,
+                    config -> config.lobbyReturnSpawnY)
+            .add()
+            .append(new KeyedCodec<>("LobbyReturnSpawnZ", Codec.DOUBLE),
+                    (config, value) -> config.lobbyReturnSpawnZ = value,
+                    config -> config.lobbyReturnSpawnZ)
+            .add()
+            .append(new KeyedCodec<>("LobbyReturnSpawnSet", Codec.BOOLEAN),
+                    (config, value) -> config.lobbyReturnSpawnSet = value,
+                    config -> config.lobbyReturnSpawnSet)
+            .add()
             .build();
 
     // How long a match lasts, in minutes.
@@ -380,6 +399,53 @@ public final class GameConfig {
             return new Vector3d(farmFarmerSpawnX, farmFarmerSpawnY, farmFarmerSpawnZ);
         }
         return new Vector3d(farmAnimalSpawnX, farmAnimalSpawnY, farmAnimalSpawnZ);
+    }
+
+    // Where players come back to when a match ends: the lobby
+    // return point. From config.yml: lobby_return_spawn_x/y/z and
+    // lobby_return_spawn_set. Default: 0, 0, 0 and false (unset).
+    //
+    // WHY a separate point, and WHY "only counts once set"?
+    // When a match ends, WorldBridge teleports every real player
+    // back to the lobby (see there). Before this existed, players
+    // just stayed on the farm after the match ended (live test,
+    // 2026-12-10) and had to walk back to the barn themselves.
+    // The return point is set in-game with /haywirelobby set
+    // (operator only): stand where players should land and run it.
+    // Two rules, both for the same reason as the farm spawns:
+    //   - The numbers are still 0, 0, 0 by default, and Y=0 is
+    //     underground — so until the point has been set, the flag
+    //     below is false and nobody is teleported back at all.
+    //     They stay where they are and get a chat message saying
+    //     how to set it. A default config must never be able to
+    //     kill a player by teleporting them to 0, 0, 0.
+    //   - Do NOT set the return point ON a lobby pad. The pads are
+    //     polled once a second, so a player who lands on a pad is
+    //     instantly re-queued for the next match. Stand a few
+    //     blocks away from both pads, in the barn, when you set it.
+    // The return point lives in the lobby world (LobbyPadWorld):
+    // /haywirelobby set records the world you are standing in as
+    // LobbyPadWorld, the same way /haywirepad set does.
+    public double lobbyReturnSpawnX = 0.0;
+    public double lobbyReturnSpawnY = 0.0;
+    public double lobbyReturnSpawnZ = 0.0;
+
+    // Has the lobby return point been set in-game yet? From
+    // config.yml: lobby_return_spawn_set. Default: false (unset).
+    // /haywirelobby set flips it to true. An old
+    // config.json that was created before this flag existed loads
+    // it as false, which is the safe answer: a return point that
+    // was never set must never be treated as set.
+    public boolean lobbyReturnSpawnSet = false;
+
+    // Where the lobby return point is, or null if it has not been
+    // set yet. Callers must check for null — a null means "do not
+    // teleport anyone back", never "teleport to 0, 0, 0".
+    public Vector3d lobbyReturnSpawnPosition() {
+        if (!lobbyReturnSpawnSet) {
+            return null;
+        }
+        return new Vector3d(lobbyReturnSpawnX, lobbyReturnSpawnY, lobbyReturnSpawnZ);
     }
 
     // Which model a test dummy's visible body uses, as a Hytale
