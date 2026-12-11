@@ -414,12 +414,20 @@ farmer wins on the spot.
   as a passenger, using Hytale's own mount system — the client
   positions the chicken from the farmer every frame, so it is
   smooth (no teleport stepping) and visible in first person,
-  0.45 blocks in front and 0.72 blocks above the farmer's
-  feet — lowered and brought closer after live testing found
-  the old 0.7 / 1.2 offset far too high and strange in first
-  person. Both numbers are tunable in `farmer.json`
+  0.45 blocks in front and 0.58 blocks above the farmer's
+  feet — lowered twice and brought closer after live testing
+  found the old 0.7 / 1.2 offset far too high and strange in
+  first person, and 0.72 still a bit high. Both numbers are
+  tunable in `farmer.json`
   (`CarryMountForwardDistance` / `CarryMountHeight`, see
-  docs/CONFIG.md); restart after changing them. A carried real
+  docs/CONFIG.md); restart after changing them. **Saved-config
+  note:** the new 0.58 is only the *default* — if your
+  `farmer.json` already has `"CarryMountHeight": 0.72` saved
+  in it, that saved value wins when the plugin loads, and the
+  chicken will stay at the old height. Edit that line in
+  `farmer.json` to `0.58` yourself (or delete the
+  `CarryMountHeight` line so the default applies), then
+  restart. The same goes for any future default change. A carried real
   animal is also frozen (an effect) so they cannot run away;
   pressing the dismount key does not free them — struggle is
   the way out. **The farmer's arms play Haywire's own carry
@@ -446,10 +454,19 @@ farmer wins on the spot.
   system carries position only and has no rotation lock, so
   Haywire syncs the carried animal's rotation to the farmer's
   facing on its fast tick; position is never touched, so the
-  ride stays smooth.) Turn in a full circle while carrying,
-  in first person and third person (V): the chicken should
-  keep facing forward with you the whole way round, at the
-  same height, with the hold pose unchanged. Punching things
+  ride stays smooth.) That sync now runs 40 times a second
+  instead of 20, and the hold pose is re-played every few
+  seconds instead of every second (each re-play restarts the
+  looping arm clip, which hitched the farmer's arms) — both
+  changes are for the "a bit choppy" carry feel. Turn in a
+  full circle while carrying, walk and turn, in first person
+  and third person (V): the chicken should keep facing
+  forward with you the whole way round, sitting lower in
+  your hands than before, and turning should feel smoother,
+  with no once-a-second arm hitch. If it still feels choppy,
+  say when exactly: while turning, while walking straight,
+  or a regular hitch every few seconds — each points at a
+  different cause. Punching things
   should also no longer log "Haywire grab: damage event #N
   seen" lines — that leftover diagnostic has been removed.
   The farmer moves slower while carrying (0.75 by default,
@@ -755,7 +772,10 @@ than guessed.
     walk, and you should feel slower (the carry slow). **Check the new carry look, too:** while you
     carry, your arms should be out in front in the carry
     pose with NO visible block — just the chicken riding low
-    in your hands in front of you (0.45 blocks out, 0.72 up),
+    in your hands in front of you (0.45 blocks out, 0.58 up —
+    if it still sits at the old height, your saved
+    `farmer.json` still has 0.72 in it; see the saved-config
+    note under Pens, rescue and struggle above),
     visible in first person without filling the view, and
     arms-forward in third person too. Walk, turn, and run:
     the chicken should ride smoothly with you, turning when

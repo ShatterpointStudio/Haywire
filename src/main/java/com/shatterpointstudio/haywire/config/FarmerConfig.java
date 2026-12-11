@@ -67,11 +67,16 @@ public final class FarmerConfig {
     public double carrySpeedMultiplier = 0.75;
 
     // How high above the farmer's feet a carried animal rides
-    // in their hands, in blocks. Lowered from 1.2 to 0.72 after
-    // the live test (2026-12-11): 1.2 floated far too high in
-    // first person. Tune in farmer.json; restart to apply.
-    // From farmer.yml: carry_mount_height. Default: 0.72.
-    public double carryMountHeight = 0.72;
+    // in their hands, in blocks. Lowered from 1.2 to 0.72, then
+    // to 0.58, after live tests (2026-12-11): 1.2 floated far
+    // too high in first person, and 0.72 was still a bit high.
+    // Tune in farmer.json; restart to apply. NOTE: this default
+    // only applies to a fresh farmer.json (or a missing key) —
+    // a value already saved in farmer.json wins on load, so an
+    // existing server must edit CarryMountHeight there to 0.58
+    // to get the new height (see docs/TESTING.md).
+    // From farmer.yml: carry_mount_height. Default: 0.58.
+    public double carryMountHeight = 0.58;
 
     // How far in front of the farmer a carried animal rides,
     // in blocks (always a positive distance; the code turns it

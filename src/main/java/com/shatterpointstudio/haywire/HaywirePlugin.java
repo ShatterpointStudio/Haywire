@@ -118,18 +118,23 @@ public class HaywirePlugin extends JavaPlugin {
     private ScheduledFuture<?> tickFuture;
     private ScheduledExecutorService tickExecutor;
 
-    // The 100-millisecond fast tick that drives SMOOTH movement:
-    // the carried animal glued to the farmer's hands, and free
-    // dummy chickens walking the farm (see WorldBridge.carryTick).
-    // Same TaskRegistry-first, plain-Java-fallback pattern as the
-    // 1-second tick above, and the same rule — only one of the
-    // two is ever running. 10 ticks a second is the rate that
-    // makes small Teleport steps look like smooth movement: a
-    // carried animal moves a few centimetres per tick, so the eye
-    // reads it as riding along, not blinking (the old 1-second
-    // glue is still there underneath as the safety net — see
-    // WorldBridge.pollPens).
-    private static final long FAST_TICK_PERIOD_MILLIS = 50;
+    // The 25-millisecond fast tick (40 times a second) that
+    // keeps the carried animal's ROTATION locked to the
+    // farmer's facing (see WorldBridge.carryTick). The carry
+    // itself is the engine's mount lock — position is never
+    // nudged (Alayna scrapped nudging entirely, 2026-12-11) —
+    // but the mount carries no rotation, so Haywire syncs the
+    // chicken's yaw itself. At the old 50 ms period that yaw
+    // updated in 20-steps-a-second snaps while the farmer
+    // turned, which felt choppy in first person (live test,
+    // 2026-12-11); 25 ms halves each step. The tick's other
+    // jobs (NPC position refresh, mount re-assert) still run
+    // only every other tick, at their old 50 ms rate, so the
+    // faster tick does not double their cost. Same
+    // TaskRegistry-first, plain-Java-fallback pattern as the
+    // 1-second tick above, and the same rule — only one of
+    // the two is ever running.
+    private static final long FAST_TICK_PERIOD_MILLIS = 25;
     private ScheduledFuture<?> fastTickFuture;
     private ScheduledExecutorService fastTickExecutor;
 
@@ -405,7 +410,7 @@ public class HaywirePlugin extends JavaPlugin {
                     + "Stand on a pad to queue; for solo testing, use /haywiredummy add --role=animal --count=3 "
                     + "and /haywiredummy add --role=farmer --count=1 (operator only).");
         }
-        // The fast tick (50 ms): mount re-assert, NPC position
+        // The fast tick (25 ms): carry rotation lock, mount re-assert, NPC position
         // refresh, fallback carry glue and prop dummy walking
         // dummy walking (see WorldBridge.carryTick). Same
         // TaskRegistry-first, plain-Java-fallback pattern as the
@@ -453,9 +458,10 @@ public class HaywirePlugin extends JavaPlugin {
         }
     }
 
-    // One fast tick (100 ms): smooth carrying and smooth dummy
-    // walking (see WorldBridge.carryTick). Same rule as tickOnce:
-    // a failure must never kill the timer — the next 100 ms
+    // One fast tick (25 ms): carry rotation lock and mount
+    // re-assert (see WorldBridge.carryTick). Same rule as
+    // tickOnce: a failure must never kill the timer — the
+    // next 25 ms
     // tick still runs. carryTick already guards its own steps,
     // so this is the outer net.
     private void fastTickOnce() {

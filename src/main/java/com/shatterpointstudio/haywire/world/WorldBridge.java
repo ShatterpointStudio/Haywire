@@ -399,12 +399,27 @@ public final class WorldBridge implements MatchListener {
     // animation — NO item is put in the farmer's inventory
     // (Alayna, 2026-12-11: the invisible item showed in the
     // inventory and that is not acceptable). The fast tick
-    // re-plays it about once a second while a carry is
-    // active, so players who walk into view mid-carry see it
-    // too. Forgotten at match end and shutdown (see
-    // releaseAllCarryEffects).
+    // re-plays it every few seconds while a carry is active
+    // (see HOLD_POSE_REPLAY_INTERVAL_MS), so players who walk
+    // into view mid-carry see it too. Forgotten at match end
+    // and shutdown (see releaseAllCarryEffects).
     private String holdPoseFarmerId = null;
     private long holdPoseLastPlayedMs = 0;
+
+    // How often the hold pose is re-played during a carry.
+    // playAnimation just sends a PlayAnimation packet to every
+    // viewer (verified in the 0.8.0 JAR: AnimationUtils keeps
+    // no server-side animation state and does no de-duplication),
+    // so every re-play restarts the looping clip on each
+    // client. Re-playing about once a second (the old 900 ms)
+    // therefore hitched the farmer's arms every second — part
+    // of the "a bit choppy" carry feel (Alayna, 2026-12-11).
+    // The pose itself loops, so it does not need constant
+    // re-playing; 3 seconds is a compromise: a player who
+    // walks into view mid-carry, or a click animation that
+    // cleared the pose, gets it back within 3 seconds instead
+    // of 1, and the restart hitch happens a third as often.
+    public static final long HOLD_POSE_REPLAY_INTERVAL_MS = 3000;
 
     private boolean warnedHoldPose = false;
     private boolean holdPoseLogged = false;
@@ -838,42 +853,63 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
-    // FAST TICK — twenty times a second in PLAYING. NO
-    // teleport nudging lives here any more (Alayna, 2026-12-11:
-    // "scrap the nudging entirely" — Teleport has no
-    // interpolation, so nudging is choppy at any rate). The
-    // carried animal rides as the farmer's passenger (see
-    // mountCarry, the boat/minecart lock) and dummy chickens
-    // are real NPCs that walk themselves. This tick only:
-    //   1. refreshes NPC dummy positions for grab range checks;
-    //   2. re-asserts the carry mount if the animal dismounted
-    //      itself (struggle is the way out, not dismounting);
-    //   3. locks the carried animal's ROTATION to the farmer's
+    // Counts fast ticks, so the tick's slower jobs can run
+    // every other tick (see carryTick). Only touched by the
+    // fast-tick thread.
+    private long carryTickCount = 0;
+
+    // FAST TICK — forty times a second in PLAYING (25 ms,
+    // see HaywirePlugin). NO teleport nudging lives here any
+    // more (Alayna, 2026-12-11: "scrap the nudging entirely"
+    // — Teleport has no interpolation, so nudging is choppy
+    // at any rate). The carried animal rides as the farmer's
+    // passenger (see mountCarry, the boat/minecart lock) and
+    // dummy chickens are real NPCs that walk themselves.
+    // This tick only:
+    //   1. locks the carried animal's ROTATION to the farmer's
     //      facing (see syncCarryRotation) — rotation only,
-    //      never position, so this is not nudging.
+    //      never position, so this is not nudging. This runs
+    //      EVERY tick: at the old 50 ms period the chicken's
+    //      yaw snapped in 20-steps-a-second increments while
+    //      the farmer turned, which felt choppy in first
+    //      person (Alayna, 2026-12-11). 25 ms halves each
+    //      step. (Easing the yaw toward the farmer instead
+    //      was rejected: it would make the chicken lag behind
+    //      the farmer's facing, so it would no longer exactly
+    //      face where they face.)
+    //   2. every OTHER tick (the old 50 ms rate, so the faster
+    //      tick does not double their cost): refreshes NPC
+    //      dummy positions for grab range checks, and
+    //      re-asserts the carry mount if the animal dismounted
+    //      itself (struggle is the way out, not dismounting).
     public void carryTick() {
         if (game.getState() != GameState.PLAYING) {
             return;
         }
-        dummySpawner.refreshNpcPositions();
+        carryTickCount++;
+        boolean slowerJobsDue = carryTickCount % 2 == 0;
+        if (slowerJobsDue) {
+            dummySpawner.refreshNpcPositions();
+        }
         String carriedId = game.getPenManager().carriedAnimalId();
         if (carriedId != null) {
             // Keep the farmer's hold pose alive (throttled to
-            // about once a second inside playHoldPose). This
-            // is an animation packet, not movement nudging —
-            // it never moves the chicken.
+            // every few seconds inside playHoldPose). This is
+            // an animation packet, not movement nudging — it
+            // never moves the chicken.
             playHoldPose(game.getFarmerId());
         }
         if (carriedId != null && carriedId.equals(mountedAnimalId)) {
             syncCarryRotation();
-            if (!mountGivenUp) {
+            if (slowerJobsDue && !mountGivenUp) {
                 assertMount();
             }
-        } else if (carriedId != null && mountedAnimalId == null && !mountGivenUp) {
+        } else if (slowerJobsDue && carriedId != null && mountedAnimalId == null && !mountGivenUp) {
             // Mounting failed at grab time (logged once there):
-            // retry about once a second rather than every
-            // 50 ms, and never by nudging — a carried animal
-            // must ride smoothly or not at all.
+            // retry about once a second (20 slower-job ticks at
+            // 50 ms each) rather than every tick, and never by
+            // nudging — a carried animal must ride smoothly or
+            // not at all.
             if (mountRetryCooldownTicks > 0) {
                 mountRetryCooldownTicks--;
             } else {
@@ -2420,10 +2456,11 @@ public final class WorldBridge implements MatchListener {
     // driver, and a carried chicken must never steer.
     // Where a carried animal rides, from farmer.json
     // (CarryMountHeight / CarryMountForwardDistance — see
-    // FarmerConfig; defaults 0.72 up, 0.45 in front, lowered
-    // and brought closer after Alayna's 2026-12-11 live test
-    // found 1.2 / 0.7 far too high and strange in first
-    // person). Forward is -Z in the farmer's own frame, so
+    // FarmerConfig; defaults 0.58 up, 0.45 in front, lowered
+    // twice and brought closer after Alayna's 2026-12-11 live
+    // tests found 1.2 / 0.7 far too high and strange in first
+    // person, and 0.72 still a bit high). Forward is -Z in
+    // the farmer's own frame, so
     // the configured positive distance is negated here.
     // Alayna can tune both numbers in farmer.json and
     // restart — no code change needed.
@@ -2444,7 +2481,7 @@ public final class WorldBridge implements MatchListener {
 
     // Does this rotation need re-syncing to the farmer's yaw?
     // Pure maths for the harness. A tiny epsilon avoids
-    // rewriting the same rotation twenty times a second when
+    // rewriting the same rotation forty times a second when
     // the farmer is standing still; pitch or roll creeping in
     // (an NPC look controller, say) also counts as needing a
     // sync, because a carried chicken should sit flat.
@@ -2474,8 +2511,8 @@ public final class WorldBridge implements MatchListener {
     // keeps their own facing. A dummy chicken is also an NPC
     // whose head/look can wander even in the Held state
     // (BodyMotion Nothing stops its feet, not its head).
-    // So Haywire syncs rotation itself, on the existing
-    // 50 ms fast tick, ROTATION ONLY: the animal's body
+    // So Haywire syncs rotation itself, on the 25 ms fast
+    // tick, ROTATION ONLY: the animal's body
     // rotation (and, for a dummy NPC, its head rotation) is
     // set to the farmer's yaw. Position is never touched —
     // the mount still does all the moving, smoothly, with no
@@ -2953,8 +2990,8 @@ public final class WorldBridge implements MatchListener {
     // working structure: a custom ItemPlayerAnimations set
     // with a looping carry entry (third-person, moving and
     // first-person clips), played directly on
-    // AnimationSlot.Action and re-played about once a
-    // second. Haywire follows that structure with its own
+    // AnimationSlot.Action. Haywire follows that structure
+    // with its own
     // original keyframes (Server/Item/Animations/
     // Haywire_Carry.json + Common/Characters/Animations/
     // Haywire/Carry/Hold*.blockyanim — both arms pitched
@@ -2963,10 +3000,13 @@ public final class WorldBridge implements MatchListener {
     // Nothing ever enters the farmer's inventory.
     //
     // Play (or re-play) the hold pose on the farmer. Called
-    // on GRABBED and then throttled to about once a second
-    // by carryTick while a carry is active, so players who
-    // walk into view mid-carry see it too and a click
-    // animation cannot clear it for long. Safe to call for
+    // on GRABBED and then throttled to every few seconds
+    // (HOLD_POSE_REPLAY_INTERVAL_MS) by carryTick while a
+    // carry is active, so players who walk into view
+    // mid-carry see it too and a click animation cannot
+    // clear it for long — without restarting the looping
+    // clip every second, which hitched the farmer's arms.
+    // Safe to call for
     // a dummy farmer (no-op). A failure logs once and moves
     // on: the carry still works, just without the pose.
     private void playHoldPose(String farmerId) {
@@ -2974,7 +3014,7 @@ public final class WorldBridge implements MatchListener {
             return;
         }
         long now = System.currentTimeMillis();
-        if (farmerId.equals(holdPoseFarmerId) && now - holdPoseLastPlayedMs < 900) {
+        if (farmerId.equals(holdPoseFarmerId) && now - holdPoseLastPlayedMs < HOLD_POSE_REPLAY_INTERVAL_MS) {
             return;
         }
         PlayerRef farmerRef = playerRefOf(farmerId);
