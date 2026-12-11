@@ -11,7 +11,11 @@ import com.hypixel.hytale.server.core.asset.type.entityeffect.config.EntityEffec
 import com.hypixel.hytale.server.core.entity.effect.EffectControllerComponent;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
+import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.protocol.InteractionType;
+import com.hypixel.hytale.server.core.entity.AnimationUtils;
+import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.protocol.MovementControllerType;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.modules.interaction.Interactions;
@@ -2414,6 +2418,7 @@ public final class WorldBridge implements MatchListener {
                         MountedComponent.forEntity(farmerEntity, 1, null,
                                 new org.joml.Vector3f(0f, CARRY_MOUNT_HEIGHT, CARRY_MOUNT_FORWARD),
                                 MovementControllerType.Passenger));
+                playCarryWiggle(store, animalEntity, animalId);
                 log.accept("Haywire: carried animal is riding in the farmer's hands (mount).");
             } catch (RuntimeException error) {
                 log.accept("Haywire: mounting the carried animal failed (" + error
@@ -2432,6 +2437,69 @@ public final class WorldBridge implements MatchListener {
         }
         PlayerRef animalRef = playerRefOf(animalId);
         return animalRef == null ? null : animalRef.getReference();
+    }
+
+    // CARRY WIGGLE — the carried animal flaps while held.
+    // Honest note: there is NO entity-tool grab/wiggle
+    // animation in the 0.8.0 server JAR or on the Chicken
+    // model (checked: EntityToolAction is only Remove/Clone/
+    // Freeze, no Grab/Held/Wiggle set exists) — what Alayna
+    // sees in creative is client-side. Closest verified
+    // candidate is the chicken's own FleePAssive set (flavor
+    // wing-flap; exact spelling from the model catalog),
+    // played on AnimationSlot.ServerAction (the slot vanilla
+    // PlayAnimationEffect uses) via AnimationUtils, which
+    // validates the id against the model's animation sets.
+    // The set names are logged once at first grab so the live
+    // log shows the exact 0.8.0 list if FleePAssive is absent.
+    private boolean loggedAnimationSets = false;
+    private static final String[] CARRY_WIGGLE_CANDIDATES = {"FleePAssive", "FlyIdle", "Flee", "RunPassive"};
+
+    private void playCarryWiggle(Store<EntityStore> store, Ref<EntityStore> animalEntity, String animalId) {
+        try {
+            ModelComponent model = store.getComponent(animalEntity, ModelComponent.getComponentType());
+            if (model == null || model.getModel() == null) {
+                return;
+            }
+            java.util.Set<String> sets = model.getModel().getAnimationSetMap().keySet();
+            if (!loggedAnimationSets) {
+                loggedAnimationSets = true;
+                log.accept("Haywire: carried animal animation sets: " + sets);
+            }
+            String chosen = null;
+            for (String candidate : CARRY_WIGGLE_CANDIDATES) {
+                if (sets.contains(candidate)) {
+                    chosen = candidate;
+                    break;
+                }
+            }
+            if (chosen == null) {
+                log.accept("Haywire: no carry wiggle animation set on this model — animal rides still.");
+                return;
+            }
+            NPCComponent npc = store.getComponent(animalEntity, NPCComponent.getComponentType());
+            if (npc != null) {
+                npc.playAnimation(animalEntity, AnimationSlot.ServerAction, chosen, store);
+            } else {
+                AnimationUtils.playAnimation(animalEntity, AnimationSlot.ServerAction, chosen, true, store);
+            }
+            log.accept("Haywire: carried animal wiggle playing (" + chosen + ").");
+        } catch (RuntimeException error) {
+            log.accept("Haywire: carry wiggle failed: " + error);
+        }
+    }
+
+    private void stopCarryWiggle(Store<EntityStore> store, Ref<EntityStore> animalEntity, String animalId) {
+        try {
+            NPCComponent npc = store.getComponent(animalEntity, NPCComponent.getComponentType());
+            if (npc != null) {
+                npc.playAnimation(animalEntity, AnimationSlot.ServerAction, null, store);
+            } else {
+                AnimationUtils.stopAnimation(animalEntity, AnimationSlot.ServerAction, true, store);
+            }
+        } catch (RuntimeException ignored) {
+            // Wiggle stopping must never block unmounting.
+        }
     }
 
     // Re-assert the mount on the fast tick: if the carried
@@ -2514,6 +2582,7 @@ public final class WorldBridge implements MatchListener {
                 Ref<EntityStore> farmerEntity = farmerRef.getReference();
                 if (animalEntity != null && animalEntity.isValid()) {
                     Store<EntityStore> store = animalEntity.getStore();
+                    stopCarryWiggle(store, animalEntity, animalId);
                     store.tryRemoveComponent(animalEntity, MountedComponent.getComponentType());
                     if (farmerEntity != null && farmerEntity.isValid()) {
                         MountedByComponent passengers = store.getComponent(

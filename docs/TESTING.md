@@ -819,3 +819,10 @@ and the "you found a task station" message are the V1 stand-ins.
 `/haywirepress` is a test harness for the skill-check press, not
 the final gameplay input: the final input is the F key, once it
 is confirmed working live.
+
+**Carry wiggle check:** while carried, the chicken should flap
+(FleePAssive animation). The log prints the carried animal's
+animation set names once ("carried animal animation sets: ...")
+and which wiggle is playing. If it rides still, send that log
+line — there is no entity-tool grab animation server-side, so
+the exact set name comes from that list.
