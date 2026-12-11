@@ -508,6 +508,7 @@ public class HaywirePlugin extends JavaPlugin {
             worldBridge.unmorphAllPlayers();
             worldBridge.resetAllCameras();
             worldBridge.releaseAllCarryEffects();
+            worldBridge.clearStationMarkers();
         }
         logInfo("Haywire shutting down — ticks stopped, dummy bodies removed, morphs stripped, cameras reset, carry effects released, hold pose stopped, nothing to save yet.");
     }

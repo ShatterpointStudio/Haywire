@@ -8,3 +8,4 @@ server.haywire.hold.name = Haywire Hold
 server.haywire.hold.description = Hold to rescue a penned Haywire animal at the coop.
 server.npcRoles.Haywire_Dummy_Chicken.name = Dummy Chicken
 server.items.Haywire_CarryHands.name = Carry Hands
+server.haywire.hint.task = BREAK IT [{key}]

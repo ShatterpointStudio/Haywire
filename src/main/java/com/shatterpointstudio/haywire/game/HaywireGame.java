@@ -444,14 +444,6 @@ public class HaywireGame {
                     0, gameConfig.taskHitsToComplete, 0,
                     taskManager.completedCount(), taskManager.neededCount());
         }
-        if (state != GameState.PLAYING) {
-            // Tasks are locked: in LOBBY, in SCRAMBLE, after the
-            // match ends. The press is ignored, with no penalty.
-            log.accept("HaywireGame: " + playerId + " pressed, but tasks are locked (state " + state + ").");
-            return new TaskManager.PressResult(TaskManager.PressOutcome.NOT_PLAYING, -1, "",
-                    0, gameConfig.taskHitsToComplete, 0,
-                    taskManager.completedCount(), taskManager.neededCount());
-        }
         if (isDummy(playerId)) {
             // Dummies do nothing in-game and earn no points — ever.
             log.accept("HaywireGame: dummy " + playerId + " cannot press a task.");
@@ -471,6 +463,21 @@ public class HaywireGame {
             // Not an animal in this match (a spectator, or someone
             // who joined after roles were assigned).
             return new TaskManager.PressResult(TaskManager.PressOutcome.NOT_IN_MATCH, -1, "",
+                    0, gameConfig.taskHitsToComplete, 0,
+                    taskManager.completedCount(), taskManager.neededCount());
+        }
+        if (state != GameState.PLAYING) {
+            // Tasks are locked: in LOBBY, in SCRAMBLE, after the
+            // match ends. The press is ignored, with no penalty.
+            // This check comes AFTER the dummy/farmer/not-in-match
+            // checks on purpose (Alayna's live test, 2026-12-11):
+            // F is also the vanilla interact key, so a player who
+            // is not an animal in this match pressing F on a door
+            // must never be told "tasks are locked" — they are
+            // simply not in the match. WorldBridge additionally
+            // stays silent unless the press is near a station.
+            log.accept("HaywireGame: " + playerId + " pressed, but tasks are locked (state " + state + ").");
+            return new TaskManager.PressResult(TaskManager.PressOutcome.NOT_PLAYING, -1, "",
                     0, gameConfig.taskHitsToComplete, 0,
                     taskManager.completedCount(), taskManager.neededCount());
         }

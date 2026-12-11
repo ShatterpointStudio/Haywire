@@ -295,10 +295,16 @@ There are TWO ways to press, and they do exactly the same thing:
    Settings → Controls: "Haywire Press" should be listed there,
    bound to F — if it is missing entirely, the plugin's asset
    pack did not load. Rebind it there if F does not suit you.
-   Note: F is also Hytale's own Interact key, so pressing F may
-   also try a vanilla interact on whatever you are looking at —
-   at a station there is nothing to interact with, so it does
-   nothing. That is harmless.
+   Note: F is also Hytale's own Interact key (doors and so
+   on). Haywire only answers an F press that could be a task
+   or struggle press: in a match, standing at a task station
+   (or carried/penned). Pressing F on a door — in the lobby,
+   not in the match, or away from any station — is ignored
+   silently and the door works normally. During the scramble,
+   pressing F AT a station still gets one "tasks are locked"
+   hint; pressing it anywhere else does not. (Before this fix,
+   any F press outside PLAYING answered "tasks are locked
+   right now" — Alayna's 2026-12-11 live test.)
 2. **`/haywirepress` (the test harness, always works).** Type it
    in chat while standing at a station. It calls the exact same
    press as the F key. It is open to every player (not just
@@ -307,6 +313,24 @@ There are TWO ways to press, and they do exactly the same thing:
    is a fallback, clearly labelled TEST in the command's
    description: when the F key is confirmed working live, this
    command can be deleted and nothing else changes.
+
+**Hover prompt at stations (new):** aim your crosshair at the
+centre of an active task station and a vanilla-style prompt
+shows under the crosshair — **"BREAK IT [F]"** — the same kind
+of prompt a door shows ("Press F to close"), with your real
+interact key in the brackets. It is there from the scramble
+(so you can find stations while hiding; pressing F then still
+gets the "tasks are locked" hint) until the station is
+finished or the match ends. Inactive stations (beyond the
+scaling table) and finished stations show no prompt. The
+farmer sees it too. Honest limits: you must aim at the station
+centre (a 1-block-wide invisible marker), not just stand in
+the circle; the bracket key is your vanilla Interact binding,
+so if you rebind Interact and Haywire Press to different keys
+the prompt names the Interact one; and this is live-unverified
+— if no prompt appears when aiming at a station centre, say so
+(the marker has no model, and whether the client targets a
+model-less entity is exactly what the test proves).
 
 **What is on screen now (new):**
 - A **damage meter number at the top of the screen** ("Damage
@@ -454,13 +478,12 @@ farmer wins on the spot.
   system carries position only and has no rotation lock, so
   Haywire syncs the carried animal's rotation to the farmer's
   facing on its fast tick; position is never touched, so the
-  ride stays smooth. It syncs to the farmer's HEAD/look
-  direction, not their body direction: the body turns after
-  the look, so body-sync left the chicken lagging a tiny bit
-  behind while turning — Alayna's 2026-12-11 test. The arms
-  in first person follow the look, so the chicken now wears
-  the look direction and should sit exactly forward in them,
-  turning fast or slow, standing or walking.) That sync now runs 40 times a second
+  ride stays smooth. It syncs to the farmer's BODY
+  direction. A head/look-direction version was tried to
+  remove a slight lag while turning and Alayna reported it
+  much worse live ("doesnt even match the player rotation
+  anymore", 2026-12-11), so this is a deliberate revert to
+  the body-direction version she liked, slight lag and all.) That sync now runs 40 times a second
   instead of 20, and the hold pose is re-played every few
   seconds instead of every second (each re-play restarts the
   looping arm clip, which hitched the farmer's arms) — both

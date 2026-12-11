@@ -268,6 +268,11 @@ public final class WorldBridge implements MatchListener {
     private final DummySpawner dummySpawner;
     private final Consumer<String> log;
 
+    // Hover-prompt markers at active task stations (see
+    // StationMarkers): invisible entities carrying the vanilla
+    // "BREAK IT [F]" crosshair prompt Alayna asked for.
+    private final StationMarkers stationMarkers;
+
     // Player UUID string -> the pad they were standing on last tick
     // (null means "not on a pad"). Remembered so stepping off a pad
     // unqueues the player, and so a player who stays on a pad is not
@@ -433,6 +438,13 @@ public final class WorldBridge implements MatchListener {
         this.config = config;
         this.dummySpawner = dummySpawner;
         this.log = log;
+        this.stationMarkers = new StationMarkers(log);
+    }
+
+    // Remove station hover-prompt markers (shutdown safety net,
+    // alongside dummy bodies — see HaywirePlugin.shutdown).
+    public void clearStationMarkers() {
+        stationMarkers.clearAll();
     }
 
     // Which world the lobby pads are in. Empty LobbyPadWorld ("") in
@@ -994,6 +1006,7 @@ public final class WorldBridge implements MatchListener {
                             + "Damage meter: " + event.completed() + "/" + event.needed() + ". "
                             + who + " earned +" + game.getGameConfig().pointsPerTask + " points.");
                     broadcastHudDamage(event.completed(), event.needed());
+                    stationMarkers.remove(event.stationIndex());
                 }
                 case METER_FULL -> {
                     broadcastToMatch("Haywire: the damage meter is FULL ("
@@ -1359,10 +1372,93 @@ public final class WorldBridge implements MatchListener {
     // arms. Everyone else's F press is a task press, exactly as
     // before (the farmer's is refused by pressTask with FARMER).
     public void pressForPlayer(PlayerRef playerRef) {
+        // The /haywirepress command: an explicit press, so the
+        // player always gets feedback about what it did.
+        pressForPlayer(playerRef, true);
+    }
+
+    // Should Haywire handle this F press at all? Pure choice
+    // (no world code), so the harness can check it.
+    //
+    // F is ALSO the vanilla interact key (doors and so on), and
+    // Alayna's live test (2026-12-11) found pressing F on a door
+    // outside the game produced "tasks are locked right now".
+    // The input-action event itself cannot block vanilla
+    // interaction (PlayerInputActionEvent has no cancel API in
+    // the 0.8.0 JAR — verified with javap), so the bug was
+    // purely Haywire answering presses that were never meant
+    // for it. The rule now: Haywire only answers an F press
+    // when it could mean something in the game —
+    //   - a carried animal struggling (PLAYING), or
+    //   - a penned animal pressing (PLAYING, told to wait), or
+    //   - a player in the match standing at a task station
+    //     (PLAYING: the press itself; SCRAMBLE: one "tasks are
+    //     locked" hint, because they are clearly trying a task).
+    // Everywhere else — lobby, not in the match, at a door, at
+    // the coop holding F to rescue — Haywire stays silent and
+    // vanilla interaction is left alone. The explicit
+    // /haywirepress command always gets feedback.
+    public static boolean shouldHandlePress(GameState state, boolean inMatch,
+            boolean isFarmer, boolean isPenned, boolean isCarried,
+            boolean nearStation, boolean explicitCommand) {
+        if (explicitCommand) {
+            return true;
+        }
+        if (isCarried) {
+            return state == GameState.PLAYING;
+        }
+        if (!inMatch || state == null) {
+            return false;
+        }
+        if (state == GameState.SCRAMBLE) {
+            return !isFarmer && nearStation;
+        }
+        if (state != GameState.PLAYING) {
+            return false;
+        }
+        return isPenned || nearStation;
+    }
+
+    // Is the point (x, z) inside ANY defined station's circle,
+    // active or not, finished or not? Used only to decide
+    // whether an F press was aimed at a task (see
+    // shouldHandlePress) — stationAt() above is the ACTIVE-only
+    // version the workers poll uses.
+    private boolean nearAnyStation(double x, double z) {
+        double radius = config.taskStationRadius;
+        for (TaskManager.StationView station : game.getTaskManager().stations()) {
+            if (PadZone.contains(x, z, station.x(), station.z(), radius)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void pressForPlayer(PlayerRef playerRef, boolean explicitCommand) {
         if (playerRef == null) {
             return;
         }
         String playerId = playerRef.getUuid().toString();
+        boolean isFarmer = playerId.equals(game.getFarmerId());
+        boolean inMatch = isFarmer || game.getAnimalIds().contains(playerId);
+        org.joml.Vector3d position = playerRef.getTransform().getPosition();
+        boolean nearStation = position != null
+                && nearAnyStation(position.x(), position.z());
+        if (!shouldHandlePress(game.getState(), inMatch, isFarmer,
+                game.getPenManager().isPenned(playerId),
+                game.getPenManager().isCarried(playerId),
+                nearStation, explicitCommand)) {
+            // Not a Haywire press — probably a door. Stay silent.
+            return;
+        }
+        if (!explicitCommand && inputActionPressesLogged < 5) {
+            // Diagnostic, capped at 5 HANDLED presses (door
+            // presses never reach here — see shouldHandlePress).
+            inputActionPressesLogged++;
+            log.accept("Haywire: input action 'Haywire_Press' seen #" + inputActionPressesLogged
+                    + " from " + playerRef.getUsername()
+                    + " (if this never appears, the F-key action is not firing on this server).");
+        }
         if (game.getPenManager().isCarried(playerId)) {
             game.strugglePress(playerId);
             return;
@@ -1380,23 +1476,17 @@ public final class WorldBridge implements MatchListener {
     // PlayerInteractEvent. The first few presses are LOGGED as a
     // diagnostic, so the live test can prove the action fires at
     // all. The press itself goes through pressForPlayer(), the
-    // same path /haywirepress uses — and unlike the old event,
-    // there is nothing to cancel here: an input action is just a
-    // key press, it does not also trigger a block use.
+    // same path /haywirepress uses, except gated: F is also the
+    // vanilla interact key, so a press that is not aimed at a
+    // task/struggle is ignored silently (see shouldHandlePress).
+    // The event has no cancel API, so Haywire cannot block a
+    // door opening — it could only spam chat about it, which
+    // is exactly the bug Alayna reported on 2026-12-11.
     public void onHaywirePress(PlayerInputActionEvent.Started event) {
         if (event == null || event.getPlayerRefComponent() == null) {
             return;
         }
-        // Diagnostic, capped at 5 presses: who pressed, and that
-        // the action fired. (After 5, the log stays quiet — a
-        // busy server would otherwise log one line per F press.)
-        if (inputActionPressesLogged < 5) {
-            inputActionPressesLogged++;
-            log.accept("Haywire: input action 'Haywire_Press' seen #" + inputActionPressesLogged
-                    + " from " + event.getPlayerRefComponent().getUsername()
-                    + " (if this never appears, the F-key action is not firing on this server).");
-        }
-        pressForPlayer(event.getPlayerRefComponent());
+        pressForPlayer(event.getPlayerRefComponent(), false);
     }
 
     // The Haywire_Pickup input action fired: the farmer pressed Q
@@ -1585,6 +1675,7 @@ public final class WorldBridge implements MatchListener {
                         + playerRef.getUsername() + " earned +" + result.points() + " points.");
                 hideHudPrompt(playerRef);
                 broadcastHudDamage(result.completed(), result.needed());
+                stationMarkers.remove(result.stationIndex());
             }
             case METER_FULL -> {
                 sendChat(playerRef, "Haywire: \"" + result.stationName() + "\" is finished! +"
@@ -1599,6 +1690,7 @@ public final class WorldBridge implements MatchListener {
                 broadcastHudDamage(result.completed(), result.needed());
                 broadcastEventTitle("Damage meter FULL!",
                         "The gates are ready!");
+                stationMarkers.remove(result.stationIndex());
             }
             case MISS -> {
                 sendChat(playerRef, "Haywire: miss! You lost a little progress on \""
@@ -1955,6 +2047,11 @@ public final class WorldBridge implements MatchListener {
         // right-click drops (see setFarmerClicks).
         setFarmerClicks(farmerId);
         dummySpawner.moveBodiesToFarmSpawn();
+        // Hover prompts at the active stations, so animals can
+        // find them during the scramble (pressing F there gets
+        // the "tasks are locked" hint until the farmer releases).
+        stationMarkers.spawnAll(stationMarkerWorld(farmerId),
+                game.getTaskManager().stations());
         Universe universe = Universe.get();
         if (universe != null) {
             for (String animalId : animalIds) {
@@ -1962,6 +2059,34 @@ public final class WorldBridge implements MatchListener {
             }
             showHudAndRoleTitle(universe, farmerId, true);
         }
+    }
+
+    // Which world the station markers live in: the named farm
+    // world if config names one, else the farmer's current
+    // world (FarmWorld "" means "the world the player is
+    // already in" — see resolveFarmWorld), else the lobby/default
+    // world. Markers must spawn somewhere real or the hover
+    // prompt silently never appears in the default setup.
+    private World stationMarkerWorld(String farmerId) {
+        World farmWorld = resolveFarmWorld(config, log);
+        if (farmWorld != null) {
+            return farmWorld;
+        }
+        Universe universe = Universe.get();
+        if (universe != null && farmerId != null && !game.isDummy(farmerId)) {
+            try {
+                PlayerRef farmerRef = universe.getPlayer(UUID.fromString(farmerId));
+                if (farmerRef != null) {
+                    World farmerWorld = universe.getWorld(farmerRef.getWorldUuid());
+                    if (farmerWorld != null) {
+                        return farmerWorld;
+                    }
+                }
+            } catch (IllegalArgumentException notAUuid) {
+                // Fall through to the lobby/default world.
+            }
+        }
+        return resolveLobbyWorld(config, log);
     }
 
     // Show one real player their HUD and their role title at match
@@ -2479,26 +2604,26 @@ public final class WorldBridge implements MatchListener {
         return new Rotation3f(0f, farmerYaw, 0f);
     }
 
-    // Which farmer yaw should the chicken wear: the HEAD
-    // (look) yaw, with body yaw only as a fallback. Pure
-    // choice (no world code), so the harness can check it.
-    // Why head first (Alayna's live test, 2026-12-11: the
-    // chicken's rotation "lags behind a tiny bit" while
-    // turning): the client sends bodyOrientation and
-    // lookOrientation as SEPARATE values in its movement
-    // packet (verified in the 0.8.0 JAR: GamePacketHandler
-    // turns them into PlayerInput.SetBody / SetHead, which
-    // write TransformComponent rotation and HeadRotation
-    // respectively). The body turns after the look — that
-    // is the normal third-person body catching up — so
-    // syncing the chicken to body yaw made it trail the
-    // farmer's view and arms by that catch-up. The arms in
-    // first person follow the look, so the chicken must
-    // wear the look yaw to sit exactly forward in them.
-    public static Float farmerFacingYaw(Float headYaw, Float bodyYaw) {
-        if (headYaw != null && Float.isFinite(headYaw)) {
-            return headYaw;
-        }
+    // Which farmer yaw should the chicken wear: the BODY
+    // yaw, and only the body yaw. Pure choice (no world
+    // code), so the harness can check it.
+    // History, so nobody "fixes" this again without testing:
+    // body-locked is the version Alayna liked live
+    // (2026-12-11, "height feels right, smoother, everything
+    // else perfect") apart from a slight lag while turning.
+    // A head/look-yaw version was tried next to remove that
+    // lag and she reported it "so much worse... it doesnt
+    // even match the player rotation anymore", then clarified:
+    // "we dont want the rotation of the chicken tied to the
+    // head at all, we want it to stay solid in the arms of
+    // the farmer". Investigation (0.8.0 JAR bytecode) showed
+    // head yaw is a true absolute look yaw in the same
+    // convention as body yaw — it mismatched because the
+    // head legitimately turns ahead of the body/arms holding
+    // the chicken, not because of a sign/offset error. So
+    // the head is not read here at all, not even as a
+    // fallback: if body yaw is missing, skip the sync tick.
+    public static Float farmerFacingYaw(Float bodyYaw) {
         if (bodyYaw != null && Float.isFinite(bodyYaw)) {
             return bodyYaw;
         }
@@ -2540,9 +2665,8 @@ public final class WorldBridge implements MatchListener {
     // So Haywire syncs rotation itself, on the 25 ms fast
     // tick, ROTATION ONLY: the animal's body
     // rotation (and, for a dummy NPC, its head rotation) is
-    // set to the farmer's HEAD (look) yaw — body yaw trails
-    // the look while turning, which left the chicken a tiny
-    // bit behind the farmer's view (see farmerFacingYaw).
+    // set to the farmer's BODY yaw (see farmerFacingYaw for
+    // why head-first was tried and reverted).
     // Position is never touched —
     // the mount still does all the moving, smoothly, with no
     // teleport nudging (scrapped for good, 2026-12-11).
@@ -2587,20 +2711,12 @@ public final class WorldBridge implements MatchListener {
                     return;
                 }
                 Store<EntityStore> store = animalEntity.getStore();
-                // The farmer's facing: HEAD (look) yaw first,
-                // body yaw only as a fallback — see
-                // farmerFacingYaw for why body-first lagged a
-                // tiny bit behind while turning. Both are read
-                // here, inside world.execute, from the live
-                // components (the freshest values the server
-                // has; PlayerRef.getHeadRotation() is only a
-                // copy refreshed by a ticking system).
-                HeadRotation farmerHead = store.getComponent(
-                        farmerEntity, HeadRotation.getComponentType());
+                // The farmer's facing: BODY yaw only, solid in
+                // the arms (see farmerFacingYaw — the head is
+                // not read at all).
                 TransformComponent farmerTransform = store.getComponent(
                         farmerEntity, TransformComponent.getComponentType());
                 Float farmerYaw = farmerFacingYaw(
-                        farmerHead == null ? null : farmerHead.getRotation().yaw(),
                         farmerTransform == null ? null
                                 : farmerTransform.getRotation().yaw());
                 if (farmerYaw == null) {
@@ -3345,6 +3461,7 @@ public final class WorldBridge implements MatchListener {
         holdingRescue.clear();
         warnedPenUnset = false;
         dummySpawner.clearAll();
+        stationMarkers.clearAll();
         // Carry effects first, before anyone is sent back to the
         // lobby: a carried animal must never arrive in the lobby
         // frozen, and the farmer must never arrive slowed. The
