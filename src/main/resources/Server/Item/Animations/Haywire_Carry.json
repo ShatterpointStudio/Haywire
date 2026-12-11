@@ -4,9 +4,9 @@
       "Speed": 1,
       "BlendingDuration": 0.12,
       "Looping": true,
-      "ThirdPerson": "Characters/Animations/Haywire/Carry/Hold.blockyanim",
-      "ThirdPersonMoving": "Characters/Animations/Haywire/Carry/Hold.blockyanim",
-      "FirstPerson": "Characters/Animations/Haywire/Carry/Hold_FPS.blockyanim"
+      "ThirdPerson": "Characters/Animations/Items/Dual_Handed/Block/Idle.blockyanim",
+      "ThirdPersonMoving": "Characters/Animations/Items/Dual_Handed/Block/Idle.blockyanim",
+      "FirstPerson": "Characters/Animations/Items/Dual_Handed/Block/Idle_FPS.blockyanim"
     }
   },
   "WiggleWeights": {

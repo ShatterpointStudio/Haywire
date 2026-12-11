@@ -2043,11 +2043,18 @@ public final class WorldBridge implements MatchListener {
     // held-item idle, not an arms-forward carry pose — the
     // arms-out look while holding cobblestone comes from
     // actually holding the item, not from that animation.
-    // So Haywire now ships a looping "Carry" animation whose
-    // keyframes put both arms forward, with separate
-    // third-person and first-person clips, and plays it
-    // directly (see playHoldPose). No item is ever handed to
-    // the farmer, so nothing appears in their inventory.
+    // Alayna then found the real pose in the game files:
+    // Common/Characters/Animations/Items/Dual_Handed/Block
+    // (Idle.blockyanim + Idle_FPS.blockyanim) — "Block" IS
+    // the set id items reference, so the direct play must
+    // have missed on the entry name inside it. Haywire's
+    // own set therefore points its looping "Carry" entry
+    // straight at those vanilla Dual_Handed/Block clips and
+    // plays that directly (see playHoldPose): the exact
+    // hold-a-block pose, first and third person, and no
+    // item is ever handed to the farmer, so nothing appears
+    // in their inventory. (Haywire's own authored Hold
+    // clips remain in the pack as a fallback.)
     static final String HOLD_POSE_ANIMATION_SET = "Haywire_Carry";
     static final String HOLD_POSE_ANIMATION_NAME = "Carry";
 

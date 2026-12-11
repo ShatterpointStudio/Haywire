@@ -425,7 +425,8 @@ farmer wins on the spot.
   the way out. **The farmer's arms play Haywire's own carry
   pose** (both arms out in front, hands meeting under the
   chicken) for the whole carry, in first person and third
-  person: the `Haywire_Carry` animation set is played
+  person: the `Haywire_Carry` animation set — pointing at
+  the game's own Dual_Handed/Block hold clips — is played
   directly on the farmer — **no item is put in their
   inventory at all**, and no block is visible, just the
   chicken in their hands. (Earlier versions handed them an
