@@ -116,6 +116,21 @@ public class HaywirePlugin extends JavaPlugin {
     private ScheduledFuture<?> tickFuture;
     private ScheduledExecutorService tickExecutor;
 
+    // The 100-millisecond fast tick that drives SMOOTH movement:
+    // the carried animal glued to the farmer's hands, and free
+    // dummy chickens walking the farm (see WorldBridge.carryTick).
+    // Same TaskRegistry-first, plain-Java-fallback pattern as the
+    // 1-second tick above, and the same rule — only one of the
+    // two is ever running. 10 ticks a second is the rate that
+    // makes small Teleport steps look like smooth movement: a
+    // carried animal moves a few centimetres per tick, so the eye
+    // reads it as riding along, not blinking (the old 1-second
+    // glue is still there underneath as the safety net — see
+    // WorldBridge.pollPens).
+    private static final long FAST_TICK_PERIOD_MILLIS = 100;
+    private ScheduledFuture<?> fastTickFuture;
+    private ScheduledExecutorService fastTickExecutor;
+
     // A shortcut so the game code can log through Hytale's logger
     // without importing any Hytale classes itself. HaywireGame and
     // LobbyManager take a Consumer<String> for logging — this one
@@ -352,6 +367,8 @@ public class HaywirePlugin extends JavaPlugin {
         game.startLobby();
         tickFuture = null;
         tickExecutor = null;
+        fastTickFuture = null;
+        fastTickExecutor = null;
         try {
             tickFuture = getTaskRegistry().scheduleAtFixedRate(this::tickOnce, 1, 1, TimeUnit.SECONDS);
             logInfo("Haywire started — lobby is open. Tick runs on Hytale's TaskRegistry. "
@@ -371,6 +388,29 @@ public class HaywirePlugin extends JavaPlugin {
                     + "), so the tick runs on a plain Java timer instead. "
                     + "Stand on a pad to queue; for solo testing, use /haywiredummy add --role=animal --count=3 "
                     + "and /haywiredummy add --role=farmer --count=1 (operator only).");
+        }
+        // The fast tick (100 ms): smooth carrying and smooth
+        // dummy walking (see WorldBridge.carryTick). Same
+        // TaskRegistry-first, plain-Java-fallback pattern as the
+        // 1-second tick above, and the same promise — the plugin
+        // still starts if the registry refuses, and the log says
+        // which timer is in use. It runs in PLAYING only
+        // (carryTick checks the state itself), so it costs
+        // nothing while players are queueing in the lobby.
+        try {
+            fastTickFuture = getTaskRegistry().scheduleAtFixedRate(
+                    this::fastTickOnce, FAST_TICK_PERIOD_MILLIS, FAST_TICK_PERIOD_MILLIS, TimeUnit.MILLISECONDS);
+            logInfo("Haywire fast tick started — smooth carry and dummy walking run on Hytale's TaskRegistry.");
+        } catch (RejectedExecutionException error) {
+            fastTickExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "haywire-fast-tick");
+                thread.setDaemon(true);
+                return thread;
+            });
+            fastTickExecutor.scheduleAtFixedRate(
+                    this::fastTickOnce, FAST_TICK_PERIOD_MILLIS, FAST_TICK_PERIOD_MILLIS, TimeUnit.MILLISECONDS);
+            logInfo("Haywire fast tick started — TaskRegistry refused it (" + error.getMessage()
+                    + "), so it runs on a plain Java timer instead.");
         }
     }
 
@@ -396,6 +436,21 @@ public class HaywirePlugin extends JavaPlugin {
         }
     }
 
+    // One fast tick (100 ms): smooth carrying and smooth dummy
+    // walking (see WorldBridge.carryTick). Same rule as tickOnce:
+    // a failure must never kill the timer — the next 100 ms
+    // tick still runs. carryTick already guards its own steps,
+    // so this is the outer net.
+    private void fastTickOnce() {
+        try {
+            if (worldBridge != null) {
+                worldBridge.carryTick();
+            }
+        } catch (RuntimeException error) {
+            getLogger().at(Level.SEVERE).log("Haywire fast tick failed: " + error);
+        }
+    }
+
     // shutdown() runs when the server stops (or the plugin is reloaded).
     // Stop the tick timer first, so no tick can run while the game is
     // being torn down, despawn any dummy bodies, strip any chicken
@@ -412,6 +467,17 @@ public class HaywirePlugin extends JavaPlugin {
             tickExecutor.shutdownNow();
             tickExecutor = null;
         }
+        // Stop the fast tick first, alongside the 1-second tick,
+        // so no carry glue or wander step can run while the game
+        // is being torn down.
+        if (fastTickFuture != null) {
+            fastTickFuture.cancel(false);
+            fastTickFuture = null;
+        }
+        if (fastTickExecutor != null) {
+            fastTickExecutor.shutdownNow();
+            fastTickExecutor = null;
+        }
         if (dummySpawner != null) {
             dummySpawner.clearAll();
         }
@@ -420,7 +486,7 @@ public class HaywirePlugin extends JavaPlugin {
             worldBridge.resetAllCameras();
             worldBridge.releaseAllCarryEffects();
         }
-        logInfo("Haywire shutting down — tick stopped, dummy bodies removed, morphs stripped, cameras reset, carry effects released, nothing to save yet.");
+        logInfo("Haywire shutting down — ticks stopped, dummy bodies removed, morphs stripped, cameras reset, carry effects released, hold-blocks returned, nothing to save yet.");
     }
 
     // Getters, so later pieces (pad detection, tasks, pens) can reach

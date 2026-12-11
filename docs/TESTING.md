@@ -418,13 +418,30 @@ farmer wins on the spot.
      player target. If the farmer is already carrying someone, Q
      says so — one animal at a time.
 - **Carry.** A carried animal is frozen in place (an effect, so
-  they cannot run away while carried) and travels with the
-  farmer — the plugin also glues them to the farmer once a
-  second, in case the freeze ever fails. The farmer moves slower
-  while carrying (0.75 by default, `CarrySpeedMultiplier` in
-  `farmer.json`) — and slower still while the animal struggles
-  (another 0.8 on top). The farmer's base speed is 1.15
-  (`Speed` in `farmer.json`), applied for the whole match.
+  they cannot run away while carried) and rides with the
+  farmer — glued to the farmer's hands, 0.8 blocks in front of
+  them and about chest height, updated ten times a second, so
+  the chicken moves smoothly with the farmer instead of
+  teleporting along once a second (the old 1-second glue is
+  still there underneath as a safety net). **The farmer also
+  holds a block while carrying:** the moment they grab an
+  animal, they are handed one cobblestone in their hotbar and
+  that slot becomes the active one, so their arms play the
+  in-game hold-a-block pose — arms out in front, item in both
+  hands — for the whole carry. The chicken sits just above the
+  hands, so from the side it reads as carrying the chicken.
+  When the carry ends — drop, pen, break-free, match end, or
+  server shutdown — the cobblestone is taken back and whatever
+  was in that hotbar slot before (and whichever slot was active
+  before) is put back exactly. **Honest notes:** the farmer
+  visibly holds a cobblestone block as well as the chicken —
+  that is the trade-off of using a real held item to trigger
+  the pose, and the hold pose itself has not been seen live
+  yet. The farmer moves slower while carrying (0.75 by default,
+  `CarrySpeedMultiplier` in `farmer.json`) — and slower still
+  while the animal struggles (another 0.8 on top). The farmer's
+  base speed is 1.15 (`Speed` in `farmer.json`), applied for
+  the whole match.
   **Honest note:** the speeds are effect files, not live config
   reads — the numbers in `Haywire_Carry_Slow.json` (0.75),
   `Haywire_Farmer_Speed.json` (1.15) and
@@ -545,16 +562,20 @@ Then a dummy gets a visible body:
 - **Dummy chickens wander (new):** during a match, a free dummy
   animal roams slowly around the farm animal spawn — a random
   target within 8 blocks (`DummyWanderRadius` in config.json),
-  a move there, then a pause of 2–5 seconds before the next
+  then a walk there in small steps of at most 0.35 blocks, ten
+  steps a second, then a pause of 2–5 seconds before the next
   target. That is ALL the behaviour there is: no task-doing, no
   escaping, no rescuing, no points, no chasing or fleeing. A
   dummy farmer never wanders — it stands still, as before. A
   carried or penned dummy never wanders either: it travels with
-  the farmer, or waits in the coop. The wander is deliberately
-  clumsy — a body that blinks to a new spot every few seconds,
-  with no walking animation — because a prop has no walk cycle.
-  That is honest and good enough for testing grabs: the farmer
-  has to chase a moving target instead of standing at a spawn.
+  the farmer, or waits in the coop. **Honest note:** the walk is
+  still Teleport moves under the hood — a prop body has no walk
+  cycle, so the legs do not animate and the body glides instead
+  of stepping — but the steps are small and ten times a second,
+  so it should read as walking across the farm, not blinking
+  between spots (the old version blinked to a new spot every
+  few seconds; that was the live-test complaint this piece
+  fixes). At chicken scale the glide should read as walking.
   If the farm animal spawn was never set, dummy chickens do not
   wander (there is no centre to wander around).
 - If that role's farm spawn has not been set yet (see "Teleporting
@@ -594,7 +615,10 @@ than guessed.
    automatically (look for "Haywire started — lobby is open" in the log).
    The log line also says which timer the tick runs on — "Tick runs on
    Hytale's TaskRegistry" or "runs on a plain Java timer instead".
-   Either one is fine; note which one you see.
+   Either one is fine; note which one you see. There is a second
+   log line for the fast tick — "Haywire fast tick started — ..." —
+   which drives the smooth carry and the dummy walking; note which
+   timer that one runs on too.
 2. Set the pads: stand where the animal pad should be and run
    `/haywirepad set --role=animal`, then stand where the farmer pad
    should be and run `/haywirepad set --role=farmer`. Check with
@@ -726,7 +750,22 @@ than guessed.
     free animal with no damage event at all. Either way you should
     see "you grabbed ..." in chat, the dummy chicken's body should
     be glued to you as you walk, and you should feel slower (the
-    carry slow). Carry it to the coop: walking into the coop's
+    carry slow). **Check the new carry look, too:** while you
+    carry, your arms should be out in front holding a
+    cobblestone block (the hold-a-block pose), with the chicken
+    riding just above your hands in front of you — not
+    teleporting along behind you, and not floating at your feet.
+    Walk, turn, and run: the chicken should ride smoothly with
+    you, turning when you turn. When you pen the chicken (or
+    press G), the cobblestone should disappear and your own
+    hotbar should be back exactly as it was. **Check the dummy
+    walking, too:** before you grab one, watch a free dummy
+    chicken for a few seconds — it should walk smoothly across
+    the farm in small steps, pausing 2–5 seconds between walks,
+    not blink from spot to spot. Its legs will not animate (a
+    prop has no walk cycle), so it glides — that is expected; the
+    thing to judge is whether it reads as walking rather than
+    teleporting. Carry it to the coop: walking into the coop's
     circle should pen it automatically ("... was penned! 1/3
     animals penned.") and you should bank +100 points, and the
     dummy chicken's body should be standing in the coop. Press

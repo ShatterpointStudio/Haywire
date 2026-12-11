@@ -119,25 +119,40 @@ import java.util.function.Consumer;
 // with the pens piece, at Alayna's request, so she can test
 // grabbing/carrying/penning alone): during a match, a FREE dummy
 // animal wanders slowly around the farm animal spawn — a random
-// target within DummyWanderRadius (8 blocks by default), a move
+// target within DummyWanderRadius (8 blocks by default), a walk
 // there, then a pause of 2-5 seconds before the next target.
 // That is ALL the behaviour there is: no task-doing, no escaping,
 // no rescuing, no points, no chasing or fleeing. A dummy farmer
 // never wanders — it stands still, as before. A carried or penned
 // dummy never wanders either: it travels with the farmer (see
 // WorldBridge.pollPens) or waits in the coop.
-// HOW IT MOVES: the same Teleport component this class already
-// uses for the farm-spawn move (see moveBodiesToFarmSpawn) —
-// Teleport.createExact inside world.execute(). There is no NPC
-// or pathfinding API involved: EntitysRealm's NPCPlugin.spawnNPC
-// (role JSONs, pathfinding sensors) was checked and deliberately
-// NOT used, because wandering by Teleport is the simplest route
-// that reuses a mechanism already proven in this class, and a
-// dummy body is a prop, not an NPC. The wander is deliberately
-// clumsy — a body that blinks to a new spot every few seconds,
-// with no walking animation — because a prop has no walk cycle.
-// That is honest and good enough for testing grabs: the farmer
-// has to chase a moving target instead of standing at a spawn.
+// HOW IT MOVES (changed 2026-12-10, after Alayna's live test:
+// the first version blinked the body straight to each target
+// with one big Teleport every few seconds, and she rightly said
+// that is not walking like a normal NPC): the wander now runs
+// on the 100-millisecond fast tick (see WorldBridge.carryTick),
+// and each fast tick the body takes one SMALL step — at most
+// 0.35 blocks — toward its current target, so it glides across
+// the farm instead of blinking. The mechanism is still the
+// Teleport component this class already uses (direct
+// TransformComponent writes never show — see moveBodiesToFarmSpawn),
+// just in much smaller, much more frequent steps. Honest limit:
+// a prop body has no walk cycle, so the legs do not animate —
+// the body glides smoothly instead of stepping. A chicken's legs
+// are tiny, so at chicken scale that reads as walking, but it is
+// not a true NPC walk.
+// WHY NOT A REAL NPC? EntitysRealm's NPCPlugin.spawnNPC (role
+// JSONs, leash-point pathfinding) was checked again for this
+// piece and deliberately NOT used: it is verified to exist in
+// the 0.8.0 JAR, but a chicken NPC role's Appearance id is
+// unverified, NPCs bring health / damage / despawn complexity,
+// and there is no verified way to HOLD an NPC at the farmer's
+// hands (a leash point makes it walk TO the farmer, not be
+// carried). Replacing the prop bodies with NPCs would also
+// break the Q-grab range check and the pen/rescue body moves,
+// which all read this class's bodyPositions map. Small-step
+// Teleport walking reuses a mechanism already proven in this
+// class, so it is the honest fix for a test aid.
 //
 // THREADING — why world.execute() everywhere:
 // Entity changes MUST happen on the world's own thread. This class
@@ -171,11 +186,28 @@ public final class DummySpawner {
     private final Map<String, Vector3d> bodyPositions = new HashMap<>();
 
     // dummy id -> seconds left to wait before its next wander
-    // move. While this is above 0 the dummy stands still; when it
-    // hits 0 the dummy picks a new wander target and this is
-    // refilled with 2-5 seconds. Only free dummy ANIMALS wander
-    // (see wanderTick).
+    // move. This counts FAST TICKS now (see wanderStep): the
+    // fast tick runs every 100 milliseconds, so 10 ticks is one
+    // second, and a pause of 20-50 fast ticks is 2-5 seconds.
+    // While this is above 0 the dummy stands still; when it hits
+    // 0 the dummy picks a new wander target (see wanderTargets)
+    // and this is refilled. Only free dummy ANIMALS wander
+    // (see wanderStep).
     private final Map<String, Integer> wanderPauses = new HashMap<>();
+
+    // dummy id -> the spot it is currently walking to. A dummy
+    // with no target (or one it has reached) picks a new random
+    // target around the farm spawn; each fast tick it steps a
+    // little closer, so the walk is smooth instead of one blink.
+    // Forgotten when the body is removed or the match ends.
+    private final Map<String, Vector3d> wanderTargets = new HashMap<>();
+
+    // How far a wandering dummy steps in one fast tick (100 ms).
+    // 0.35 blocks per tick is about 3.5 blocks a second — a
+    // chicken's unhurried walk, a little slower than a player.
+    // Pure maths, so the test harness can check it without a
+    // server (see stepToward).
+    static final double WANDER_STEP_BLOCKS = 0.35;
 
     // Random numbers for the wander: target direction, distance,
     // and pause length. One Random for the whole spawner, so the
@@ -264,7 +296,9 @@ public final class DummySpawner {
             Ref<EntityStore> ref = store.addEntity(holder, AddReason.SPAWN);
             bodies.put(dummyId, new Body(ref, world, preference));
             bodyPositions.put(dummyId, new Vector3d(position));
-            wanderPauses.put(dummyId, 2 + wanderRandom.nextInt(4));
+            // First wander pause, in fast ticks (100 ms each):
+            // 20-50 ticks is 2-5 seconds of standing still.
+            wanderPauses.put(dummyId, 20 + wanderRandom.nextInt(31));
             log.accept("Haywire: test dummy " + dummyId + " now has a visible body (" + assetId
                     + ") at the " + (preference == RolePreference.FARMER ? "farmer" : "animal") + " pad.");
         } catch (RuntimeException error) {
@@ -280,6 +314,7 @@ public final class DummySpawner {
         Body body = bodies.remove(dummyId);
         bodyPositions.remove(dummyId);
         wanderPauses.remove(dummyId);
+        wanderTargets.remove(dummyId);
         if (body == null) {
             return;
         }
@@ -303,12 +338,14 @@ public final class DummySpawner {
         if (bodies.isEmpty()) {
             bodyPositions.clear();
             wanderPauses.clear();
+            wanderTargets.clear();
             return;
         }
         Map<String, Body> copy = new HashMap<>(bodies);
         bodies.clear();
         bodyPositions.clear();
         wanderPauses.clear();
+        wanderTargets.clear();
         for (Body body : copy.values()) {
             body.world().execute(() -> removeNow(body));
         }
@@ -355,6 +392,14 @@ public final class DummySpawner {
     // so the next Q-grab range check uses the new spot even
     // before the world thread has run the Teleport.
     public void moveBodyTo(String dummyId, Vector3d position) {
+        moveBodyTo(dummyId, position, new Rotation3f());
+    }
+
+    // Same move, but the body ends up facing a chosen rotation
+    // (the farmer's yaw, while carried — see WorldBridge's
+    // carryTick — so a carried chicken faces the way the farmer
+    // faces instead of staring at the farm spawn).
+    public void moveBodyTo(String dummyId, Vector3d position, Rotation3f rotation) {
         Body body = bodies.get(dummyId);
         if (body == null || position == null) {
             return;
@@ -366,7 +411,7 @@ public final class DummySpawner {
         if (namedWorld != null) {
             targetWorld = namedWorld;
         }
-        moveBodyNow(body, target, targetWorld);
+        moveBodyNow(body, target, targetWorld, rotation == null ? new Rotation3f() : new Rotation3f(rotation));
     }
 
     // The actual Teleport-component move, on the body's world
@@ -376,6 +421,10 @@ public final class DummySpawner {
     // TransformComponent writes never show, only a Teleport
     // component moves the body visibly).
     private void moveBodyNow(Body body, Vector3d target, World targetWorld) {
+        moveBodyNow(body, target, targetWorld, new Rotation3f());
+    }
+
+    private void moveBodyNow(Body body, Vector3d target, World targetWorld, Rotation3f rotation) {
         World sourceWorld = body.world();
         sourceWorld.execute(() -> {
             try {
@@ -389,9 +438,9 @@ public final class DummySpawner {
                 }
                 Teleport teleport;
                 if (targetWorld == sourceWorld) {
-                    teleport = Teleport.createExact(target, new Rotation3f());
+                    teleport = Teleport.createExact(target, rotation);
                 } else {
-                    teleport = new Teleport(targetWorld, target, new Rotation3f());
+                    teleport = new Teleport(targetWorld, target, rotation);
                 }
                 store.addComponent(ref, Teleport.getComponentType(), teleport);
             } catch (RuntimeException error) {
@@ -400,21 +449,48 @@ public final class DummySpawner {
         });
     }
 
-    // One second of wandering, for the FREE dummy animals in this
-    // match (passed in by WorldBridge.pollPens — this class does
-    // not know the match state, so the caller decides who is free).
-    // Called once a second, in PLAYING only.
+    // One step toward a target: the position maxStep blocks
+    // along the straight line from "from" to "to", or "to"
+    // itself when it is closer than maxStep. Pure maths, so the
+    // test harness can check it without a server: a step never
+    // overshoots, a step from a spot to itself stays put, and a
+    // step with a zero or negative maxStep stays put too. Public
+    // on purpose: the harness lives outside this package.
+    public static Vector3d stepToward(Vector3d from, Vector3d to, double maxStep) {
+        if (from == null || to == null || maxStep <= 0) {
+            return from == null ? null : new Vector3d(from);
+        }
+        double dx = to.x() - from.x();
+        double dy = to.y() - from.y();
+        double dz = to.z() - from.z();
+        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (distance <= maxStep || distance == 0) {
+            return new Vector3d(to);
+        }
+        double scale = maxStep / distance;
+        return new Vector3d(from.x() + dx * scale, from.y() + dy * scale, from.z() + dz * scale);
+    }
+
+    // One fast tick (100 ms) of wandering, for the FREE dummy
+    // animals in this match (passed in by WorldBridge.carryTick
+    // — this class does not know the match state, so the caller
+    // decides who is free). Called ten times a second, in
+    // PLAYING only.
     //
     // Each wandering dummy either waits (its pause has not run
-    // out yet) or picks a new target: a random direction and a
-    // random distance (2 to DummyWanderRadius blocks) from the
-    // farm animal spawn, at the spawn's height — then it blinks
-    // there with the Teleport component, and waits 2-5 seconds
-    // before the next move. Dummies whose farm spawn was never
-    // set do not wander (there is no centre to wander around, and
-    // a body must never be sent to the 0, 0, 0 placeholder).
+    // out yet), picks a new target (a random direction and a
+    // random distance from 2 blocks out to DummyWanderRadius
+    // from the farm animal spawn, at the spawn's height), or
+    // takes one small step toward its target (at most
+    // WANDER_STEP_BLOCKS — see stepToward). When it arrives
+    // (within one step of the target) it waits 2-5 seconds
+    // before the next target. The Y stays the spawn's Y — the
+    // farm is flat in V1, and a dummy that wandered up or down
+    // would sink or float. Dummies whose farm spawn was never
+    // set do not wander (there is no centre to wander around,
+    // and a body must never be sent to the 0, 0, 0 placeholder).
     // Dummy farmers are never passed in, so they never wander.
-    public void wanderTick(Set<String> freeAnimalDummyIds) {
+    public void wanderStep(Set<String> freeAnimalDummyIds) {
         if (freeAnimalDummyIds == null || freeAnimalDummyIds.isEmpty()) {
             return;
         }
@@ -433,28 +509,35 @@ public final class DummySpawner {
                 wanderPauses.put(dummyId, pause - 1);
                 continue;
             }
-            // A new target: a random angle, a random distance from
-            // 2 blocks out to the wander radius. The Y stays the
-            // spawn's Y — the farm is flat in V1, and a dummy that
-            // wandered up or down would sink or float.
-            double angle = wanderRandom.nextDouble() * Math.PI * 2;
-            double distance = 2 + wanderRandom.nextDouble() * Math.max(0, radius - 2);
-            Vector3d target = new Vector3d(
-                    spawn.x() + Math.cos(angle) * distance,
-                    spawn.y(),
-                    spawn.z() + Math.sin(angle) * distance);
-            bodyPositions.put(dummyId, new Vector3d(target));
-            wanderPauses.put(dummyId, 2 + wanderRandom.nextInt(4));
-            // The target world is the farm world when one is
-            // named (the body lives there after the match-start
-            // move), else the world the body is already in — the
-            // same fallback moveBodyTo uses.
+            Vector3d target = wanderTargets.get(dummyId);
+            Vector3d current = bodyPositions.get(dummyId);
+            if (current == null) {
+                current = new Vector3d(spawn);
+                bodyPositions.put(dummyId, new Vector3d(current));
+            }
+            if (target == null) {
+                double angle = wanderRandom.nextDouble() * Math.PI * 2;
+                double distance = 2 + wanderRandom.nextDouble() * Math.max(0, radius - 2);
+                target = new Vector3d(
+                        spawn.x() + Math.cos(angle) * distance,
+                        spawn.y(),
+                        spawn.z() + Math.sin(angle) * distance);
+                wanderTargets.put(dummyId, target);
+            }
+            Vector3d next = stepToward(current, target, WANDER_STEP_BLOCKS);
+            bodyPositions.put(dummyId, new Vector3d(next));
             World targetWorld = body.world();
             World namedWorld = WorldBridge.resolveFarmWorld(config, log);
             if (namedWorld != null) {
                 targetWorld = namedWorld;
             }
-            moveBodyNow(body, target, targetWorld);
+            moveBodyNow(body, next, targetWorld);
+            if (next.distance(target) < 0.01) {
+                // Arrived: stand still for 2-5 seconds (20-50
+                // fast ticks), then pick a new target.
+                wanderTargets.remove(dummyId);
+                wanderPauses.put(dummyId, 20 + wanderRandom.nextInt(31));
+            }
         }
     }
 
@@ -507,7 +590,12 @@ public final class DummySpawner {
             }
             Vector3d finalSpawn = new Vector3d(spawn);
             bodyPositions.put(dummyId, new Vector3d(finalSpawn));
-            wanderPauses.put(dummyId, 2 + wanderRandom.nextInt(4));
+            // Pause 2-5 seconds (20-50 fast ticks) before the
+            // first wander, so the dummies stand at the spawn for
+            // a moment instead of walking off the instant the
+            // match starts. Same length as the pause after
+            // arriving at a target (see wanderStep).
+            wanderPauses.put(dummyId, 20 + wanderRandom.nextInt(31));
             moveBodyNow(body, finalSpawn, targetWorld);
             log.accept("Haywire: moving test dummy " + dummyId + " to the farm spawn ("
                     + Math.round(finalSpawn.x() * 10.0) / 10.0 + ", "
