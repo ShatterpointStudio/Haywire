@@ -1,0 +1,109 @@
+# Haywire — How Config Files Work
+
+This page explains the one thing about Haywire's config that surprises
+most people: **there are two sets of config files, and they are not the
+same thing.** Read this before you change a number.
+
+## The short version
+
+| File | Where it lives | What it is for |
+|---|---|---|
+| `config.yml`, `animals/chicken.yml`, `farmer.yml` | In this repo, under `src/main/resources/` | The **human-readable master list**. Every option is on its own line, with a comment above it explaining what it does and listing its default value. This is where you look a number up. |
+| `config.json`, `chicken.json`, `farmer.json` | On the server, in the plugin's data folder (see below) | The **live files Hytale actually reads**. Hytale's config system only understands JSON, not YAML. Change a number here, restart the server, and the game plays differently. |
+
+**To change a number:** edit the JSON file on the server, restart the
+server, done. Then, if the change is one you want to keep, make the
+same change in the matching `.yml` file in this repo, so the two sets
+do not drift apart.
+
+## Why two sets?
+
+Hytale's config system (verified against the real 0.7.7 server code)
+works like this:
+
+- A plugin defines its settings in Java with a `BuilderCodec` — a list
+  that tells Hytale, for every setting, "the JSON key is X, the type
+  is Y, here is how to read it and write it back". See `GameConfig.CODEC`
+  in the code for the full list.
+- Hytale loads the JSON file during `preLoad()`, and creates it from
+  the defaults in the codec if it does not exist yet. Haywire also
+  calls `load()` and `save()` in `setup()` to make sure the files exist.
+- JSON keys **must start with a capital letter** in Hytale 0.7.7
+  ("TimerMinutes", not "timer_minutes"). A lowercase key throws an
+  error when the file loads. That is why the JSON keys look different
+  from the `snake_case` keys in the `.yml` files.
+- JSON **cannot contain comments**. That is the same reason
+  `manifest.json` cannot contain comments. So the explanations and
+  default values live in the `.yml` files instead — that is what they
+  are for.
+
+The `.yml` files are bundled into the JAR (in `src/main/resources`),
+so they travel with the plugin, but Hytale never reads them as config.
+They are documentation that happens to look like config. If you only
+change a `.yml` file and rebuild, the game will **not** change — the
+live JSON file on the server wins.
+
+## Where are the live files?
+
+In the plugin's data folder on the server. Haywire logs that folder
+when it starts up — look for a line like:
+
+```
+Haywire config loaded from /path/to/.../ShatterpointStudio_Haywire — timer 10 min, ...
+```
+
+The three files in that folder are `config.json`, `chicken.json` and
+`farmer.json`. If they are not there yet, start the server once with
+the plugin loaded and Hytale will create them from the defaults.
+
+## Key-by-key mapping
+
+### `config.json` ← `config.yml`
+
+| JSON key (live file) | YAML key (master list) | Default | What it does |
+|---|---|---|---|
+| `TimerMinutes` | `timer_minutes` | 10 | Match length, in minutes (starts after the scramble). |
+| `MinAnimals` | `min_animals` | 3 | Animals needed to start. |
+| `MaxAnimals` | `max_animals` | 8 | Most animals in a game. |
+| `ScrambleSeconds` | `scramble_seconds` | 15 | Head start before the farmer is released. |
+| `RescueHoldSeconds` | `rescue_hold_seconds` | 5 | Hold interact on a pen to rescue, in seconds. |
+| `LobbyCountdownSeconds` | `lobby_countdown_seconds` | 60 | Lobby countdown once the minimum is queued. |
+| `LobbyCountdownFullSeconds` | `lobby_countdown_full_seconds` | 10 | Countdown jumps to this when the lobby fills. |
+| `TaskStations3To4Animals` | `task_stations_3_to_4_animals` | 4 | Stations on the map for 3–4 animals. |
+| `TasksNeeded3To4Animals` | `tasks_needed_3_to_4_animals` | 3 | Tasks to complete for 3–4 animals. |
+| `TaskStations5To6Animals` | `task_stations_5_to_6_animals` | 5 | Stations on the map for 5–6 animals. |
+| `TasksNeeded5To6Animals` | `tasks_needed_5_to_6_animals` | 4 | Tasks to complete for 5–6 animals. |
+| `TaskStations7To8Animals` | `task_stations_7_to_8_animals` | 6 | Stations on the map for 7–8 animals. |
+| `TasksNeeded7To8Animals` | `tasks_needed_7_to_8_animals` | 5 | Tasks to complete for 7–8 animals. |
+| `TaskHitsToComplete` | `task_hits_to_complete` | 3 | Good timed hits to finish one task. Draft. |
+| `StruggleHitsToBreakFree` | `struggle_hits_to_break_free` | 4 | Struggle skill-checks in a row to break free. |
+| `PointsPerTask` | `points_per_task` | 50 | Points per finished task. Draft. |
+| `PointsPerEscape` | `points_per_escape` | 100 | Points per escape. Draft. |
+| `PointsPerPen` | `points_per_pen` | 100 | Points for the farmer per animal penned. Draft. |
+| `PointsConsolationPenned` | `points_consolation_penned` | 25 | Consolation for penned animals at the end. Draft — the plan agreed on a small consolation but never picked a number; 25 is a starting guess. |
+
+### `chicken.json` ← `animals/chicken.yml`
+
+| JSON key | YAML key | Default | What it does |
+|---|---|---|---|
+| `Speed` | `speed` | 1.0 | Chicken speed, compared to normal walking. |
+
+### `farmer.json` ← `farmer.yml`
+
+| JSON key | YAML key | Default | What it does |
+|---|---|---|---|
+| `Speed` | `speed` | 1.15 | Farmer speed. Draft. |
+| `CarrySpeedMultiplier` | `carry_speed_multiplier` | 0.75 | Farmer speed while carrying an animal. |
+| `RepairSeconds` | `repair_seconds` | 20 | Farmer repair time. **Post-V1 feature** — changing it does nothing yet. |
+
+## Safety nets
+
+- **Clamping:** after loading, Haywire clamps every number into a
+  range that cannot break the game (see `clampToSaneRanges()` in each
+  config class). A 0-minute timer becomes 1 minute, a negative number
+  of animals becomes 1, and so on. This only fixes the values in
+  memory for that run — it does not fix the file, so correct the file
+  by hand afterwards.
+- **Defaults:** if a key is missing from a JSON file, Hytale uses the
+  default from the codec. Deleting a whole JSON file is safe: it is
+  recreated from the defaults on the next start.

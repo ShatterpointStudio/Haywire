@@ -6,6 +6,13 @@
 # animal: different speed, different controls, and later different
 # kits / abilities (a v2/v3 idea).
 #
+# IMPORTANT — READ docs/CONFIG.md FIRST:
+# This file is the human-readable master list. The LIVE file on the
+# server is farmer.json (Capitalised keys like "Speed"), which is
+# what Hytale actually reads. Change a number in farmer.json to
+# change the game, then make the same change here so the two stay
+# in sync.
+#
 # Every option is on its own line. Above each option is a comment
 # (lines starting with #) that explains what it does and lists its
 # default value.

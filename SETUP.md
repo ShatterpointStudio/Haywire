@@ -132,7 +132,7 @@ What this does, in plain English: Maven downloads Hytale's server code from http
 target/haywire-0.1.0-SNAPSHOT.jar
 ```
 
-**First-build honesty note:** when this scaffold was written, the Java code was verified by compiling all 7 Java files directly against the real downloaded Hytale Server 0.7.7 JAR with `javac --release 25` — that passed cleanly. A full `mvn package` had *not* yet been run successfully, because on that machine Maven could not download its own plugins from Maven Central (the machine's network proxy rejected Maven's requests, while curl to the same URLs worked). So the first successful `mvn package` on a normal machine with JDK 25 + Maven is still to be confirmed — if it fails, read the error: a "cannot find Java 25" error means Step 2 is wrong, a "could not download" error usually means no internet or a wrong version number in `pom.xml`.
+**First-build honesty note:** when the scaffold was written, the Java code was verified by compiling all Java files directly against the real downloaded Hytale Server 0.7.7 JAR with `javac --release 25` — that passed cleanly. A full `mvn package` had *not* yet been run successfully in that build machine, because on that machine Maven could not download its own plugins from Maven Central (the machine's network proxy rejected Maven's requests, while curl to the same URLs worked). **That gap is now closed for the scaffold: Alayna ran `mvn package` on her own machine and it worked smoothly.** The same VM proxy problem still blocks `mvn package` in this build machine for the current commit, so if you pull the latest code, run `mvn package` on your machine again — it is the real check. If it fails, read the error: a "cannot find Java 25" error means Step 2 is wrong, a "could not download" error usually means no internet or a wrong version number in `pom.xml`.
 
 If the build succeeds, you will see `BUILD SUCCESS` at the end. If it fails, do not edit random files to fix it — copy the error message and ask for help with it.
 
@@ -146,12 +146,26 @@ This is how you test the plugin the way the plan intends: a local Hytale server,
 2. Find the server's `Mods` folder. It is inside the server's folder — if you cannot find it, start the server once and look again, because Hytale creates it on first run.
 3. Copy `target/haywire-0.1.0-SNAPSHOT.jar` into that `Mods` folder. Do not unzip it — Hytale reads the JAR file as it is.
 4. Start (or restart) the server. In the server log you should see:
-   - `Haywire constructed — Barn Escape V1 scaffold.`
-   - `Haywire setup complete — no game logic yet (scaffold only).`
-   - `Haywire started — Barn Escape V1 scaffold. Lobby not implemented yet.`
-   
-   If you see those three lines, the plugin loaded. In this scaffold there is no game to play yet — that is expected. The log lines are the proof the wiring works.
-5. To change the game numbers, edit `config.yml` / `animals/chicken.yml` / `farmer.yml` inside the *server's* plugin files (or rebuild the JAR after editing the ones in `src/main/resources`), then restart the server. You do not need to recompile just to change a number — but the number only takes effect after a restart.
+   - `Haywire constructed — Barn Escape V1.`
+   - `Haywire config loaded from ... — timer 10 min, min 3 animals, max 8 animals, scramble 15s, ...`
+   - `Haywire setup complete — lobby and game state ready.`
+   - `Haywire started — lobby is open. ...`
+
+   If you see those lines, the plugin loaded and the lobby is open. There is still no game to play yet in the sense of tasks and pens — but the lobby, countdown, roles and timers are real now (see Step 6b below).
+5. To change the game numbers, edit the live JSON files — `config.json`, `chicken.json`, `farmer.json` — in the plugin's data folder. The folder is printed in the "Haywire config loaded from ..." log line above. Then restart the server. **Do not edit the `.yml` files in the JAR to change the game** — Hytale reads the JSON files, not the YAML ones. The `.yml` files in the repo are the commented master list of the same numbers (see docs/CONFIG.md for the full explanation and the key-by-key mapping). You do not need to recompile just to change a number — but the number only takes effect after a restart.
+
+### Step 6b — Test the lobby alone, with dummies
+
+A match needs at least 4 players (3 animals + 1 farmer), and you are probably testing alone. Use test dummies to fill the empty seats (operator only — see docs/TESTING.md for the full walkthrough):
+
+```
+/haywiredummy add animal 3
+/haywiredummy add farmer 1
+```
+
+That queues 4 dummies (3 animals + 1 farmer), which is exactly the minimum to start a match. (For now, dummies are the way to fill the queue, because physical pad detection — noticing a real player standing on a pad — is a later piece, so you cannot queue yourself yet.) The countdown should start at 60 seconds in the log, then role assignment, then "scramble started — 15 seconds", then "the farmer is released" and the 10-minute timer. When the timer ends, the match ends and the dummies are cleared. Dummies do nothing in-game and earn no points — they only test the lobby flow.
+
+To make the test quicker, you can temporarily set `LobbyCountdownSeconds` to 10 and `ScrambleSeconds` to 5 in `config.json` before restarting the server — and put them back afterwards.
 
 **Port forwarding:** if you want friends to join your local test server from outside your house, that is a router setting (port forwarding), not a plugin setting. That is your setup to handle, and it is separate from this guide.
 

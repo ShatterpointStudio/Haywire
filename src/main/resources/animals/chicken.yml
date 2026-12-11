@@ -6,6 +6,12 @@
 # is added later, it will get animals/pig.yml and the chicken's
 # numbers will never get mixed up with the pig's.
 #
+# IMPORTANT — READ docs/CONFIG.md FIRST:
+# This file is the human-readable master list. The LIVE file on the
+# server is chicken.json (Capitalised key "Speed"), which is what
+# Hytale actually reads. Change a number in chicken.json to change
+# the game, then make the same change here so the two stay in sync.
+#
 # Every option is on its own line. Above each option is a comment
 # (lines starting with #) that explains what it does and lists its
 # default value.

@@ -1,0 +1,534 @@
+package com.shatterpointstudio.haywire.game;
+
+import com.shatterpointstudio.haywire.config.GameConfig;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.function.Consumer;
+
+// LobbyManager — who is queued, and when the match starts.
+// =========================================================
+// BEGINNER NOTE — what is this file?
+// This class is the lobby's brain, and it is deliberately written
+// in plain Java with NO Hytale code in it at all. That is on purpose:
+//   - The lobby rules (how many players, who gets to be the farmer,
+//     when the countdown starts, cancels, or jumps) are pure logic.
+//     They can be tested on a normal computer, without a Hytale
+//     server running, by calling join() / leave() / tickOneSecond()
+//     and checking what happens.
+//   - The Hytale-specific part — noticing that a real player is
+//     standing on a physical pad in the barn — is a separate, later
+//     integration point. When that lands, it will simply call
+//     join(playerId, preference) and leave(playerId) on this class.
+//     Nothing in here needs to change.
+//
+// HOW A PLAYER IS IDENTIFIED:
+// Players are known here only by a String id (their UUID string, for
+// example). This class never touches a Hytale Player object, so it
+// cannot accidentally do something Hytale-only, like teleporting.
+// The game code that DOES touch Hytale (HaywireGame, later pieces)
+// maps these ids back to real players.
+//
+// TEST DUMMIES — the short version (see "Dummies" below for detail):
+// A lobby entry can be a real player OR a test dummy. A dummy is
+// just a queue entry with a "dummy-" id and a flag saying so. It
+// counts toward the minimum, stands on a pad (in the queue sense),
+// triggers the countdown, and gets a role assigned — and then it
+// does nothing in-game. Dummies exist so one person alone can test
+// the lobby, the countdown, role assignment and the state machine
+// without needing 3 friends online. They are NOT AI players and
+// they never play the game. See HaywireDummyCommand for the
+// operator-only command that adds them, and docs/TESTING.md.
+//
+// THE RULES (from the finalised V1 plan):
+//   - Minimum to start: 1 farmer + minAnimals animals
+//     (config.minTotalPlayers(), default 4 total).
+//   - Maximum: 1 farmer + maxAnimals animals
+//     (config.maxTotalPlayers(), default 9 total).
+//   - Once the minimum is queued, a countdown starts
+//     (config.lobbyCountdownSeconds, default 60). More players can
+//     still join during the countdown.
+//   - If the lobby drops back below the minimum during the
+//     countdown, the countdown cancels.
+//   - If the lobby fills to the maximum during the countdown, the
+//     countdown jumps down to config.lobbyCountdownFullSeconds
+//     (default 10). It never jumps UP — if fewer than 10 seconds
+//     are already left, it stays where it is.
+//   - When the countdown reaches 0, the match starts: assignRoles()
+//     picks the farmer, and the rest become animals.
+//   - Role assignment: if several players want the farmer, one is
+//     picked at random from them. If nobody wants the farmer, one
+//     is picked at random from everyone queued. Everyone else is an
+//     animal.
+//
+// THREAD SAFETY — WHY synchronized?
+// Hytale will call join()/leave() from its own threads, while the
+// once-a-second tick runs on a different thread (see HaywirePlugin).
+// "synchronized" on every public method means only one thread can
+// be inside this class at a time, so the queue can never be changed
+// halfway through a countdown check. That is the simplest correct
+// way to keep this class safe, and it costs nothing at this size.
+public class LobbyManager {
+
+    // The result of one tick of the lobby countdown. HaywireGame
+    // asks tickOneSecond() what happened, instead of the lobby
+    // trying to start the match itself — that keeps the lobby in
+    // charge of the queue, and the game in charge of the match.
+    public enum TickResult {
+        // The countdown is not running, so nothing happened.
+        IDLE,
+        // The countdown is running and one second passed.
+        TICKING,
+        // The countdown just reached 0. Time to assign roles and
+        // start the scramble.
+        COUNTDOWN_FINISHED
+    }
+
+    // One entry in the lobby queue: a real player, or a test dummy.
+    // A small holder class, so the queue can remember the extra
+    // "is this a dummy?" fact alongside the id and the preference.
+    public static final class LobbyEntry {
+        private final String playerId;
+        private final RolePreference preference;
+        private final boolean dummy;
+
+        public LobbyEntry(String playerId, RolePreference preference, boolean dummy) {
+            this.playerId = playerId;
+            this.preference = preference;
+            this.dummy = dummy;
+        }
+
+        public String playerId() {
+            return playerId;
+        }
+
+        public RolePreference preference() {
+            return preference;
+        }
+
+        // True for a test dummy, false for a real player.
+        public boolean isDummy() {
+            return dummy;
+        }
+    }
+
+    // The result of assigning roles: who is the farmer, and who are
+    // the animals. A small holder class, so assignRoles() can return
+    // everything at once without the caller having to guess.
+    public static final class RoleAssignment {
+        private final String farmerId;
+        private final List<String> animalIds;
+        // True if any queued entry was a dummy. HaywireGame uses
+        // this to mark the match as a test match (see there).
+        private final boolean testMatch;
+        private final List<String> dummyIds;
+
+        public RoleAssignment(String farmerId, List<String> animalIds, boolean testMatch, List<String> dummyIds) {
+            this.farmerId = farmerId;
+            // Copy the lists, so nobody can change our assignment
+            // from outside after we hand it back.
+            this.animalIds = List.copyOf(animalIds);
+            this.testMatch = testMatch;
+            this.dummyIds = List.copyOf(dummyIds);
+        }
+
+        public String farmerId() {
+            return farmerId;
+        }
+
+        public List<String> animalIds() {
+            return animalIds;
+        }
+
+        public boolean isTestMatch() {
+            return testMatch;
+        }
+
+        public List<String> dummyIds() {
+            return dummyIds;
+        }
+    }
+
+    // The prefix every dummy id starts with. It makes dummies
+    // obvious in logs ("dummy-animal-2") and makes it impossible to
+    // mistake a dummy for a real player id, which is a UUID.
+    public static final String DUMMY_ID_PREFIX = "dummy-";
+
+    private final GameConfig config;
+    private final Random random;
+    private final Consumer<String> log;
+
+    // The queue, in the order players joined. LinkedHashMap keeps
+    // insertion order, so the order is predictable when we log it,
+    // and a player can only be in the queue once — joining again
+    // just updates their preference (see join()).
+    private final Map<String, LobbyEntry> queued = new LinkedHashMap<>();
+
+    // Is the countdown running right now?
+    private boolean countdownRunning = false;
+
+    // How many seconds are left on the countdown. Only meaningful
+    // while countdownRunning is true.
+    private int countdownSecondsRemaining = 0;
+
+    // Counter for auto-named dummies, so each one gets a unique id
+    // ("dummy-animal-1", "dummy-animal-2", ...). It only ever goes
+    // up, so an id is never reused inside one server run.
+    private int nextDummyNumber = 1;
+
+    // Main constructor. The Random is passed in (instead of being
+    // created inside) so tests can pass a Random with a fixed seed
+    // and get the same "random" farmer pick every time — that makes
+    // the random choice testable instead of a coin flip.
+    public LobbyManager(GameConfig config, Random random, Consumer<String> log) {
+        this.config = config;
+        this.random = random;
+        this.log = log;
+    }
+
+    // Convenience constructor for production use: a normal Random.
+    public LobbyManager(GameConfig config, Consumer<String> log) {
+        this(config, new Random(), log);
+    }
+
+    // A real player joins (or re-joins) the lobby queue.
+    //   playerId   — the player's id string. Must not be null/blank.
+    //   preference — ANIMAL, FARMER, or ANY (see RolePreference).
+    // Returns true if the player is now queued, false if the lobby
+    // is already full (maxTotalPlayers) and they could not join.
+    // If the player is already queued, their preference is updated
+    // and this returns true — standing on a different pad changes
+    // your mind, it does not put you in the queue twice.
+    // Dummies are NOT added through this method — see addDummy().
+    public synchronized boolean join(String playerId, RolePreference preference) {
+        return joinEntry(playerId, preference, false);
+    }
+
+    // Add one test dummy to the queue, with an auto-generated id
+    // ("dummy-animal-1", "dummy-farmer-1", ...). Returns the dummy's
+    // id, or null if the lobby is already full.
+    // Dummies are added ONLY through this method (and the
+    // operator-only /haywiredummy command that calls it). There is
+    // no way for a real player to become a dummy by accident, and
+    // no way for a dummy to appear in a match unless someone
+    // explicitly added it for testing.
+    public synchronized String addDummy(RolePreference preference) {
+        if (preference == null) {
+            preference = RolePreference.ANY;
+        }
+        String roleWord = preference == RolePreference.FARMER ? "farmer" : "animal";
+        String dummyId = DUMMY_ID_PREFIX + roleWord + "-" + nextDummyNumber;
+        nextDummyNumber++;
+        boolean added = joinEntry(dummyId, preference, true);
+        if (!added) {
+            return null;
+        }
+        return dummyId;
+    }
+
+    // Add one test dummy with a specific id (used by tests, so they
+    // can use a fixed, readable id). The id must start with
+    // "dummy-", so a test cannot accidentally create a dummy that
+    // looks like a real player. Returns true if it was added.
+    public synchronized boolean addDummy(String dummyId, RolePreference preference) {
+        if (dummyId == null || !dummyId.startsWith(DUMMY_ID_PREFIX)) {
+            throw new IllegalArgumentException("Dummy ids must start with \"" + DUMMY_ID_PREFIX + "\"");
+        }
+        return joinEntry(dummyId, preference, true);
+    }
+
+    // Shared join logic for real players and dummies. The only
+    // difference is the dummy flag on the entry — a dummy counts
+    // toward the minimum, triggers the countdown, and gets a role
+    // exactly like a real player. That is the whole point: the
+    // lobby code cannot tell (and does not care) whether an entry
+    // is a dummy until role assignment, when the match is marked
+    // as a test match.
+    private boolean joinEntry(String playerId, RolePreference preference, boolean dummy) {
+        if (playerId == null || playerId.isBlank()) {
+            throw new IllegalArgumentException("playerId must not be null or blank");
+        }
+        if (preference == null) {
+            preference = RolePreference.ANY;
+        }
+        boolean alreadyQueued = queued.containsKey(playerId);
+        if (!alreadyQueued && queued.size() >= config.maxTotalPlayers()) {
+            log.accept("Lobby is full (" + config.maxTotalPlayers() + " players) — " + playerId + " could not join.");
+            return false;
+        }
+        // If an entry with this id is already queued, keep its
+        // original dummy flag — a real player can never turn into a
+        // dummy (or the other way round) by re-joining.
+        boolean keepDummy = alreadyQueued && queued.get(playerId).isDummy();
+        queued.put(playerId, new LobbyEntry(playerId, preference, dummy || keepDummy));
+        log.accept("Lobby: " + playerId + (dummy ? " (test dummy)" : "") + " queued as " + preference
+                + " (" + queued.size() + "/" + config.maxTotalPlayers() + ").");
+
+        // After every join, check whether the countdown should start
+        // or jump. Starting and jumping live in one helper so join()
+        // and leave() cannot drift apart.
+        updateCountdownAfterQueueChange();
+        return true;
+    }
+
+    // A player leaves the lobby queue (walks off a pad, disconnects,
+    // or is removed). Returns true if they were queued, false if
+    // they were not in the queue at all.
+    // If the lobby drops below the minimum while the countdown is
+    // running, the countdown cancels — that is the rule from the plan.
+    public synchronized boolean leave(String playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        LobbyEntry removed = queued.remove(playerId);
+        if (removed == null) {
+            return false;
+        }
+        log.accept("Lobby: " + playerId + (removed.isDummy() ? " (test dummy)" : "") + " left the queue ("
+                + queued.size() + "/" + config.maxTotalPlayers() + ").");
+        cancelCountdownIfBelowMinimum();
+        return true;
+    }
+
+    // Remove one test dummy from the queue. Returns the removed
+    // dummy's id, or null if there was no dummy to remove.
+    // If a role is given, removes a dummy that wants that role;
+    // otherwise removes any dummy. Used by /haywiredummy remove.
+    public synchronized String removeDummy(RolePreference preference) {
+        for (LobbyEntry entry : new ArrayList<>(queued.values())) {
+            if (entry.isDummy() && (preference == null || preference == RolePreference.ANY
+                    || entry.preference() == preference)) {
+                queued.remove(entry.playerId());
+                log.accept("Lobby: test dummy " + entry.playerId() + " removed ("
+                        + queued.size() + "/" + config.maxTotalPlayers() + ").");
+                cancelCountdownIfBelowMinimum();
+                return entry.playerId();
+            }
+        }
+        return null;
+    }
+
+    // Remove ALL test dummies from the queue. Returns how many were
+    // removed. Used by /haywiredummy clear, and by HaywireGame when
+    // a match ends — so dummies can never survive into the next
+    // match's lobby. A dummy that is still queued when a match ends
+    // is gone for good; the next match starts with a clean lobby.
+    public synchronized int clearDummies() {
+        int removed = 0;
+        for (LobbyEntry entry : new ArrayList<>(queued.values())) {
+            if (entry.isDummy()) {
+                queued.remove(entry.playerId());
+                removed++;
+            }
+        }
+        if (removed > 0) {
+            log.accept("Lobby: removed " + removed + " test dummy/dummies.");
+            cancelCountdownIfBelowMinimum();
+        }
+        return removed;
+    }
+
+    // One second passes. Called once per second by HaywireGame (which
+    // is called once per second by HaywirePlugin's timer).
+    // Returns what happened, so the caller knows whether to start
+    // the match. This method never starts the match itself.
+    public synchronized TickResult tickOneSecond() {
+        if (!countdownRunning) {
+            return TickResult.IDLE;
+        }
+        countdownSecondsRemaining--;
+        if (countdownSecondsRemaining <= 0) {
+            countdownRunning = false;
+            countdownSecondsRemaining = 0;
+            log.accept("Lobby countdown finished — starting the match.");
+            return TickResult.COUNTDOWN_FINISHED;
+        }
+        return TickResult.TICKING;
+    }
+
+    // Pick the farmer and the animals from the current queue.
+    // Call this only when the countdown has finished (and therefore
+    // the minimum is met). If the queue is below the minimum, this
+    // throws IllegalStateException — starting a match with too few
+    // players would be a bug, and failing loudly here is better
+    // than starting a broken match.
+    //   - Farmer: if anyone wants FARMER, pick one of them at
+    //     random. Otherwise pick one player at random from the
+    //     whole queue, so a game can always start.
+    //   - Animals: everyone else, in the order they joined.
+    //   - Dummies: a dummy can be picked as the farmer or as an
+    //     animal, exactly like a real player. The assignment says
+    //     so (isTestMatch() is true, dummyIds() lists them), and
+    //     HaywireGame marks the whole match as a test match.
+    // The queue is cleared after assignment: those players are now
+    // in a match, not in the lobby any more. A new lobby queue
+    // starts empty for the next match.
+    public synchronized RoleAssignment assignRoles() {
+        if (queued.size() < config.minTotalPlayers()) {
+            throw new IllegalStateException(
+                    "Cannot assign roles: only " + queued.size() + " players queued, need at least " + config.minTotalPlayers() + ".");
+        }
+        List<String> farmerWanters = new ArrayList<>();
+        List<String> everyone = new ArrayList<>(queued.keySet());
+        List<String> dummyIds = new ArrayList<>();
+        for (LobbyEntry entry : queued.values()) {
+            if (entry.preference() == RolePreference.FARMER) {
+                farmerWanters.add(entry.playerId());
+            }
+            if (entry.isDummy()) {
+                dummyIds.add(entry.playerId());
+            }
+        }
+        String farmerId;
+        if (!farmerWanters.isEmpty()) {
+            farmerId = farmerWanters.get(random.nextInt(farmerWanters.size()));
+            log.accept("Lobby: " + farmerWanters.size() + " player(s) wanted to be the farmer; picked " + farmerId + " at random.");
+        } else {
+            farmerId = everyone.get(random.nextInt(everyone.size()));
+            log.accept("Lobby: nobody wanted to be the farmer; picked " + farmerId + " at random.");
+        }
+        List<String> animalIds = new ArrayList<>();
+        for (String playerId : everyone) {
+            if (!playerId.equals(farmerId)) {
+                animalIds.add(playerId);
+            }
+        }
+        boolean testMatch = !dummyIds.isEmpty();
+        if (testMatch) {
+            log.accept("Lobby: TEST MATCH — " + dummyIds.size() + " test dummy/dummies in this match: " + dummyIds
+                    + ". Dummies do nothing in-game and earn no points.");
+        }
+        log.accept("Lobby: match starting with farmer " + farmerId + " and " + animalIds.size() + " animal(s).");
+        queued.clear();
+        countdownRunning = false;
+        countdownSecondsRemaining = 0;
+        return new RoleAssignment(farmerId, animalIds, testMatch, dummyIds);
+    }
+
+    // How many players are queued right now (real players + dummies).
+    public synchronized int queuedCount() {
+        return queued.size();
+    }
+
+    // How many test dummies are queued right now.
+    public synchronized int dummyCount() {
+        int count = 0;
+        for (LobbyEntry entry : queued.values()) {
+            if (entry.isDummy()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // Is there at least one test dummy queued?
+    public synchronized boolean hasDummies() {
+        return dummyCount() > 0;
+    }
+
+    // Is this queued id a test dummy? False for real players and
+    // for ids that are not queued at all.
+    public synchronized boolean isDummy(String playerId) {
+        LobbyEntry entry = queued.get(playerId);
+        return entry != null && entry.isDummy();
+    }
+
+    // The queued dummy ids, in join order.
+    public synchronized List<String> dummyIds() {
+        List<String> ids = new ArrayList<>();
+        for (LobbyEntry entry : queued.values()) {
+            if (entry.isDummy()) {
+                ids.add(entry.playerId());
+            }
+        }
+        return ids;
+    }
+
+    // Is the countdown running right now?
+    public synchronized boolean isCountdownRunning() {
+        return countdownRunning;
+    }
+
+    // How many seconds are left on the countdown (0 if not running).
+    public synchronized int countdownSecondsRemaining() {
+        return countdownSecondsRemaining;
+    }
+
+    // Is the lobby full (maxTotalPlayers queued)?
+    public synchronized boolean isFull() {
+        return queued.size() >= config.maxTotalPlayers();
+    }
+
+    // Is the lobby at or above the minimum needed to start?
+    public synchronized boolean hasMinimum() {
+        return queued.size() >= config.minTotalPlayers();
+    }
+
+    // The queued player ids, in join order. A copy, so callers
+    // cannot change the queue by accident.
+    public synchronized List<String> queuedPlayerIds() {
+        return List.copyOf(queued.keySet());
+    }
+
+    // What preference a queued player has, or null if they are not queued.
+    public synchronized RolePreference preferenceOf(String playerId) {
+        LobbyEntry entry = queued.get(playerId);
+        return entry == null ? null : entry.preference();
+    }
+
+    // The queued entries, in join order. A copy, so callers cannot
+    // change the queue by accident. Used by /haywiredummy list to
+    // show which entries are dummies.
+    public synchronized List<LobbyEntry> queuedEntries() {
+        return List.copyOf(queued.values());
+    }
+
+    // Clear the whole queue and stop the countdown. Used when a
+    // match ends and the lobby resets for the next match.
+    public synchronized void clear() {
+        queued.clear();
+        countdownRunning = false;
+        countdownSecondsRemaining = 0;
+    }
+
+    // If the countdown is running and the queue has dropped below
+    // the minimum, cancel it. Shared by leave(), removeDummy() and
+    // clearDummies(), so the rule lives in exactly one place.
+    private void cancelCountdownIfBelowMinimum() {
+        if (countdownRunning && queued.size() < config.minTotalPlayers()) {
+            countdownRunning = false;
+            countdownSecondsRemaining = 0;
+            log.accept("Lobby countdown cancelled — below the minimum of " + config.minTotalPlayers() + " players.");
+        }
+    }
+
+    // After the queue changes (a join), decide about the countdown:
+    // start it if the minimum has just been reached, or jump it down
+    // if the lobby has just filled. This is one helper so the rule
+    // lives in exactly one place.
+    private void updateCountdownAfterQueueChange() {
+        if (!countdownRunning && queued.size() >= config.minTotalPlayers()) {
+            countdownRunning = true;
+            countdownSecondsRemaining = config.lobbyCountdownSeconds;
+            log.accept("Lobby countdown started: " + countdownSecondsRemaining + " seconds.");
+        }
+        if (countdownRunning && queued.size() >= config.maxTotalPlayers()
+                && countdownSecondsRemaining > config.lobbyCountdownFullSeconds) {
+            countdownSecondsRemaining = config.lobbyCountdownFullSeconds;
+            log.accept("Lobby is full — countdown jumped to " + countdownSecondsRemaining + " seconds.");
+        }
+    }
+
+    // For tests / debugging: an unmodifiable snapshot of the queue.
+    public synchronized Map<String, RolePreference> queuedSnapshot() {
+        Map<String, RolePreference> snapshot = new LinkedHashMap<>();
+        for (LobbyEntry entry : queued.values()) {
+            snapshot.put(entry.playerId(), entry.preference());
+        }
+        return Collections.unmodifiableMap(snapshot);
+    }
+}

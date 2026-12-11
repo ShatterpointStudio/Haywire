@@ -1,5 +1,9 @@
 package com.shatterpointstudio.haywire.config;
 
+import com.hypixel.hytale.codec.Codec;
+import com.hypixel.hytale.codec.KeyedCodec;
+import com.hypixel.hytale.codec.builder.BuilderCodec;
+
 // FarmerConfig — the farmer's settings, in code form.
 // ===================================================
 // BEGINNER NOTE — what is this file?
@@ -12,10 +16,34 @@ package com.shatterpointstudio.haywire.config;
 // abilities (a v2/v3 idea). Keeping the farmer's numbers in their
 // own file means changing the farmer never risks breaking an animal.
 //
-// STATUS: scaffold only. The numbers below are the plan's drafts.
-// Nothing loads farmer.yml into them yet — that loading step comes
-// later, using Hytale's config API once verified in 0.7.7.
+// HOW THE LIVE CONFIG WORKS (verified against the real 0.7.7 JAR):
+// See the long explanation in GameConfig — the short version is:
+// Hytale's config system reads and writes JSON, not YAML. The CODEC
+// below tells Hytale how to load and save this config, the JSON keys
+// must start with a capital letter, and the live file on the server
+// is farmer.json in the plugin's data folder. The commented
+// farmer.yml in this repo is the human-readable master list of the
+// same numbers — see docs/CONFIG.md.
 public final class FarmerConfig {
+
+    // The codec Hytale uses to load and save this config as JSON.
+    // Three settings: "Speed" and "CarrySpeedMultiplier" are decimal
+    // numbers (Codec.DOUBLE); "RepairSeconds" is a whole number
+    // (Codec.INTEGER). The defaults match farmer.yml exactly.
+    public static final BuilderCodec<FarmerConfig> CODEC = BuilderCodec.builder(FarmerConfig.class, FarmerConfig::new)
+            .append(new KeyedCodec<>("Speed", Codec.DOUBLE),
+                    (config, value) -> config.speed = value,
+                    config -> config.speed)
+            .add()
+            .append(new KeyedCodec<>("CarrySpeedMultiplier", Codec.DOUBLE),
+                    (config, value) -> config.carrySpeedMultiplier = value,
+                    config -> config.carrySpeedMultiplier)
+            .add()
+            .append(new KeyedCodec<>("RepairSeconds", Codec.INTEGER),
+                    (config, value) -> config.repairSeconds = value,
+                    config -> config.repairSeconds)
+            .add()
+            .build();
 
     // How fast the farmer moves, compared to normal walking speed.
     // 1.15 means "15% faster than normal walking". That is why the
@@ -36,4 +64,26 @@ public final class FarmerConfig {
     // a risky choice, not something the farmer does for free.
     // From farmer.yml: repair_seconds. Default: 20.
     public int repairSeconds = 20;
+
+    // Clamp the numbers into a range that cannot break the game, in
+    // case someone types a silly value into the JSON config file.
+    // Runs once in HaywirePlugin.setup(), right after loading.
+    // It only fixes the values in memory for this run, not the file.
+    public void clampToSaneRanges() {
+        if (speed < 0.1) {
+            speed = 0.1;
+        }
+        if (speed > 5.0) {
+            speed = 5.0;
+        }
+        if (carrySpeedMultiplier < 0.1) {
+            carrySpeedMultiplier = 0.1;
+        }
+        if (carrySpeedMultiplier > 1.0) {
+            carrySpeedMultiplier = 1.0;
+        }
+        if (repairSeconds < 1) {
+            repairSeconds = 1;
+        }
+    }
 }

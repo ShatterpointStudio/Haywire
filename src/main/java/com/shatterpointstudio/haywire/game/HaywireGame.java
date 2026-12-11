@@ -4,29 +4,45 @@ import com.shatterpointstudio.haywire.config.ChickenConfig;
 import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
 
-// HaywireGame — the match manager (scaffold only, no logic yet).
-// ==============================================================
+import java.util.List;
+import java.util.Random;
+import java.util.function.Consumer;
+
+// HaywireGame — the match manager.
+// ===============================
 // BEGINNER NOTE — what is this file?
-// This class will eventually run one match of Barn Escape: it will
-// keep track of who is playing, what stage the match is in, how much
-// damage has been done, who is penned, and who has escaped.
+// This class runs one match of Barn Escape. It keeps track of who is
+// playing, what stage the match is in, and how much time is left.
 //
-// Right now it is only a skeleton. Every method below is a TODO —
-// a note saying "this is where that piece will go". That is on
-// purpose: this step is a scaffold, and writing fake game logic
-// (for example, guessing at Hytale event names we have not verified)
-// would be worse than writing nothing, because it would look finished
-// when it is not, and it would not compile against the real server.
+// A match moves through these stages, in order (see GameState):
+//   LOBBY    -> players queue in the barn (LobbyManager).
+//   SCRAMBLE -> the 15-second head start: animals run and hide,
+//               tasks are locked, the farmer is behind the fence.
+//   PLAYING  -> the farmer is released, the 10-minute timer runs,
+//               tasks, pens, rescues and escapes all happen here.
+//   ENDED    -> no free-roaming animals are left, or the timer ran
+//               out. Points are totalled and shown on the end screen.
 //
-// HOW TO READ THIS FILE:
-//   - The fields at the top are the things one match needs to remember.
-//   - The methods below are the jobs one match needs to do, in the
-//     order a match happens: lobby -> scramble -> playing -> ended.
-//   - Each TODO says what the method must do, and which number from
-//     the plan / config it must use. When we implement a method, we
-//     delete its TODO and write the real code.
+// HOW TIME WORKS HERE:
+// This class does NOT run its own clock. HaywirePlugin calls
+// tickOneSecond() once per second (from a plain Java timer — see
+// HaywirePlugin). That one method is the heartbeat of the whole
+// match: it counts down the lobby countdown, then the scramble,
+// then the match timer, and moves the match to the next stage when
+// a timer reaches 0. Keeping all the timing in one place means
+// there is only one place to look when a timer behaves oddly.
 //
-// The numbers in the TODOs come from the finalised V1 plan
+// WHY is there no Hytale code in this class?
+// Same reason as LobbyManager: the match rules are pure logic and
+// can be tested without a Hytale server. Players are known here
+// only by String ids. The Hytale-specific work — teleporting real
+// players to the farm, showing them a role card, changing their
+// model to a chicken — is a later integration point, marked with
+// TODO below. When that lands, it will use the farmer / animal ids
+// this class already works out, and nothing in here needs to change
+// except deleting the TODO and calling the real Hytale code.
+//
+// The numbers in this file come from the finalised V1 plan
 // (docs/Barn-Escape-V1-Plan.md). If a number here and a number in
 // the plan disagree, the plan wins — fix this file, not the plan.
 public class HaywireGame {
@@ -38,44 +54,295 @@ public class HaywireGame {
     private final ChickenConfig chickenConfig;
     private final FarmerConfig farmerConfig;
 
+    // The lobby queue and countdown. Created here (not passed in),
+    // because a game owns exactly one lobby.
+    private final LobbyManager lobby;
+
+    // Where log messages go. In production this is the Hytale logger
+    // (passed in by HaywirePlugin); in a test it can be a list that
+    // collects the messages, so the test can check what was logged.
+    // This class never touches Hytale's logger directly, so it stays
+    // testable without a server.
+    private final Consumer<String> log;
+
     // What stage the match is in right now. Starts in LOBBY.
     private GameState state = GameState.LOBBY;
 
+    // Who is playing this match, once roles have been assigned.
+    // Null / empty until the lobby countdown finishes.
+    private String farmerId = null;
+    private List<String> animalIds = List.of();
+
+    // True if this match contains at least one test dummy. A test
+    // match is for testing the lobby / countdown / teleport flow
+    // only: dummies do nothing in-game, earn no points, and the
+    // match is labelled TEST in every log line so it can never be
+    // mistaken for a real game. Set in startScramble(), cleared in
+    // startLobby() and endMatch(). See LobbyManager for how a match
+    // becomes a test match (a dummy in the queue at role assignment).
+    private boolean testMatch = false;
+    private List<String> dummyIds = List.of();
+
+    // Seconds left in the current stage's timer. Only meaningful in
+    // SCRAMBLE (the 15-second head start) and PLAYING (the match
+    // timer). Set when the stage starts, counted down by tickOneSecond().
+    private int stageSecondsRemaining = 0;
+
     // Creates a new match. Nothing has started yet — the constructor
-    // only remembers the settings. Starting the match is startLobby()'s
-    // job, which does not exist yet (see the TODOs below).
-    public HaywireGame(GameConfig gameConfig, ChickenConfig chickenConfig, FarmerConfig farmerConfig) {
+    // only remembers the settings and creates the lobby. Opening the
+    // lobby is startLobby()'s job.
+    public HaywireGame(GameConfig gameConfig, ChickenConfig chickenConfig, FarmerConfig farmerConfig,
+                       Random random, Consumer<String> log) {
         this.gameConfig = gameConfig;
         this.chickenConfig = chickenConfig;
         this.farmerConfig = farmerConfig;
+        this.log = log;
+        this.lobby = new LobbyManager(gameConfig, random, log);
+    }
+
+    // Convenience constructor for production use: a normal Random.
+    public HaywireGame(GameConfig gameConfig, ChickenConfig chickenConfig, FarmerConfig farmerConfig,
+                       Consumer<String> log) {
+        this(gameConfig, chickenConfig, farmerConfig, new Random(), log);
     }
 
     // Returns the current stage, so other code can ask "are we in the
     // lobby, or is the match already playing?"
-    public GameState getState() {
+    public synchronized GameState getState() {
         return state;
     }
 
-    // TODO (lobby): open the lobby in the barn. Players stand on the
-    // Animal pad or the Farmer pad to queue. When at least
-    // gameConfig.minAnimals animals and 1 farmer are queued, start the
-    // 60-second countdown (gameConfig.lobbyCountdownSeconds). If the
-    // lobby drops below the minimum, cancel the countdown. If the
-    // lobby fills to maxAnimals, jump the countdown to 10 seconds.
-    // No commands are used to queue — pads only.
+    // The lobby manager for this match. The pad-detection code (a
+    // later piece) will call lobby.join() / lobby.leave() on this.
+    public LobbyManager getLobby() {
+        return lobby;
+    }
 
-    // TODO (scramble): after the lobby countdown, teleport the animals
-    // to the farm and hold the farmer behind the fence for
-    // gameConfig.scrambleSeconds (15). Tasks are locked during this
-    // stage and task glow is off. Then release the farmer and move
-    // to PLAYING.
+    public GameConfig getGameConfig() {
+        return gameConfig;
+    }
+
+    public ChickenConfig getChickenConfig() {
+        return chickenConfig;
+    }
+
+    public FarmerConfig getFarmerConfig() {
+        return farmerConfig;
+    }
+
+    // The farmer's player id for this match, or null before roles
+    // have been assigned.
+    public synchronized String getFarmerId() {
+        return farmerId;
+    }
+
+    // The animals' player ids for this match, in join order.
+    // Empty before roles have been assigned. A copy, so callers
+    // cannot change the match's player list by accident.
+    public synchronized List<String> getAnimalIds() {
+        return List.copyOf(animalIds);
+    }
+
+    // Is this match a test match (it contains at least one dummy)?
+    // Test matches are for lobby / teleport testing only — see the
+    // testMatch field above. Real matches always return false here.
+    public synchronized boolean isTestMatch() {
+        return testMatch;
+    }
+
+    // The dummy ids in this match, or an empty list for a real match.
+    public synchronized List<String> getDummyIds() {
+        return List.copyOf(dummyIds);
+    }
+
+    // Is this id a test dummy in the current match? False for real
+    // players, and false before roles have been assigned.
+    public synchronized boolean isDummy(String playerId) {
+        return playerId != null && dummyIds.contains(playerId);
+    }
+
+    // Seconds left in the scramble or the match timer (0 in LOBBY/ENDED).
+    public synchronized int getStageSecondsRemaining() {
+        return stageSecondsRemaining;
+    }
+
+    // Open the lobby: the match is now accepting queued players.
+    // Called by HaywirePlugin.start(). If the game is already past
+    // the lobby (a match is running), this does nothing — opening a
+    // second lobby on top of a running match would be a bug.
+    public synchronized void startLobby() {
+        if (state != GameState.LOBBY && state != GameState.ENDED) {
+            log.accept("HaywireGame: cannot open the lobby while the match is in " + state + ".");
+            return;
+        }
+        state = GameState.LOBBY;
+        farmerId = null;
+        animalIds = List.of();
+        testMatch = false;
+        dummyIds = List.of();
+        stageSecondsRemaining = 0;
+        log.accept("HaywireGame: lobby is open. Queue " + gameConfig.minTotalPlayers() + "-"
+                + gameConfig.maxTotalPlayers() + " players to start a match.");
+    }
+
+    // One second passes. This is the heartbeat of the match — called
+    // once per second by HaywirePlugin. It does exactly one thing per
+    // stage, so the timing is easy to follow:
+    //   LOBBY    -> tick the lobby countdown. If it finishes, assign
+    //               roles and start the scramble.
+    //   SCRAMBLE -> count the scramble down. At 0, release the farmer
+    //               and start the match timer.
+    //   PLAYING  -> count the match timer down. At 0, end the match.
+    //   ENDED    -> nothing. The match is over; startLobby() opens
+    //               the next one.
+    // Synchronized, for the same reason as LobbyManager: the tick
+    // runs on a timer thread, while joins/leaves may come from
+    // Hytale's threads.
+    public synchronized void tickOneSecond() {
+        switch (state) {
+            case LOBBY -> {
+                LobbyManager.TickResult result = lobby.tickOneSecond();
+                if (result == LobbyManager.TickResult.COUNTDOWN_FINISHED) {
+                    startScramble();
+                }
+            }
+            case SCRAMBLE -> {
+                stageSecondsRemaining--;
+                if (stageSecondsRemaining <= 0) {
+                    startPlaying();
+                }
+            }
+            case PLAYING -> {
+                stageSecondsRemaining--;
+                if (stageSecondsRemaining <= 0) {
+                    log.accept("HaywireGame: time is up — the 10-minute timer ran out.");
+                    endMatch("timer ended");
+                }
+            }
+            case ENDED -> {
+                // Nothing to do. The match is over.
+            }
+        }
+    }
+
+    // Are tasks locked right now? Yes in every stage except PLAYING.
+    // The task system (a later piece) must ask this before letting
+    // an animal work on a task station — tasks are locked during the
+    // scramble, and task glow does not start until the farmer is
+    // released (PLAYING).
+    public synchronized boolean areTasksLocked() {
+        return state != GameState.PLAYING;
+    }
+
+    // Has the farmer been released to chase yet? Only in PLAYING.
+    // During SCRAMBLE the farmer is held behind the fence.
+    public synchronized boolean isFarmerReleased() {
+        return state == GameState.PLAYING;
+    }
+
+    // End the match now, with a reason for the log. Later pieces
+    // will call this when the last free-roaming animal is penned or
+    // has escaped ("no free-roaming animals left"), which is the
+    // other way a match ends besides the timer. The end-screen recap
+    // and the return to the lobby are later pieces too — for now,
+    // ending logs the reason and resets the lobby queue.
+    public synchronized void endMatch(String reason) {
+        if (state == GameState.ENDED) {
+            return;
+        }
+        state = GameState.ENDED;
+        stageSecondsRemaining = 0;
+        log.accept("HaywireGame: match ended (" + reason + ")."
+                + (testMatch ? " (TEST MATCH — dummies did nothing and earned no points.)" : ""));
+        testMatch = false;
+        dummyIds = List.of();
+        // TODO (end screen / points recap): show every player the
+        // end screen with a recap of all points earned, plus the
+        // small consolation for penned animals
+        // (gameConfig.pointsConsolationPenned). Points tracking is a
+        // later piece — nothing is tallied yet.
+        // TODO (return to lobby): send everyone back to the lobby
+        // barn and reset for the next match. For now the lobby queue
+        // is simply cleared; startLobby() opens the next lobby.
+        lobby.clear();
+    }
+
+    // The lobby countdown finished: assign roles and start the
+    // scramble. Private, because only tickOneSecond() may trigger it.
+    private void startScramble() {
+        LobbyManager.RoleAssignment assignment = lobby.assignRoles();
+        farmerId = assignment.farmerId();
+        animalIds = assignment.animalIds();
+        testMatch = assignment.isTestMatch();
+        dummyIds = assignment.dummyIds();
+        state = GameState.SCRAMBLE;
+        stageSecondsRemaining = gameConfig.scrambleSeconds;
+        log.accept("HaywireGame: scramble started — " + stageSecondsRemaining
+                + " seconds. Animals hide; tasks are locked; the farmer is held behind the fence."
+                + (testMatch ? " (TEST MATCH — dummies present.)" : ""));
+        log.accept("HaywireGame: this match has " + animalIds.size() + " animal(s), "
+                + gameConfig.taskStationsForAnimalCount(animalIds.size()) + " task station(s), need "
+                + gameConfig.tasksNeededForAnimalCount(animalIds.size()) + " completed to fill the damage meter.");
+        if (testMatch) {
+            // Dummies get a role, and then they do nothing. There is
+            // no real player behind a dummy id, so there is nobody
+            // to teleport, no model to change, and no points to give
+            // them. Logging each one here is what lets a solo tester
+            // check that the teleport step WOULD have happened for
+            // them — when the real teleport lands, it must skip
+            // dummy ids (isDummy(id)) instead of trying to find a
+            // player that does not exist.
+            for (String dummyId : dummyIds) {
+                String role = dummyId.equals(farmerId) ? "Farmer" : "Chicken";
+                log.accept("HaywireGame: test dummy " + dummyId + " was assigned " + role
+                        + " — it does nothing in-game (no teleport, no model, no points).");
+            }
+        }
+        // TODO (intro / teleport — needs a verified Hytale 0.7.7 API):
+        // teleport the animals to the farm (animal spawn markers) and
+        // the farmer to the farmer spawn behind the fence, then show
+        // each player their role card ("You are a Chicken" / "You
+        // are the Farmer") and the logo splash. Do NOT guess at the
+        // teleport / title API — the exact Hytale calls for this were
+        // not verified against the 0.7.7 JAR in this piece, so this
+        // is a marked TODO for the next piece, not fake code.
+        // TODO (morph): assign the chicken model to each animal for
+        // the whole round (not a morph potion). The exact plugin
+        // method still needs verification against 0.7.7.
+        // TODO (in-world dummy NPC — test aid only): if a test match
+        // should show a visible stand-in on a pad / at a spawn, it
+        // needs a real NPC spawned in the world. Hytale 0.7.7 NPCs
+        // are asset-driven (NPC types are defined in asset packs and
+        // spawned through spawners / the SpawnNPCInteraction system,
+        // and there is a built-in /npc spawn command) — there is NO
+        // simple verified Java call like world.spawnEntity("chicken")
+        // in the 0.7.7 JAR, so no NPC is spawned here. The exact
+        // route to verify later is: define a simple NPC asset, spawn
+        // it at the pad / spawn marker, and despawn it when the
+        // match ends. Until then, dummies are queue-only: they test
+        // the lobby, countdown, roles and timers, not the visuals.
+    }
+
+    // The scramble is over: release the farmer and start the match timer.
+    // Private, because only tickOneSecond() may trigger it.
+    private void startPlaying() {
+        state = GameState.PLAYING;
+        stageSecondsRemaining = gameConfig.timerMinutes * 60;
+        log.accept("HaywireGame: the farmer is released — tasks are unlocked, task glow starts, "
+                + "the damage meter appears. Match timer: " + gameConfig.timerMinutes + " minutes.");
+        // TODO (damage meter): show the on-screen GUI damage meter
+        // to both teams now that PLAYING has started. The meter
+        // itself is a later piece.
+    }
 
     // TODO (tasks / damage meter): when an animal finishes a task
     // station (gameConfig.taskHitsToComplete good timed hits), add 1
     // to the damage meter and give them gameConfig.pointsPerTask
     // points, banked immediately. Show the meter to both teams.
     // Task stations needed scales with lobby size: 3-4 animals need
-    // 3 completed, 5-6 need 4, 7-8 need 5. A completed station cannot
+    // 3 completed, 5-6 need 4, 7-8 need 5 (see
+    // GameConfig.taskStationsForAnimalCount() /
+    // tasksNeededForAnimalCount()). A completed station cannot
     // be redone (farmer repair, post-V1, is the only exception).
 
     // TODO (farmer grab / carry / struggle): farmer picks up with
@@ -96,11 +363,12 @@ public class HaywireGame {
     // are penned, and under half have escaped, that animal cannot
     // escape — they must rescue first.
 
-    // TODO (winning / losing): animals win if OVER half escape.
-    // The game ends only when no free-roaming animals are left, or
-    // the timer (gameConfig.timerMinutes, 10) runs out. Escaped
-    // animals spectate the rest (left-click / right-click to cycle).
-    // Show an end screen with a recap of all points earned, plus a
+    // TODO (winning / losing): animals win if OVER half escape
+    // (gameConfig.escapesNeededToWin(animalCount)). The game ends
+    // only when no free-roaming animals are left, or the timer
+    // (gameConfig.timerMinutes, 10) runs out. Escaped animals
+    // spectate the rest (left-click / right-click to cycle).
+    // The end screen shows a recap of all points earned, plus a
     // small consolation (gameConfig.pointsConsolationPenned) for
     // penned animals.
 
@@ -108,5 +376,16 @@ public class HaywireGame {
     // (gameConfig.pointsPerTask), per escape
     // (gameConfig.pointsPerEscape), per pen for the farmer
     // (gameConfig.pointsPerPen). V1 only tracks and saves them;
-    // there is no cosmetics shop yet.
+    // there is no cosmetics shop yet. Dummies must NEVER earn
+    // points: any points code must skip ids where isDummy(id) is
+    // true, and test matches must not write points at all.
+
+    // TODO (lobby pads — physical input): detect a real player
+    // standing on the Animal pad or the Farmer pad in the lobby
+    // barn, and call lobby.join(playerId, RolePreference.ANIMAL)
+    // or lobby.join(playerId, RolePreference.FARMER). When they
+    // step off a pad, call lobby.leave(playerId). The exact Hytale
+    // 0.7.7 event / zone-detection API for this was not verified in
+    // this piece — do NOT guess at it. This is the next integration
+    // point after the teleport / role-card work above.
 }

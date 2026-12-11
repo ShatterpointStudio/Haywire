@@ -5,6 +5,14 @@
 # plays differently. You do NOT need to change any Java code to
 # change these numbers, and you do NOT need to rebuild the plugin.
 #
+# IMPORTANT — READ docs/CONFIG.md FIRST:
+# This file is the human-readable master list of the numbers. Hytale
+# itself reads JSON, not YAML, so the LIVE file on the server is
+# config.json (in the plugin's data folder), with Capitalised keys
+# like "TimerMinutes" instead of "timer_minutes". Change a number in
+# config.json to change the game, then make the same change here so
+# the two stay in sync. Changing ONLY this file does not change the game.
+#
 # Every option is on its own line. Above each option is a comment
 # (lines starting with #) that explains what it does and lists its
 # default value, so you can always put it back if you change your mind.

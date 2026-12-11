@@ -8,9 +8,43 @@ This repository is the plugin that makes that game happen. It is a Hytale server
 
 **If you are brand new here, start with [SETUP.md](SETUP.md).** It walks through every program to download, how to open the code, and how to build and run the plugin, step by step. You do not need to know how to program to follow it.
 
-## Status: V1 scaffold
+## Status: V1 lobby + game state (second commit)
 
-This is the first commit: a scaffold, not a finished game. The project builds (or is meant to build — see the honest build note below), the plugin loads and logs messages, and the config files are in place. There is no lobby logic, no tasks, no damage meter, no pens, and no morph yet. Those are added in small steps after this, one system at a time.
+The scaffold is in, and it builds and loads (verified on Alayna's
+machine: `mvn package` works and the plugin loads on her local test
+server). This commit adds the lobby and game state on top of it:
+
+- **Config loading, for real:** `config.yml` / `animals/chicken.yml` /
+  `farmer.yml` are the commented master list of the numbers, and
+  Hytale's own config system now loads them as `config.json` /
+  `chicken.json` / `farmer.json` on the server, with the plan's defaults.
+  See [docs/CONFIG.md](docs/CONFIG.md) — it explains the YAML/JSON
+  split, where the live files are, and the key-by-key mapping.
+- **Lobby queue + role assignment:** minimum 4 total (3 animals + 1
+  farmer), maximum 9 total (8 animals + 1 farmer). If several players
+  want the farmer, one is picked at random; if nobody wants the
+  farmer, one is picked at random. The logic is pure Java
+  (`LobbyManager`), with no Hytale code in it, so it can be tested
+  without a server.
+- **Lobby countdown:** 60 seconds once the minimum is queued, more
+  players can still join, cancels if the lobby drops below the
+  minimum, jumps to 10 seconds when the lobby fills.
+- **Game state machine:** LOBBY → SCRAMBLE (15 seconds, tasks locked,
+  farmer held back) → PLAYING (10-minute timer) → ENDED, driven by a
+  once-a-second tick, with every transition logged.
+- **Test dummies (solo testing):** an operator-only command,
+  `/haywiredummy add animal 3` and `/haywiredummy add farmer 1`, adds clearly-marked dummy queue
+  entries so one person alone can test the lobby, countdown, roles
+  and timers. Dummies do nothing in-game, earn no points, and are
+  cleared when a match ends. See [docs/TESTING.md](docs/TESTING.md).
+
+Not in yet: physical pad detection (noticing a real player standing
+on a pad), teleporting players to the farm, the role card / logo
+splash, the chicken model, task stations, the damage meter, pens,
+rescue, exit gates, points, or spectate. Those are later pieces, one
+at a time. The in-world NPC stand-in for dummies is also still a TODO
+(Hytale 0.7.7 NPCs are asset-driven, with no simple verified Java
+spawn call — see `HaywireGame`).
 
 ### Honest build note
 
@@ -18,7 +52,23 @@ What was actually verified when this scaffold was created, and what was not:
 
 - **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.7.7 JAR was downloaded from https://maven.hytale.com/release (108 MB, matching the published 0.7.7 build), and all 7 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly. That check caught two real mistakes in the first draft (see below), which were fixed before pushing.
 - **Verified:** the Maven metadata at https://maven.hytale.com/release/com/hypixel/hytale/Server/maven-metadata.xml lists `0.7.7` as both latest and release, so the `0.7.7` dependency in `pom.xml` is a real published version.
-- **NOT verified:** a full `mvn package` run. In the build machine, Maven could not download its own plugins from Maven Central — the machine's network proxy rejected Maven's requests (curl to the same URLs worked fine, so this is a quirk of that machine, not of this project). A successful `mvn package` on a normal machine with JDK 25 and Maven is still the first thing to verify after cloning — see SETUP.md, step 5. If it fails, the error message is the next clue, not a reason to panic.
+- **Verified on Alayna's machine (2026-12-10):** `mvn package` runs
+  smoothly and the plugin loads on her local test server with the
+  launch message in the console. The earlier "not verified" gap for
+  the Maven build is now closed.
+- **NOT verified in this workspace:** a full `mvn package` run. In
+  this build machine, Maven could not download its own plugins from
+  Maven Central — the machine's network proxy rejected Maven's
+  requests with an SSL error (curl to the same URLs works fine, so
+  this is a quirk of that machine, not of this project). The same
+  failure happened again for this commit. The Java code itself was
+  verified by compiling all 10 Java files directly against the real
+  downloaded Hytale Server 0.7.7 JAR with `javac --release 25` (clean
+  pass), and the lobby / game-state logic was verified by a 58-check
+  test harness (all passing), and the config JSON was verified by a
+  real save-and-load round-trip through Hytale's codec. But the
+  first `mvn package` of *this* commit on a normal machine is still
+  to be confirmed — see SETUP.md, step 5.
 
 Two mistakes the compile check caught (so you can see the process working): (1) the first draft of `manifest.json` had `//` comments in it, which are not valid JSON — Hytale would have rejected the plugin. It is now pure JSON, with the explanation moved here. (2) The first draft used `getLogger().info("...")`, which some Hytale guides show but which does **not** exist in the real 0.7.7 API — `getLogger()` returns a Flogger `HytaleLogger`, whose correct call is `getLogger().at(Level.INFO).log("...")`. The code now uses that, and the lifecycle methods match the real base class (`protected setup()` / `start()` / `shutdown()`).
 
@@ -48,25 +98,36 @@ haywire/
 ├── .gitignore                 Files Git should not upload (build output, etc).
 ├── docs/
 │   ├── V1-PLAN.md             Short summary of the V1 plan.
-│   └── Barn-Escape-V1-Plan.md The full finalised V1 plan.
+│   ├── Barn-Escape-V1-Plan.md The full finalised V1 plan.
+│   ├── CONFIG.md              How config files work (YAML master list
+│   │                          vs the live JSON files Hytale reads).
+│   └── TESTING.md             Solo testing with dummies (/haywiredummy).
 └── src/main/
     ├── java/com/shatterpointstudio/haywire/
     │   ├── HaywirePlugin.java  The front door. Hytale runs this first.
+    │   │                       Loads configs, creates the game, opens
+    │   │                       the lobby, runs the once-a-second tick.
+    │   ├── commands/
+    │   │   └── HaywireDummyCommand.java  Operator-only test command:
+    │   │                       /haywiredummy add/remove/clear/list.
     │   ├── config/             Java versions of the config files.
-    │   │   ├── GameConfig.java    Main game numbers.
-    │   │   ├── ChickenConfig.java Chicken numbers.
-    │   │   └── FarmerConfig.java  Farmer numbers.
-    │   ├── game/               The match itself (scaffold only for now).
+    │   │   ├── GameConfig.java    Main game numbers + Hytale codec.
+    │   │   ├── ChickenConfig.java Chicken numbers + Hytale codec.
+    │   │   └── FarmerConfig.java  Farmer numbers + Hytale codec.
+    │   ├── game/               The match itself.
     │   │   ├── GameState.java     LOBBY, SCRAMBLE, PLAYING, ENDED.
-    │   │   └── HaywireGame.java   Match manager. TODOs only, no logic yet.
+    │   │   ├── HaywireGame.java   Match manager: state machine, timers.
+    │   │   ├── LobbyManager.java  Lobby queue, countdown, role picks,
+    │   │   │                      test dummies. Pure Java, no Hytale.
+    │   │   └── RolePreference.java ANIMAL / FARMER / ANY.
     │   └── setup/              Map building.
     │       └── MarkerType.java    Kinds of physical map markers.
     └── resources/              Files that go INTO the JAR, unchanged.
         ├── manifest.json       The plugin's ID card. Must stay pure JSON
         │                       (no comments) — Hytale parses it as JSON.
-        ├── config.yml          Main game numbers. Edit these, not code.
-        ├── animals/chicken.yml Chicken numbers.
-        └── farmer.yml          Farmer numbers.
+        ├── config.yml          Main game numbers (commented master list).
+        ├── animals/chicken.yml Chicken numbers (commented master list).
+        └── farmer.yml          Farmer numbers (commented master list).
 ```
 
 ### The manifest.json rule
@@ -92,7 +153,35 @@ Full steps are in [SETUP.md](SETUP.md). Short version:
 
 ## How to change the game without touching code
 
-Edit the numbers in `src/main/resources/config.yml`, `src/main/resources/animals/chicken.yml`, or `src/main/resources/farmer.yml`. Every option is on its own line, with a comment above it explaining what it does and listing its default value. Save, restart the server, done.
+Edit the numbers in the **live JSON files on the server** —
+`config.json`, `chicken.json` and `farmer.json` in the plugin's data
+folder (the folder is printed in the server log when Haywire starts).
+Then restart the server. The full explanation, including the
+key-by-key mapping and where the live files are, is in
+[docs/CONFIG.md](docs/CONFIG.md).
+
+The commented files in this repo — `src/main/resources/config.yml`,
+`src/main/resources/animals/chicken.yml` and
+`src/main/resources/farmer.yml` — are the human-readable master list
+of the same numbers: every option on its own line, with a comment
+above it explaining what it does and listing its default value. Keep
+them in sync with any change you make to the live JSON files. Changing
+only a `.yml` file does **not** change the game, because Hytale reads
+the JSON files, not the YAML ones.
+
+## Solo testing with dummies
+
+Testing alone? The lobby needs 4 players to start, but you can fill
+the empty seats with test dummies (operator only):
+
+```
+/haywiredummy add animal 3
+/haywiredummy add farmer 1
+```
+
+Dummies count toward the minimum, trigger the countdown, and get a
+role — then do nothing in-game and earn no points. Full walkthrough:
+[docs/TESTING.md](docs/TESTING.md).
 
 ## Contributing
 

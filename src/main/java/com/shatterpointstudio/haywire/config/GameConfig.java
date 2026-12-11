@@ -1,5 +1,9 @@
 package com.shatterpointstudio.haywire.config;
 
+import com.hypixel.hytale.codec.Codec;
+import com.hypixel.hytale.codec.KeyedCodec;
+import com.hypixel.hytale.codec.builder.BuilderCodec;
+
 // GameConfig — the main game's settings, in code form.
 // ====================================================
 // BEGINNER NOTE — what is this file?
@@ -17,12 +21,120 @@ package com.shatterpointstudio.haywire.config;
 // hunting through every game file. It also means a typo in a number
 // is caught in one obvious place.
 //
-// STATUS: scaffold only. These fields hold the plan's locked numbers
-// as defaults, but nothing loads config.yml into them yet. That
-// loading step is a later task, and it will use Hytale's config API
-// once we have verified exactly how it works in 0.7.7. We are NOT
-// inventing a config-loading call here — that would be fake code.
+// HOW THE LIVE CONFIG WORKS (verified against the real 0.7.7 JAR):
+// Hytale does NOT read config.yml directly. Hytale's own config
+// system reads and writes JSON files, through the CODEC below.
+//   - CODEC is a BuilderCodec: a list that tells Hytale, for every
+//     field, "the JSON key is X, the type is Y, here is how to read
+//     it into this field and how to write it back out".
+//   - Keys must start with a capital letter in Hytale 0.7.7 —
+//     "TimerMinutes", not "timer_minutes". A lowercase key throws
+//     an error when the file loads. That is why the JSON keys look
+//     different from the snake_case keys in config.yml.
+//   - HaywirePlugin registers this codec with Hytale's withConfig()
+//     (verified: PluginBase.withConfig(String, BuilderCodec) exists
+//     in 0.7.7, and it only works before setup()). Hytale then loads
+//     the file during preLoad(), and creates it from these defaults
+//     if it does not exist yet.
+//   - The live file on the server is config.json, in the plugin's
+//     data folder. The commented config.yml in this repo is the
+//     human-readable master list of the same numbers — see
+//     docs/CONFIG.md for the full explanation and the key-by-key
+//     mapping. If you change a number, change it in the live JSON
+//     file on the server (and keep config.yml in sync in the repo).
+//   - The same pattern is used for ChickenConfig (chicken.json) and
+//     FarmerConfig (farmer.json).
+//
+// The fields below are public on purpose, so the CODEC lambdas and
+// the game code can read and write them directly. A beginner reading
+// the code can see every setting in one place.
 public final class GameConfig {
+
+    // The codec Hytale uses to load and save this config as JSON.
+    // Each .append() adds one setting: its JSON key, its type, a
+    // "setter" (how to put the loaded value into the field) and a
+    // "getter" (how to read the field back out when saving).
+    // .add() finishes one field; .build() finishes the whole codec.
+    // The field values below are the defaults Hytale uses when the
+    // JSON file does not exist yet — they match config.yml exactly.
+    public static final BuilderCodec<GameConfig> CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
+            .append(new KeyedCodec<>("TimerMinutes", Codec.INTEGER),
+                    (config, value) -> config.timerMinutes = value,
+                    config -> config.timerMinutes)
+            .add()
+            .append(new KeyedCodec<>("MinAnimals", Codec.INTEGER),
+                    (config, value) -> config.minAnimals = value,
+                    config -> config.minAnimals)
+            .add()
+            .append(new KeyedCodec<>("MaxAnimals", Codec.INTEGER),
+                    (config, value) -> config.maxAnimals = value,
+                    config -> config.maxAnimals)
+            .add()
+            .append(new KeyedCodec<>("ScrambleSeconds", Codec.INTEGER),
+                    (config, value) -> config.scrambleSeconds = value,
+                    config -> config.scrambleSeconds)
+            .add()
+            .append(new KeyedCodec<>("RescueHoldSeconds", Codec.INTEGER),
+                    (config, value) -> config.rescueHoldSeconds = value,
+                    config -> config.rescueHoldSeconds)
+            .add()
+            .append(new KeyedCodec<>("LobbyCountdownSeconds", Codec.INTEGER),
+                    (config, value) -> config.lobbyCountdownSeconds = value,
+                    config -> config.lobbyCountdownSeconds)
+            .add()
+            .append(new KeyedCodec<>("LobbyCountdownFullSeconds", Codec.INTEGER),
+                    (config, value) -> config.lobbyCountdownFullSeconds = value,
+                    config -> config.lobbyCountdownFullSeconds)
+            .add()
+            .append(new KeyedCodec<>("TaskStations3To4Animals", Codec.INTEGER),
+                    (config, value) -> config.taskStations3To4Animals = value,
+                    config -> config.taskStations3To4Animals)
+            .add()
+            .append(new KeyedCodec<>("TasksNeeded3To4Animals", Codec.INTEGER),
+                    (config, value) -> config.tasksNeeded3To4Animals = value,
+                    config -> config.tasksNeeded3To4Animals)
+            .add()
+            .append(new KeyedCodec<>("TaskStations5To6Animals", Codec.INTEGER),
+                    (config, value) -> config.taskStations5To6Animals = value,
+                    config -> config.taskStations5To6Animals)
+            .add()
+            .append(new KeyedCodec<>("TasksNeeded5To6Animals", Codec.INTEGER),
+                    (config, value) -> config.tasksNeeded5To6Animals = value,
+                    config -> config.tasksNeeded5To6Animals)
+            .add()
+            .append(new KeyedCodec<>("TaskStations7To8Animals", Codec.INTEGER),
+                    (config, value) -> config.taskStations7To8Animals = value,
+                    config -> config.taskStations7To8Animals)
+            .add()
+            .append(new KeyedCodec<>("TasksNeeded7To8Animals", Codec.INTEGER),
+                    (config, value) -> config.tasksNeeded7To8Animals = value,
+                    config -> config.tasksNeeded7To8Animals)
+            .add()
+            .append(new KeyedCodec<>("TaskHitsToComplete", Codec.INTEGER),
+                    (config, value) -> config.taskHitsToComplete = value,
+                    config -> config.taskHitsToComplete)
+            .add()
+            .append(new KeyedCodec<>("StruggleHitsToBreakFree", Codec.INTEGER),
+                    (config, value) -> config.struggleHitsToBreakFree = value,
+                    config -> config.struggleHitsToBreakFree)
+            .add()
+            .append(new KeyedCodec<>("PointsPerTask", Codec.INTEGER),
+                    (config, value) -> config.pointsPerTask = value,
+                    config -> config.pointsPerTask)
+            .add()
+            .append(new KeyedCodec<>("PointsPerEscape", Codec.INTEGER),
+                    (config, value) -> config.pointsPerEscape = value,
+                    config -> config.pointsPerEscape)
+            .add()
+            .append(new KeyedCodec<>("PointsPerPen", Codec.INTEGER),
+                    (config, value) -> config.pointsPerPen = value,
+                    config -> config.pointsPerPen)
+            .add()
+            .append(new KeyedCodec<>("PointsConsolationPenned", Codec.INTEGER),
+                    (config, value) -> config.pointsConsolationPenned = value,
+                    config -> config.pointsConsolationPenned)
+            .add()
+            .build();
 
     // How long a match lasts, in minutes.
     // From config.yml: timer_minutes. Default: 10. Locked in the plan.
@@ -48,7 +160,7 @@ public final class GameConfig {
     // From config.yml: lobby_countdown_seconds. Default: 60.
     public int lobbyCountdownSeconds = 60;
 
-// How many seconds the lobby countdown jumps to when the lobby fills to max players.
+    // How many seconds the lobby countdown jumps to when the lobby fills to max players.
     // From config.yml: lobby_countdown_full_seconds. Default: 10.
     public int lobbyCountdownFullSeconds = 10;
 
@@ -98,5 +210,145 @@ public final class GameConfig {
     // Small consolation points for a penned animal at the end of a game,
     // so losing sucks less. Draft for now.
     // From config.yml: points_consolation_penned. Default: 25.
+    // The plan agreed on a small consolation but never picked a number —
+    // 25 is a starting guess, not a locked value.
     public int pointsConsolationPenned = 25;
+
+    // How many task stations the map should have for this many animals.
+    // This is the scaling table from the plan, in code form, so the
+    // task system (a later piece) and the match-start log can ask for
+    // it instead of copying the numbers in three different places.
+    // 3-4 animals -> 4 stations, 5-6 -> 5, 7-8 -> 6.
+    public int taskStationsForAnimalCount(int animalCount) {
+        if (animalCount <= 4) {
+            return taskStations3To4Animals;
+        }
+        if (animalCount <= 6) {
+            return taskStations5To6Animals;
+        }
+        return taskStations7To8Animals;
+    }
+
+    // How many completed tasks fill the damage meter for this many animals.
+    // Same scaling table: 3-4 animals -> need 3, 5-6 -> need 4, 7-8 -> need 5.
+    // There is always one spare station, so the farmer cannot camp them all.
+    public int tasksNeededForAnimalCount(int animalCount) {
+        if (animalCount <= 4) {
+            return tasksNeeded3To4Animals;
+        }
+        if (animalCount <= 6) {
+            return tasksNeeded5To6Animals;
+        }
+        return tasksNeeded7To8Animals;
+    }
+
+    // Total players in a full match: 1 farmer + maxAnimals animals.
+    // From the plan: maximum 9 total (8 animals + 1 farmer).
+    public int maxTotalPlayers() {
+        return maxAnimals + 1;
+    }
+
+    // Total players needed to start a match: 1 farmer + minAnimals animals.
+    // From the plan: minimum 4 total (3 animals + 1 farmer).
+    public int minTotalPlayers() {
+        return minAnimals + 1;
+    }
+
+    // How many animals must escape for the animals to win: OVER half.
+    // From the plan: 8 animals need 5 escapes, 7 animals need 4.
+    // (animalCount / 2) + 1 gives exactly that for both even and odd counts.
+    public int escapesNeededToWin(int animalCount) {
+        return animalCount / 2 + 1;
+    }
+
+    // Clamp every number into a range that cannot break the game, in
+    // case someone types a silly value into the JSON config file
+    // (for example, a 0-second timer, or a negative number of animals).
+    // This runs once in HaywirePlugin.setup(), right after loading.
+    // It does NOT fix the file on disk — it only fixes the values in
+    // memory for this run, so a bad edit cannot crash a match. The
+    // file itself should be corrected by hand (see docs/CONFIG.md).
+    public void clampToSaneRanges() {
+        if (timerMinutes < 1) {
+            timerMinutes = 1;
+        }
+        if (timerMinutes > 60) {
+            timerMinutes = 60;
+        }
+        if (minAnimals < 1) {
+            minAnimals = 1;
+        }
+        if (minAnimals > 8) {
+            minAnimals = 8;
+        }
+        if (maxAnimals < minAnimals) {
+            maxAnimals = minAnimals;
+        }
+        if (maxAnimals > 8) {
+            maxAnimals = 8;
+        }
+        if (scrambleSeconds < 0) {
+            scrambleSeconds = 0;
+        }
+        if (scrambleSeconds > 120) {
+            scrambleSeconds = 120;
+        }
+        if (rescueHoldSeconds < 1) {
+            rescueHoldSeconds = 1;
+        }
+        if (lobbyCountdownSeconds < 5) {
+            lobbyCountdownSeconds = 5;
+        }
+        if (lobbyCountdownFullSeconds < 1) {
+            lobbyCountdownFullSeconds = 1;
+        }
+        if (lobbyCountdownFullSeconds > lobbyCountdownSeconds) {
+            lobbyCountdownFullSeconds = lobbyCountdownSeconds;
+        }
+        if (taskStations3To4Animals < 1) {
+            taskStations3To4Animals = 1;
+        }
+        if (tasksNeeded3To4Animals < 1) {
+            tasksNeeded3To4Animals = 1;
+        }
+        if (tasksNeeded3To4Animals > taskStations3To4Animals) {
+            tasksNeeded3To4Animals = taskStations3To4Animals;
+        }
+        if (taskStations5To6Animals < 1) {
+            taskStations5To6Animals = 1;
+        }
+        if (tasksNeeded5To6Animals < 1) {
+            tasksNeeded5To6Animals = 1;
+        }
+        if (tasksNeeded5To6Animals > taskStations5To6Animals) {
+            tasksNeeded5To6Animals = taskStations5To6Animals;
+        }
+        if (taskStations7To8Animals < 1) {
+            taskStations7To8Animals = 1;
+        }
+        if (tasksNeeded7To8Animals < 1) {
+            tasksNeeded7To8Animals = 1;
+        }
+        if (tasksNeeded7To8Animals > taskStations7To8Animals) {
+            tasksNeeded7To8Animals = taskStations7To8Animals;
+        }
+        if (taskHitsToComplete < 1) {
+            taskHitsToComplete = 1;
+        }
+        if (struggleHitsToBreakFree < 1) {
+            struggleHitsToBreakFree = 1;
+        }
+        if (pointsPerTask < 0) {
+            pointsPerTask = 0;
+        }
+        if (pointsPerEscape < 0) {
+            pointsPerEscape = 0;
+        }
+        if (pointsPerPen < 0) {
+            pointsPerPen = 0;
+        }
+        if (pointsConsolationPenned < 0) {
+            pointsConsolationPenned = 0;
+        }
+    }
 }
