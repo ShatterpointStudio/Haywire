@@ -503,7 +503,7 @@ public class HaywirePlugin extends JavaPlugin {
             worldBridge.resetAllCameras();
             worldBridge.releaseAllCarryEffects();
         }
-        logInfo("Haywire shutting down — ticks stopped, dummy bodies removed, morphs stripped, cameras reset, carry effects released, hold-blocks returned, nothing to save yet.");
+        logInfo("Haywire shutting down — ticks stopped, dummy bodies removed, morphs stripped, cameras reset, carry effects released, hold pose stopped, nothing to save yet.");
     }
 
     // Getters, so later pieces (pad detection, tasks, pens) can reach

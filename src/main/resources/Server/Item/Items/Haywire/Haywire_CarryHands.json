@@ -1,5 +1,5 @@
 {
-  "$Comment": "Farmer carry-hands: Block animation set (hold pose, confirmed live with cobblestone), DrawType Empty so nothing renders - no visible block. Empty-block pattern from EntitysRealm LeverGlow/ExitVolume. Interactions are grab/drop so clicks keep working while held.",
+  "$Comment": "UNUSED since 2026-12-11: the farmer hold pose is now played directly as an animation (WorldBridge.playHoldPose), so this item is never given to anyone and never appears in a player's inventory. The file is kept only because Haywire's snapshot pushes cannot delete files from GitHub; it is safe to delete this file (and its haywire.lang name line) in the GitHub UI.",
   "TranslationProperties": {
     "Name": "server.items.Haywire_CarryHands.name"
   },

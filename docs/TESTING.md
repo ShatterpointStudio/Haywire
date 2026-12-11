@@ -418,13 +418,18 @@ farmer wins on the spot.
   animal is also frozen (an effect) so they cannot run away;
   pressing the dismount key does not free them — struggle is
   the way out. **The farmer's arms play the hold-a-block pose**
-  (arms out in front) for the whole carry: they are handed an
-  invisible Haywire item with the "Block" animation set — the
-  pose plays, but **no block is visible**, just the chicken in
-  their hands. When the carry ends — drop, pen, break-free,
-  match end, or shutdown — the item is taken back and whatever
-  was in that hotbar slot before (and whichever slot was active
-  before) is put back exactly. If the chicken appears BEHIND
+  (arms out in front) for the whole carry: the "Block"
+  animation set is played directly on the farmer — **no item
+  is put in their inventory at all**, and no block is visible,
+  just the chicken in their hands. (An earlier version handed
+  them an invisible item; it showed in the inventory, so that
+  solution was scrapped.) When the carry ends — drop, pen,
+  break-free, match end, or shutdown — the pose stops and
+  their arms return to normal; their inventory was never
+  touched. The log prints the "Block" set's animation names
+  once on the first grab ("'Block' animation set entries:
+  ...") and which one is playing as the pose — send that line
+  if the pose does not show. If the chicken appears BEHIND
   the farmer, or not in view in first person, say so — the
   hand offset is a first guess that may need flipping/tuning.
   The farmer moves slower while carrying (0.75 by default,
@@ -735,9 +740,16 @@ than guessed.
     floating at your feet. Walk, turn, and run: the chicken
     should ride smoothly with you, turning when you turn. If
     it appears behind you instead, say so — the hand offset
-    sign may need flipping. When you pen the chicken (or
-    right-click / press G), your arms and hotbar should be
-    back exactly as they were. **Check the mouse clicks:**
+    sign may need flipping. **Check your inventory while
+    carrying: there should be NO Haywire item in it** — the
+    pose is played as an animation, not given as an item.
+    **Check the log while carrying: it should NOT repeat
+    "dismounted itself"** — that line may appear at most once
+    per carry, and the chicken should follow you the whole
+    time. When you pen the chicken (or right-click / press
+    G), your arms should be back to normal and your inventory
+    exactly as it was. Dropping a dummy should set it down
+    at your feet, not snap it back to where you grabbed it. **Check the mouse clicks:**
     left-click near a dummy chicken should grab it, and
     right-click while carrying should set it down (Q/G are
     fallbacks). **Check the dummy walking, too:** before you
@@ -821,7 +833,10 @@ the final gameplay input: the final input is the F key, once it
 is confirmed working live.
 
 **Carry wiggle check:** while carried, the chicken should flap
-(FleePAssive animation). The log prints the carried animal's
+(FlyIdle animation — Alayna asked to try it first to
+compare with the FleePAssive flap; the log line "carried
+animal wiggle playing (...)" says which one was chosen).
+The log prints the carried animal's
 animation set names once ("carried animal animation sets: ...")
 and which wiggle is playing. If it rides still, send that log
 line — there is no entity-tool grab animation server-side, so

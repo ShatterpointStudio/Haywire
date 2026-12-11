@@ -1,6 +1,5 @@
 package com.shatterpointstudio.haywire.world;
 
-import com.hypixel.hytale.builtin.mounts.MountedByComponent;
 import com.hypixel.hytale.builtin.mounts.MountedComponent;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
@@ -26,11 +25,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.EventTitleUtil;
 import com.hypixel.hytale.protocol.ClientCameraView;
 import com.hypixel.hytale.protocol.packets.camera.SetServerCamera;
-import com.hypixel.hytale.protocol.packets.inventory.SetActiveSlot;
-import com.hypixel.hytale.server.core.inventory.ActiveSlotInventoryComponent;
-import com.hypixel.hytale.server.core.inventory.InventoryComponent;
-import com.hypixel.hytale.server.core.inventory.ItemStack;
-import com.hypixel.hytale.server.core.inventory.container.ItemContainer;
+import com.hypixel.hytale.server.core.asset.type.itemanimation.config.ItemPlayerAnimations;
 import com.hypixel.hytale.protocol.packets.interface_.EventTitleStyle;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.CameraTracker;
@@ -94,8 +89,7 @@ import java.util.function.Consumer;
 //   5. PENS (pollPens, once a second, plus onPenEvents): watch
 //      the farmer carrying an animal into the coop (penning is
 //      automatic on arrival), watch free animals holding F at
-//      the coop to rescue penned teammates, glue a carried
-//      animal to the farmer so they travel together, and turn
+//      the coop to rescue penned teammates, and turn
 //      pen events (grab, drop, pen, break-free, struggle
 //      windows, rescue) into chat, HUD prompts and effects.
 //      The grab itself arrives two ways — a left-click through
@@ -218,9 +212,9 @@ import java.util.function.Consumer;
 //     BY HAND (see the comments in each effect file, and
 //     docs/CONFIG.md). If an effect asset ever fails to load,
 //     the log says so once and the match still runs — and a
-//     carried animal is ALSO glued to the farmer by a
-//     corrective teleport every second, so a missing freeze
-//     never breaks the carry.
+//     carried animal rides the farmer as a mount passenger
+//     (see mountCarry), so a missing freeze never breaks the
+//     carry — the mount lock holds them, not the freeze.
 //   - THE STRUGGLE PROMPT REUSES THE TASK HUD. A carried
 //     animal's skill-check windows run on the same clock as the
 //     task stations (3s idle, 2s open), and the prompt is the
@@ -365,6 +359,22 @@ public final class WorldBridge implements MatchListener {
     private String mountedAnimalId = null;
     private String mountedFarmerId = null;
 
+    // Mount re-assert guard (live bug 2026-12-11): if the
+    // engine keeps removing the mount, re-asserting it on
+    // every 50 ms fast tick spammed the log 1,044 times in
+    // one carry and churned the client. So: the dismount log
+    // fires at most ONCE per carry, re-asserts are capped,
+    // and after the cap Haywire stops re-asserting for this
+    // carry (the animal is still carried in game logic —
+    // pen/drop/struggle all still work — it just is not
+    // riding). A genuine dismount-key press costs one
+    // re-assert, so the cap never bites in normal play.
+    private int mountReasserts = 0;
+    private boolean mountDismountLogged = false;
+    private boolean mountGivenUp = false;
+    private boolean mountFailureLogged = false;
+    private int mountRetryCooldownTicks = 0;
+
     // Farmer click override: the farmer whose Primary/Secondary
     // interactions Haywire replaced for the match (see
     // setFarmerClicks), and what they were before, so match
@@ -383,20 +393,28 @@ public final class WorldBridge implements MatchListener {
     // dummies are props, not players, and wear no effects.
     private final Set<String> carryEffectPlayers = new HashSet<>();
 
-    // HOLD-BLOCK — what the farmer holds while carrying an
-    // animal (see giveHoldBlock / takeHoldBlock, by the pen
-    // effects). Farmer UUID string -> what was in their hand
-    // before the carry, so it can be put back exactly when the
-    // carry ends. Forgotten at match end and shutdown (see
-    // releaseAllCarryEffects), so a stale entry can never make
-    // a later carry take back the wrong item.
-    private final Map<String, HoldBlockState> holdBlockByFarmer = new HashMap<>();
+    // HOLD POSE — the farmer whose arms are in the hold pose
+    // right now (see playHoldPose / stopHoldPose, by the pen
+    // effects), or null. The pose is played directly as an
+    // animation — NO item is put in the farmer's inventory
+    // (Alayna, 2026-12-11: the invisible item showed in the
+    // inventory and that is not acceptable). The fast tick
+    // re-plays it about once a second while a carry is
+    // active, so players who walk into view mid-carry see it
+    // too. Forgotten at match end and shutdown (see
+    // releaseAllCarryEffects).
+    private String holdPoseFarmerId = null;
+    private long holdPoseLastPlayedMs = 0;
 
-    // Have we already warned that the hold-block item could not
-    // be given? A bad item id must log ONCE, like a bad dummy
-    // model id, and the match must still work — the farmer just
-    // carries without the hold pose.
-    private boolean warnedHoldBlock;
+    // The animation name inside the vanilla "Block" set that
+    // is the hold pose, discovered from the asset at first
+    // grab and cached (see discoverHoldPoseAnimation). The
+    // names are not in the server JAR — they live in the
+    // base game assets — so they are read at runtime and
+    // logged once, like the carry wiggle set names.
+    private String holdPoseAnimationName = null;
+    private boolean holdPoseDiscoveryLogged = false;
+    private boolean warnedHoldPose = false;
 
     // Lobby world names we already warned about, so a missing world
     // logs once instead of once a second, every second, forever.
@@ -700,16 +718,10 @@ public final class WorldBridge implements MatchListener {
     // the LOBBY or during the SCRAMBLE, and nothing left to carry
     // after the match ends.
     //
-    // WHAT IT DOES, in order:
-    //   1. GLUE: if the farmer is carrying a real animal, and
-    //      that animal is further than GRAB_RANGE (3 blocks)
-    //      from the farmer, teleport them back to the farmer.
-    //      The freeze effect (Haywire_Carry_Freeze) should stop
-    //      them moving at all, but the glue is the safety net
-    //      for a missing effect or a knockback — a carried
-    //      animal must never be left behind. A carried DUMMY is
-    //      glued the same way, through DummySpawner.
-    //   2. PEN ARRIVAL: if the farmer is carrying someone and is
+    // WHAT IT DOES, in order (the carry itself is the mount
+    // lock on the fast tick — see carryTick — never teleport
+    // glue; Alayna scrapped nudging entirely):
+    //   1. PEN ARRIVAL: if the farmer is carrying someone and is
     //      standing in the coop's circle, pen the animal (the
     //      penning is automatic on arrival — no extra key). If
     //      the coop was never set, nothing is penned, and the
@@ -744,8 +756,8 @@ public final class WorldBridge implements MatchListener {
         String carriedId = penManager.carriedAnimalId();
         org.joml.Vector3d penPosition = config.penPosition();
         // The farmer's position, once — every step below needs it.
-        // A missing farmer (logged out mid-match) means no glue,
-        // no pen arrival, and no rescue progress is lost — the
+        // A missing farmer (logged out mid-match) means no pen
+        // arrival, and no rescue progress is lost — the
         // rescue tick below still runs with whoever is holding.
         PlayerRef farmerRef = null;
         org.joml.Vector3d farmerPosition = null;
@@ -849,13 +861,28 @@ public final class WorldBridge implements MatchListener {
         }
         dummySpawner.refreshNpcPositions();
         String carriedId = game.getPenManager().carriedAnimalId();
+        if (carriedId != null) {
+            // Keep the farmer's hold pose alive (throttled to
+            // about once a second inside playHoldPose). This
+            // is an animation packet, not movement nudging —
+            // it never moves the chicken.
+            playHoldPose(game.getFarmerId());
+        }
         if (carriedId != null && carriedId.equals(mountedAnimalId)) {
-            assertMount();
-        } else if (carriedId != null && mountedAnimalId == null) {
-            // Mounting failed at grab time (logged there): try
-            // again rather than nudging — a carried animal must
-            // ride smoothly or not at all.
-            mountCarry(game.getFarmerId(), carriedId);
+            if (!mountGivenUp) {
+                assertMount();
+            }
+        } else if (carriedId != null && mountedAnimalId == null && !mountGivenUp) {
+            // Mounting failed at grab time (logged once there):
+            // retry about once a second rather than every
+            // 50 ms, and never by nudging — a carried animal
+            // must ride smoothly or not at all.
+            if (mountRetryCooldownTicks > 0) {
+                mountRetryCooldownTicks--;
+            } else {
+                mountRetryCooldownTicks = 20;
+                mountCarry(game.getFarmerId(), carriedId);
+            }
         }
     }
 
@@ -993,16 +1020,16 @@ public final class WorldBridge implements MatchListener {
                         }
                         if (game.isDummy(event.animalId())) {
                             // A dummy body has no freeze effect to
-                            // apply — just glue it to the farmer
-                            // now (the once-a-second poll keeps it
-                            // glued). The farmer still slows down
-                            // for carrying a dummy (below): a
-                            // carry is a carry, test or not.
+                            // apply. Held state stops its wander;
+                            // mountCarry below puts it in the
+                            // farmer's hands. Do NOT teleport it
+                            // to the farmer here: a Teleport
+                            // component on a mounted entity makes
+                            // the engine remove the mount. The
+                            // farmer still slows down for carrying
+                            // a dummy (below): a carry is a carry,
+                            // test or not.
                             dummySpawner.setBodyState(event.animalId(), DummySpawner.STATE_HELD);
-                            org.joml.Vector3d farmerPosition = playerPosition(event.farmerId());
-                            if (farmerPosition != null) {
-                                dummySpawner.moveBodyTo(event.animalId(), farmerPosition);
-                            }
                         } else {
                             sendToPlayer(event.animalId(), "Haywire: the farmer grabbed you! "
                                     + "Struggle — press F when the STRUGGLE! prompt shows. "
@@ -1010,18 +1037,21 @@ public final class WorldBridge implements MatchListener {
                             applyEffect(event.animalId(), CARRY_FREEZE_EFFECT_ID);
                         }
                         applyEffect(event.farmerId(), CARRY_SLOW_EFFECT_ID);
-                        // Hold pose: hand the farmer the
-                        // invisible carry-hands item while they carry
-                        // (see giveHoldBlock). The chicken is
-                        // riding in their hands (mountCarry), so
-                        // the pose and the chicken move together.
-                        giveHoldBlock(event.farmerId());
+                        // Hold pose: play the hold-a-block
+                        // animation on the farmer while they
+                        // carry (see playHoldPose) — directly,
+                        // with no item in their inventory. The
+                        // chicken is riding in their hands
+                        // (mountCarry), so the pose and the
+                        // chicken move together.
+                        playHoldPose(event.farmerId());
                         // The chicken rides in the farmer's hands
                         // as a passenger (see mountCarry) — the
                         // client moves it with the farmer every
                         // frame, so it is smooth and visible in
-                        // first person. Teleport glue is only
-                        // the fallback if mounting fails.
+                        // first person. There is no teleport
+                        // fallback if mounting fails — the fast
+                        // tick retries the mount instead.
                         mountCarry(event.farmerId(), event.animalId());
                     }
                     case DROPPED -> {
@@ -1041,6 +1071,7 @@ public final class WorldBridge implements MatchListener {
                             dummySpawner.setBodyState(event.animalId(), DummySpawner.STATE_WANDER);
                         }
                         removeCarryEffects(event.farmerId(), event.animalId());
+                        placeDummyAtFarmer(event.farmerId(), event.animalId());
                     }
                     case PENNED -> {
                         // The farmer walked a carried animal into
@@ -1082,6 +1113,7 @@ public final class WorldBridge implements MatchListener {
                             dummySpawner.setBodyState(event.animalId(), DummySpawner.STATE_WANDER);
                         }
                         removeCarryEffects(event.farmerId(), event.animalId());
+                        placeDummyAtFarmer(event.farmerId(), event.animalId());
                     }
                     case STRUGGLE_WINDOW_OPENED -> {
                         // The carried animal's skill-check window
@@ -2007,25 +2039,18 @@ public final class WorldBridge implements MatchListener {
     // How close the farmer must be to an animal to grab them with
     // Q (the Haywire_Pickup action), in blocks. 3 blocks: close
     // enough that the farmer has to actually reach the animal, far
-    // enough that lag does not make grabs impossible. The same
-    // distance is used for the carry glue: a carried animal
-    // further than this from the farmer is teleported back to
-    // them (see pollPens).
+    // enough that lag does not make grabs impossible.
     private static final double GRAB_RANGE = 3.0;
 
-    // CARRY-HANDS — the item the farmer holds while carrying
-    // an animal, so their arms use the in-game hold-a-block
-    // pose (see giveHoldBlock). The pose is driven by the HELD
-    // ITEM's animation set: "PlayerAnimationsId": "Block" is
-    // arms out in front, item in both hands. Vanilla
-    // cobblestone proved the pose plays live (2026-12-11), but
-    // Alayna does not want the visible block — so this is a
-    // Haywire-owned item with the same "Block" set and NO
-    // model or texture, so nothing renders in the hands, just
-    // the pose and the chicken riding in them (see mountCarry).
-    // EntitysRealm ships a no-model Block item the same way.
-    private static final String HOLD_BLOCK_ITEM_ID = "Haywire_CarryHands";
-
+    // HOLD POSE — the vanilla item-animation set whose idle
+    // animation is arms out in front, holding a block in both
+    // hands. Every vanilla block item references it via
+    // "PlayerAnimationsId": "Block", and cobblestone proved
+    // the pose plays live (2026-12-11). Haywire plays the set
+    // directly (see playHoldPose) instead of handing the
+    // farmer an item, so nothing ever appears in their
+    // inventory.
+    private static final String HOLD_POSE_ANIMATION_SET = "Block";
 
     // Where a carried animal rides as the farmer's passenger
     // (see mountCarry): 0.7 blocks in front of the farmer and
@@ -2036,6 +2061,15 @@ public final class WorldBridge implements MatchListener {
     // a held item renders.
     static final float CARRY_MOUNT_FORWARD = -0.7f;
     static final float CARRY_MOUNT_HEIGHT = 1.2f;
+
+    // How many times the fast tick will put a dismounted
+    // animal back in the farmer's hands during one carry
+    // before giving up (see assertMount). A real player
+    // pressing the dismount key costs one re-assert each, so
+    // 30 is generous; an engine that keeps ejecting the
+    // mount hits the cap in about a second and a half and
+    // then stops — no log spam, no client churn.
+    public static final int MAX_MOUNT_REASSERTS = 30;
 
 
     // Turn one animal player into a chicken for the round. Only
@@ -2363,16 +2397,18 @@ public final class WorldBridge implements MatchListener {
     // the freeze off the animal, the carry slow and the struggle
     // slow off the farmer. Called when the animal is dropped,
     // penned, or breaks free (see onPenEvents), and at match end.
-    // The hold-block item comes off here too (see takeHoldBlock):
-    // a carry ending for any reason must give the farmer their
-    // own hotbar back.
+    // The hold pose stops here too (see stopHoldPose): a
+    // carry ending for any reason must give the farmer their
+    // normal arms back. No inventory item was ever given.
     // MOUNT-CARRY — the carried chicken rides in the farmer's
     // hands as a PASSENGER, using Hytale's own mount system
     // (the same mechanism as riding a horse or sitting in a
     // boat). Verified in the 0.8.0 JAR: MountedComponent
     // .forEntity(mount, seat, anchorNode, attachmentOffset,
-    // Passenger) on the rider + MountedByComponent on the
-    // mount; a null anchor node with a raw offset is a
+    // Passenger) on the rider ONLY — the engine creates
+    // MountedByComponent on the mount and adds the passenger
+    // itself (see the warning in mountCarry); a null anchor
+    // node with a raw offset is a
     // supported path, and the client then positions the rider
     // from the mount every frame. That is why this is smooth
     // where teleport glue never could be: Teleport has no
@@ -2394,26 +2430,39 @@ public final class WorldBridge implements MatchListener {
         }
         mountedAnimalId = animalId;
         mountedFarmerId = farmerId;
+        mountReasserts = 0;
+        mountDismountLogged = false;
         world.execute(() -> {
             try {
                 Ref<EntityStore> farmerEntity = farmerRef.getReference();
                 Ref<EntityStore> animalEntity = carriedEntityRef(animalId);
                 if (farmerEntity == null || !farmerEntity.isValid()
                         || animalEntity == null || !animalEntity.isValid()) {
-                    log.accept("Haywire: could not mount the carried animal in the farmer's hands"
-                            + " — the fast tick will retry mounting.");
+                    if (!mountFailureLogged) {
+                        mountFailureLogged = true;
+                        log.accept("Haywire: could not mount the carried animal in the farmer's hands"
+                                + " — the fast tick will retry mounting (about once a second).");
+                    }
                     mountedAnimalId = null;
                     mountedFarmerId = null;
                     return;
                 }
                 Store<EntityStore> store = farmerEntity.getStore();
-                MountedByComponent passengers = store.getComponent(
-                        farmerEntity, MountedByComponent.getComponentType());
-                if (passengers == null) {
-                    passengers = new MountedByComponent();
-                    store.putComponent(farmerEntity, MountedByComponent.getComponentType(), passengers);
-                }
-                passengers.addPassenger(animalEntity);
+                // ONLY the MountedComponent goes on the animal.
+                // Do NOT create MountedByComponent on the farmer
+                // and do NOT addPassenger by hand: the engine's
+                // mount-tracking system does both itself when
+                // MountedComponent is added, and it first checks
+                // whether the seat is already occupied by
+                // scanning the farmer's passenger list. Haywire
+                // used to pre-add the chicken to that list, so
+                // the engine found the chicken itself in seat 1,
+                // decided the seat was taken, and removed the
+                // mount in the same tick — every tick, forever
+                // (live log 2026-12-11: 1,044 "dismounted
+                // itself" lines, chicken never followed). The
+                // vanilla mount interaction only ever adds
+                // MountedComponent; so do we.
                 store.putComponent(animalEntity, MountedComponent.getComponentType(),
                         MountedComponent.forEntity(farmerEntity, 1, null,
                                 new org.joml.Vector3f(0f, CARRY_MOUNT_HEIGHT, CARRY_MOUNT_FORWARD),
@@ -2421,8 +2470,11 @@ public final class WorldBridge implements MatchListener {
                 playCarryWiggle(store, animalEntity, animalId);
                 log.accept("Haywire: carried animal is riding in the farmer's hands (mount).");
             } catch (RuntimeException error) {
-                log.accept("Haywire: mounting the carried animal failed (" + error
-                        + ") — the fast tick will retry mounting.");
+                if (!mountFailureLogged) {
+                    mountFailureLogged = true;
+                    log.accept("Haywire: mounting the carried animal failed (" + error
+                            + ") — the fast tick will retry mounting (about once a second).");
+                }
                 mountedAnimalId = null;
                 mountedFarmerId = null;
             }
@@ -2445,15 +2497,18 @@ public final class WorldBridge implements MatchListener {
     // model (checked: EntityToolAction is only Remove/Clone/
     // Freeze, no Grab/Held/Wiggle set exists) — what Alayna
     // sees in creative is client-side. Closest verified
-    // candidate is the chicken's own FleePAssive set (flavor
-    // wing-flap; exact spelling from the model catalog),
+    // candidate is the chicken's own FlyIdle set (Alayna
+    // asked to try it first, 2026-12-11, to compare with the
+    // FleePAssive flap that was confirmed working live;
+    // FleePAssive stays as the first fallback. Exact
+    // spellings from her live log's animation set list),
     // played on AnimationSlot.ServerAction (the slot vanilla
     // PlayAnimationEffect uses) via AnimationUtils, which
     // validates the id against the model's animation sets.
     // The set names are logged once at first grab so the live
-    // log shows the exact 0.8.0 list if FleePAssive is absent.
+    // log shows the exact 0.8.0 list if FlyIdle is absent.
     private boolean loggedAnimationSets = false;
-    private static final String[] CARRY_WIGGLE_CANDIDATES = {"FleePAssive", "FlyIdle", "Flee", "RunPassive"};
+    private static final String[] CARRY_WIGGLE_CANDIDATES = {"FlyIdle", "FleePAssive", "Flee", "RunPassive"};
 
     private void playCarryWiggle(Store<EntityStore> store, Ref<EntityStore> animalEntity, String animalId) {
         try {
@@ -2537,18 +2592,30 @@ public final class WorldBridge implements MatchListener {
                 }
                 Store<EntityStore> store = animalEntity.getStore();
                 if (store.getComponent(animalEntity, MountedComponent.getComponentType()) == null) {
-                    MountedByComponent passengers = store.getComponent(
-                            farmerEntity, MountedByComponent.getComponentType());
-                    if (passengers == null) {
-                        passengers = new MountedByComponent();
-                        store.putComponent(farmerEntity, MountedByComponent.getComponentType(), passengers);
+                    // The mount is gone. Put it back — but
+                    // bounded and quiet (see the guard fields):
+                    // log at most once per carry, and after
+                    // MAX_MOUNT_REASSERTS give up for this carry
+                    // instead of looping forever. Only
+                    // MountedComponent is re-added; the engine
+                    // owns the passenger list (see mountCarry).
+                    if (mountReasserts >= MAX_MOUNT_REASSERTS) {
+                        mountGivenUp = true;
+                        log.accept("Haywire: the carried animal keeps dismounting — giving up "
+                                + "re-mounting for this carry. Pen, drop and struggle still work; "
+                                + "please report this log.");
+                        return;
                     }
-                    passengers.addPassenger(animalEntity);
+                    mountReasserts++;
                     store.putComponent(animalEntity, MountedComponent.getComponentType(),
                             MountedComponent.forEntity(farmerEntity, 1, null,
                                     new org.joml.Vector3f(0f, CARRY_MOUNT_HEIGHT, CARRY_MOUNT_FORWARD),
                                     MovementControllerType.Passenger));
-                    log.accept("Haywire: the carried animal dismounted itself — put back in the farmer's hands.");
+                    if (!mountDismountLogged) {
+                        mountDismountLogged = true;
+                        log.accept("Haywire: the carried animal dismounted itself — put back in the farmer's hands."
+                                + " (This logs at most once per carry.)");
+                    }
                 }
             } catch (RuntimeException ignored) {
                 // Next tick tries again.
@@ -2567,6 +2634,11 @@ public final class WorldBridge implements MatchListener {
         String farmerId = mountedFarmerId;
         mountedAnimalId = null;
         mountedFarmerId = null;
+        mountReasserts = 0;
+        mountDismountLogged = false;
+        mountGivenUp = false;
+        mountFailureLogged = false;
+        mountRetryCooldownTicks = 0;
         PlayerRef farmerRef = playerRefOf(farmerId);
         Universe universe = Universe.get();
         if (farmerRef == null || universe == null) {
@@ -2583,14 +2655,12 @@ public final class WorldBridge implements MatchListener {
                 if (animalEntity != null && animalEntity.isValid()) {
                     Store<EntityStore> store = animalEntity.getStore();
                     stopCarryWiggle(store, animalEntity, animalId);
+                    // Removing MountedComponent is enough: the
+                    // engine's mount-removal handling takes the
+                    // animal off the farmer's passenger list
+                    // itself. Never edit that list by hand (see
+                    // mountCarry for why).
                     store.tryRemoveComponent(animalEntity, MountedComponent.getComponentType());
-                    if (farmerEntity != null && farmerEntity.isValid()) {
-                        MountedByComponent passengers = store.getComponent(
-                                farmerEntity, MountedByComponent.getComponentType());
-                        if (passengers != null) {
-                            passengers.removePassenger(animalEntity);
-                        }
-                    }
                 }
             } catch (RuntimeException error) {
                 log.accept("Haywire: unmounting the carried animal failed: " + error);
@@ -2708,74 +2778,77 @@ public final class WorldBridge implements MatchListener {
         if (farmerId != null) {
             removeEffect(farmerId, CARRY_SLOW_EFFECT_ID);
             removeEffect(farmerId, STRUGGLE_SLOW_EFFECT_ID);
-            takeHoldBlock(farmerId);
+            stopHoldPose(farmerId);
         }
         if (animalId != null) {
             removeEffect(animalId, CARRY_FREEZE_EFFECT_ID);
         }
     }
 
-    // HOLD-BLOCK — the farmer holding a block while they carry
-    // an animal, so their arms use the in-game hold-a-block
-    // pose instead of hanging at their sides while a chicken
-    // floats along behind them (Alayna's request, live test
-    // 2026-12-10).
+    // HOLD POSE — the farmer's arms out in front while they
+    // carry an animal, playing the in-game hold-a-block pose
+    // (Alayna's request, live tests 2026-12-10/11).
     //
-    // HOW IT WORKS (verified against the real 0.8.0 JAR, and
-    // against the EntitysRealm reference plugin Alayna shared):
-    // the hold pose is driven by the HELD ITEM's animation set
-    // — every vanilla block item has "PlayerAnimationsId":
-    // "Block", and the client plays that set (arms out in front,
-    // item in both hands) for idle, walking and running while
-    // it is in hand. So on GRABBED, the farmer is handed the
-    // invisible Haywire_CarryHands item (same "Block" set, no
-    // model — see HOLD_BLOCK_ITEM_ID) in their hotbar, and
-    // that slot is made the active one; on DROPPED /
-    // PENNED / BROKE_FREE / match end / shutdown, the block is
-    // taken back and whatever was in that slot before — and
-    // whichever slot was active before — is put back exactly.
-    // The give/take code follows EntitysRealm's KillerKit
-    // (give/takeBack/keepActive) and its ActiveSlots helper:
-    // ItemContainer.setItemStackForSlot + ActiveSlotInventory-
-    // Component.setActiveSlot + a SetActiveSlot packet to the
-    // client, all on the farmer's world thread. Every class and
-    // method used here was checked with javap against
-    // Server-0.8.0.jar, and a failed give logs ONCE and the
-    // match still runs — the farmer just carries without the
-    // pose. If the farmer logs out mid-carry, the item stays
-    // in their hotbar; they can drop it, and the next carry
-    // overwrites the saved state instead of stacking items.
+    // HOW IT WORKS (verified against the real 0.8.0 JAR):
+    // the pose is an item-animation set, "Block" — every
+    // vanilla block item references it via
+    // "PlayerAnimationsId": "Block", and the client plays it
+    // (arms out, item in both hands) while such an item is
+    // held. The first version handed the farmer an invisible
+    // item with that set; the pose played, but the item was
+    // VISIBLE IN THE INVENTORY and Alayna rejected that
+    // (2026-12-11). There is no item flag that hides an item
+    // from the inventory (checked: the whole Item codec), so
+    // Haywire now plays the set DIRECTLY:
+    // AnimationUtils.playAnimation(farmer, AnimationSlot
+    // .Action, "Block", <animation name>, true, store) sends
+    // the PlayAnimation packet to everyone who can see the
+    // farmer, farmer included. CarryEverything (the mod
+    // Alayna shared) proves the pattern live: it plays its
+    // own looping carry set on the Action slot with empty
+    // hands, re-plays it about once a second while carrying,
+    // and stops it on release. Nothing on the server drives
+    // the held-item pose, so nothing overrides this packet;
+    // the once-a-second re-play (carryTick) covers players
+    // who walk into view mid-carry and any client-side clear
+    // from a click animation. No item ever enters the
+    // farmer's inventory, so there is nothing to take back
+    // and nothing stranded on logout.
+    //
+    // WHICH animation name inside "Block" is the hold pose?
+    // The names live in the base game assets, not the server
+    // JAR, so they are discovered at runtime from the asset
+    // (ItemPlayerAnimations.getAssetMap) and logged once —
+    // the same pattern as the carry wiggle set names. The
+    // idle entry is the pose; each entry also carries a
+    // moving variant, so one played animation covers standing
+    // and walking, exactly as when holding a block.
 
-    // What was in the farmer's hand before the carry: the
-    // hotbar slot the block went into, the item that was there
-    // (null when the slot was empty), and the slot that was
-    // active before the carry. Recorded by giveHoldBlock, used
-    // by takeHoldBlock to put everything back exactly.
-    private record HoldBlockState(short slot, ItemStack previous, byte previousActiveSlot) {
-    }
-
-    // Hand the farmer the invisible carry-hands item while they
-    // carry an animal. Safe to call twice for the same farmer
-    // (a second grab while already carrying cannot happen — the
-    // game only allows one carry at a time — but the guard is
-    // cheap insurance). A failure logs once and moves on: the
-    // carry still works, just without the hold pose.
-    private void giveHoldBlock(String farmerId) {
-        if (farmerId == null || game.isDummy(farmerId) || holdBlockByFarmer.containsKey(farmerId)) {
+    // Play (or re-play) the hold pose on the farmer. Called
+    // on GRABBED and then throttled to about once a second
+    // by carryTick while a carry is active. Safe to call for
+    // a dummy farmer (no-op — there is no player to pose).
+    // A failure logs once and moves on: the carry still
+    // works, just without the pose.
+    private void playHoldPose(String farmerId) {
+        if (farmerId == null || game.isDummy(farmerId)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (farmerId.equals(holdPoseFarmerId) && now - holdPoseLastPlayedMs < 900) {
             return;
         }
         PlayerRef farmerRef = playerRefOf(farmerId);
-        if (farmerRef == null) {
-            return;
-        }
         Universe universe = Universe.get();
-        if (universe == null) {
+        if (farmerRef == null || universe == null) {
             return;
         }
         World world = universe.getWorld(farmerRef.getWorldUuid());
         if (world == null) {
             return;
         }
+        holdPoseFarmerId = farmerId;
+        holdPoseLastPlayedMs = now;
         world.execute(() -> {
             try {
                 Ref<EntityStore> ref = farmerRef.getReference();
@@ -2786,82 +2859,117 @@ public final class WorldBridge implements MatchListener {
                 if (store == null) {
                     return;
                 }
-                InventoryComponent.Hotbar hotbar = store.getComponent(ref,
-                        InventoryComponent.Hotbar.getComponentType());
-                if (hotbar == null) {
-                    if (!warnedHoldBlock) {
-                        warnedHoldBlock = true;
-                        log.accept("Haywire: could not give the farmer a block to hold — no hotbar on their entity.");
-                    }
+                String animationName = discoverHoldPoseAnimation();
+                if (animationName == null) {
                     return;
                 }
-                ItemContainer slots = hotbar.getInventory();
-                if (slots == null) {
-                    return;
-                }
-                // First empty hotbar slot takes the block; if the
-                // hotbar is full, the active slot is borrowed
-                // instead — either way, what was there is saved
-                // and put back by takeHoldBlock.
-                short chosen = -1;
-                ItemStack previous = null;
-                for (short slot = 0; slot < slots.getCapacity(); slot++) {
-                    ItemStack stack = slots.getItemStack(slot);
-                    if (stack == null || stack.isEmpty()) {
-                        chosen = slot;
-                        previous = null;
-                        break;
-                    }
-                }
-                if (chosen < 0) {
-                    chosen = hotbar.getActiveSlot();
-                    previous = slots.getItemStack(chosen);
-                }
-                byte previousActiveSlot = hotbar.getActiveSlot();
-                if (!slots.setItemStackForSlot(chosen, new ItemStack(HOLD_BLOCK_ITEM_ID, 1)).succeeded()) {
-                    if (!warnedHoldBlock) {
-                        warnedHoldBlock = true;
-                        log.accept("Haywire: could not give the farmer a '" + HOLD_BLOCK_ITEM_ID
-                                + "' to hold — the item id may not exist on this server. They carry without the hold pose.");
-                    }
-                    return;
-                }
-                hotbar.setActiveSlot((byte) chosen, ref, store);
-                PlayerRef self = store.getComponent(ref, PlayerRef.getComponentType());
-                if (self != null) {
-                    self.getPacketHandler().writeNoCache(new SetActiveSlot(hotbar.getSectionId(), chosen));
-                }
-                holdBlockByFarmer.put(farmerId, new HoldBlockState(chosen, previous, previousActiveSlot));
+                AnimationUtils.playAnimation(ref, AnimationSlot.Action,
+                        HOLD_POSE_ANIMATION_SET, animationName, true, store);
             } catch (RuntimeException error) {
-                log.accept("Haywire: could not give the farmer a block to hold: " + error);
+                if (!warnedHoldPose) {
+                    warnedHoldPose = true;
+                    log.accept("Haywire: could not play the farmer hold pose: " + error
+                            + " — they carry without the pose.");
+                }
             }
         });
     }
 
-    // Take the hold-block back and put the farmer's hotbar back
-    // exactly as it was. Safe to call for a farmer who never
-    // got a block (no saved state — nothing to do). If the
-    // farmer swapped the block away themselves mid-carry, the
-    // slot no longer holds it, and whatever they put there is
-    // left alone — Haywire must never delete a player's own
-    // item. If the farmer is offline, the block stays in their
-    // hotbar (see the note above) and the saved state is
-    // dropped, so a later carry starts clean.
-    private void takeHoldBlock(String farmerId) {
+    // Find the hold-pose animation name inside the vanilla
+    // "Block" set, once, and cache it. Logs every entry once
+    // (name, looping, third-person file) so the live log
+    // shows the exact 0.8.0 names — after Alayna's test
+    // confirms the chosen name, this discovery can be
+    // replaced by the confirmed constant. Returns null (and
+    // logs once) when the set or a suitable entry is missing.
+    private String discoverHoldPoseAnimation() {
+        if (holdPoseAnimationName != null) {
+            return holdPoseAnimationName;
+        }
+        ItemPlayerAnimations set = ItemPlayerAnimations.getAssetMap()
+                .getAsset(HOLD_POSE_ANIMATION_SET);
+        if (set == null || set.getAnimations() == null || set.getAnimations().isEmpty()) {
+            if (!warnedHoldPose) {
+                warnedHoldPose = true;
+                log.accept("Haywire: the '" + HOLD_POSE_ANIMATION_SET + "' animation set was not found"
+                        + " — the farmer carries without the hold pose.");
+            }
+            return null;
+        }
+        java.util.Map<String, com.hypixel.hytale.protocol.ItemAnimation> animations = set.getAnimations();
+        if (!holdPoseDiscoveryLogged) {
+            holdPoseDiscoveryLogged = true;
+            StringBuilder listing = new StringBuilder();
+            animations.forEach((name, animation) -> listing.append(name)
+                    .append("(looping=").append(animation.looping)
+                    .append(", thirdPerson=").append(animation.thirdPerson).append(") "));
+            log.accept("Haywire: '" + HOLD_POSE_ANIMATION_SET + "' animation set entries: " + listing);
+        }
+        holdPoseAnimationName = chooseHoldPoseAnimation(animations);
+        if (holdPoseAnimationName == null) {
+            if (!warnedHoldPose) {
+                warnedHoldPose = true;
+                log.accept("Haywire: no idle/looping hold animation in the '" + HOLD_POSE_ANIMATION_SET
+                        + "' set — the farmer carries without the hold pose. Entries were logged above.");
+            }
+            return null;
+        }
+        log.accept("Haywire: farmer hold pose playing ('" + HOLD_POSE_ANIMATION_SET
+                + "' / '" + holdPoseAnimationName + "', no item in inventory).");
+        return holdPoseAnimationName;
+    }
+
+    // Which entry of an item-animation set is the held pose?
+    // Pure logic over names + looping flags, so the test
+    // harness can check it without a server: prefer an idle
+    // entry that loops, then any idle entry, then any
+    // looping entry. A one-shot swing is never the pose, so
+    // when nothing idle or looping exists this returns null
+    // rather than guessing.
+    public static String chooseHoldPoseAnimation(
+            java.util.Map<String, com.hypixel.hytale.protocol.ItemAnimation> animations) {
+        if (animations == null || animations.isEmpty()) {
+            return null;
+        }
+        String idle = null;
+        String looping = null;
+        for (java.util.Map.Entry<String, com.hypixel.hytale.protocol.ItemAnimation> entry
+                : animations.entrySet()) {
+            String name = entry.getKey();
+            boolean loops = entry.getValue() != null && entry.getValue().looping;
+            boolean isIdle = name != null && name.toLowerCase(java.util.Locale.ROOT).contains("idle");
+            if (isIdle && loops) {
+                return name;
+            }
+            if (isIdle && idle == null) {
+                idle = name;
+            }
+            if (loops && looping == null) {
+                looping = name;
+            }
+        }
+        return idle != null ? idle : looping;
+    }
+
+    // Stop the farmer's hold pose (drop, pen, break-free,
+    // match end, shutdown). Safe to call when no pose is
+    // playing. The farmer's inventory was never touched, so
+    // there is nothing to give back — arms just return to
+    // normal.
+    private void stopHoldPose(String farmerId) {
+        if (farmerId == null) {
+            farmerId = holdPoseFarmerId;
+        }
         if (farmerId == null) {
             return;
         }
-        HoldBlockState state = holdBlockByFarmer.remove(farmerId);
-        if (state == null) {
-            return;
+        if (farmerId.equals(holdPoseFarmerId)) {
+            holdPoseFarmerId = null;
+            holdPoseLastPlayedMs = 0;
         }
         PlayerRef farmerRef = playerRefOf(farmerId);
-        if (farmerRef == null) {
-            log.accept("Haywire: the farmer logged out while holding the carry block — it stays in their hotbar.");
-            return;
-        }
         Universe universe = Universe.get();
-        if (universe == null) {
+        if (farmerRef == null || universe == null) {
             return;
         }
         World world = universe.getWorld(farmerRef.getWorldUuid());
@@ -2875,36 +2983,36 @@ public final class WorldBridge implements MatchListener {
                     return;
                 }
                 Store<EntityStore> store = ref.getStore();
-                if (store == null) {
-                    return;
-                }
-                InventoryComponent.Hotbar hotbar = store.getComponent(ref,
-                        InventoryComponent.Hotbar.getComponentType());
-                if (hotbar == null) {
-                    return;
-                }
-                ItemContainer slots = hotbar.getInventory();
-                if (slots == null) {
-                    return;
-                }
-                ItemStack current = slots.getItemStack(state.slot());
-                if (current != null && HOLD_BLOCK_ITEM_ID.equals(current.getItemId())) {
-                    if (state.previous() == null) {
-                        slots.removeItemStackFromSlot(state.slot());
-                    } else {
-                        slots.setItemStackForSlot(state.slot(), state.previous());
-                    }
-                }
-                hotbar.setActiveSlot(state.previousActiveSlot(), ref, store);
-                PlayerRef self = store.getComponent(ref, PlayerRef.getComponentType());
-                if (self != null) {
-                    self.getPacketHandler().writeNoCache(
-                            new SetActiveSlot(hotbar.getSectionId(), state.previousActiveSlot()));
+                if (store != null) {
+                    AnimationUtils.stopAnimation(ref, AnimationSlot.Action, true, store);
                 }
             } catch (RuntimeException error) {
-                log.accept("Haywire: could not take the carry block back from the farmer: " + error);
+                log.accept("Haywire: could not stop the farmer hold pose: " + error);
             }
         });
+    }
+
+    // Put a dropped / broken-free dummy chicken down at the
+    // farmer's feet, ONCE. While mounted, the chicken's
+    // position is client-side (the mount lock) and its
+    // server-side transform stays where it was grabbed — so
+    // without this single placement it would snap back to
+    // the grab spot on drop. This is one placement after
+    // unmounting, not movement nudging: the carry itself is
+    // the mount lock, and the wander after drop is the NPC's
+    // own engine movement. Queued after removeCarryEffects,
+    // so the unmount runs first (a Teleport component on a
+    // still-mounted entity would make the engine remove the
+    // mount itself). Real players need no placement: their
+    // client reports their movement while riding.
+    private void placeDummyAtFarmer(String farmerId, String animalId) {
+        if (animalId == null || !game.isDummy(animalId)) {
+            return;
+        }
+        org.joml.Vector3d farmerPosition = playerPosition(farmerId);
+        if (farmerPosition != null) {
+            dummySpawner.moveBodyTo(animalId, farmerPosition);
+        }
     }
 
     // The farmer's base speed for the match (1.15 by default — see
@@ -2933,22 +3041,17 @@ public final class WorldBridge implements MatchListener {
             removeEffect(playerId, CARRY_SLOW_EFFECT_ID);
             removeEffect(playerId, STRUGGLE_SLOW_EFFECT_ID);
             removeEffect(playerId, FARMER_SPEED_EFFECT_ID);
-            // The hold-block comes back here too (match end and
+            // The hold pose stops here too (match end and
             // shutdown): a farmer whose carry ended with the
-            // match must get their own hotbar back, not keep a
-            // carry-hands item they never asked for.
-            takeHoldBlock(playerId);
+            // match must get their normal arms back.
+            stopHoldPose(playerId);
             carryEffectPlayers.remove(playerId);
         }
-        // Sweep any hold-block that was given without a matching
-        // carry-slow effect: giveHoldBlock runs on GRABBED
-        // independently of the effect, so a farmer whose
-        // carry-slow effect failed to apply would not be in the
-        // tracked set above — their block is still taken back
-        // here, so nobody keeps a block after the match.
-        for (String farmerId : new HashSet<>(holdBlockByFarmer.keySet())) {
-            takeHoldBlock(farmerId);
-        }
+        // Sweep a hold pose playing for a farmer who is not in
+        // the tracked effect set (the pose plays on GRABBED
+        // independently of the carry-slow effect): nobody
+        // keeps the carry pose after the match.
+        stopHoldPose(holdPoseFarmerId);
         // Nobody stays riding in anyone's hands after the
         // match, and the farmer's mouse clicks go back to
         // normal (both are also handled per-event; this is
