@@ -509,16 +509,18 @@ than guessed.
    you; if a spawn was not set, the bodies stay on their pads and
    the log says why. **Morph — new:** if you were picked as an
    animal, you should now BE a chicken for the whole round — the
-   log should say "<your name> is now a chicken." You cannot see
-   your own model in first person, so the log line is the first
-   check; if you can get a third-person view of yourself, your
-   character model should be a chicken, not a human. If you were
-   picked as the farmer, you should stay human, and the log should
-   not say you were morphed. The dummy bodies stay Cactees —
+   log should say "<your name> is now a chicken." **Camera — new:**
+   your view should switch to third person on its own, so you can
+   SEE yourself as a chicken — no need to press V. While the match
+   runs, pressing V should do nothing: the camera is locked for
+   the round. If you were picked as the farmer, you should stay
+   human, and the log should not say you were morphed — and your
+   view should stay first person, untouched. The dummy bodies stay Cactees —
    dummies are never morphed. If the animals stay human, check the
    log for "the morph effect 'Haywire_Chicken' is missing" (that
    means the effect file did not load — say so). Also note what the
-   game feels like as a chicken: your view height (first person),
+   game feels like as a chicken: how the third-person view feels
+   (is the camera too close, or clipping through walls?),
    whether you can still jump and walk through gaps normally,
    and whether anything feels stuck — the chicken model brings
    its own small hitbox and low eye height with it, so say if
@@ -561,7 +563,11 @@ than guessed.
     should say "<your name> is human again", and your character
     model should be back to normal in the lobby. If you are still
     a chicken after the match ends, say so: that is a bug, the
-    morph should always come off at match end. **You should be teleported back to the lobby
+    morph should always come off at match end. **Your view should
+    be back to normal too** — first person again, and V should work
+    normally. If you are still locked in third person after the
+    match ends, say so: that is a bug, the camera should always
+    unlock at match end. **You should be teleported back to the lobby
     return point** (if you set it in step 5) and see "the match is
     over — welcome back to the lobby!" in chat. **The lobby reopens
     on its own when a match ends** — the pads should work again for

@@ -340,7 +340,8 @@ public class HaywirePlugin extends JavaPlugin {
     // shutdown() runs when the server stops (or the plugin is reloaded).
     // Stop the tick timer first, so no tick can run while the game is
     // being torn down, despawn any dummy bodies, strip any chicken
-    // morphs still on, then log. There is no points data to save yet
+    // morphs still on, reset any cameras still locked in third
+    // person, then log. There is no points data to save yet
     // (points tracking is a later piece).
     @Override
     protected void shutdown() {
@@ -357,8 +358,9 @@ public class HaywirePlugin extends JavaPlugin {
         }
         if (worldBridge != null) {
             worldBridge.unmorphAllPlayers();
+            worldBridge.resetAllCameras();
         }
-        logInfo("Haywire shutting down — tick stopped, dummy bodies removed, morphs stripped, nothing to save yet.");
+        logInfo("Haywire shutting down — tick stopped, dummy bodies removed, morphs stripped, cameras reset, nothing to save yet.");
     }
 
     // Getters, so later pieces (pad detection, tasks, pens) can reach

@@ -14,8 +14,11 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.EventTitleUtil;
+import com.hypixel.hytale.protocol.ClientCameraView;
+import com.hypixel.hytale.protocol.packets.camera.SetServerCamera;
 import com.hypixel.hytale.protocol.packets.interface_.EventTitleStyle;
 import com.shatterpointstudio.haywire.config.GameConfig;
+import com.shatterpointstudio.haywire.game.CameraTracker;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
@@ -52,17 +55,21 @@ import java.util.function.Consumer;
 //      countdown is announced in chat too (onLobbyCountdown):
 //      when it starts, when 10 seconds are left, and when the
 //      match starts — plus a message if it is cancelled.
-//   2. TELEPORT + MORPH (onScrambleStarted): when the countdown
-//      finishes, move every REAL player to their farm spawn, turn
-//      every animal into a chicken for the round (the farmer stays
-//      human), and send them their role card in chat. Dummies are
-//      skipped — there is no real player behind a dummy id.
+//   2. TELEPORT + MORPH + CAMERA (onScrambleStarted): when the
+//      countdown finishes, move every REAL player to their farm
+//      spawn, turn every animal into a chicken for the round
+//      (the farmer stays human), lock every animal's camera
+//      into third person so they can SEE their chicken, and
+//      send them their role card in chat. Dummies are skipped
+//      — there is no real player behind a dummy id.
 //   3. CLEANUP + RETURN (onMatchEnded): take the chicken morph
-//      off every animal first, despawn dummy bodies, forget who
-//      was on which pad, and teleport every REAL player back to
-//      the lobby return point, so the next match starts clean and
-//      nobody is left standing on the farm — or left as a chicken
-//      in the lobby. Dummies are skipped here too.
+//      off every animal first, unlock every animal's camera
+//      back to their normal view, despawn dummy bodies, forget
+//      who was on which pad, and teleport every REAL player
+//      back to the lobby return point, so the next match starts
+//      clean and nobody is left standing on the farm — or left
+//      as a chicken, or locked in third person, in the lobby.
+//      Dummies are skipped here too.
 //   4. TASKS (pollStations, once a second, plus pressForPlayer):
 //      watch where every animal is standing on the farm, tell the
 //      task system who is working on which station, show the
@@ -212,6 +219,20 @@ public final class WorldBridge implements MatchListener {
     // that is still on, even if the player list was never passed
     // along (see onMatchEnded and unmorphAllPlayers).
     private final MorphTracker morphTracker = new MorphTracker();
+
+    // Whose camera is locked in third person right now (see
+    // CameraTracker): the pure-logic list of locked player ids.
+    // WorldBridge marks a player here when the lock packet
+    // really went out, and unmarks them when the reset packet
+    // went out — so match end and shutdown can reset every
+    // camera that is still locked, even if the player list was
+    // never passed along (see onMatchEnded and resetAllCameras).
+    // It is a separate list from the morph list on purpose: the
+    // morph and the camera can fail separately, so a failed
+    // morph must never leave a player locked with no record of
+    // it, and a failed camera send must never claim a lock that
+    // never happened.
+    private final CameraTracker cameraTracker = new CameraTracker();
 
     // Have we already warned that the morph effect asset is
     // missing? A bad or missing effect must log ONCE (like a bad
@@ -1255,13 +1276,24 @@ public final class WorldBridge implements MatchListener {
                 if (effects.hasEffect(effect)) {
                     // Already a chicken (a second scramble call, or
                     // a morph that survived a previous match end):
-                    // make sure the tracker agrees, and do nothing.
+                    // make sure the tracker agrees, and make sure
+                    // their camera is locked too — a chicken whose
+                    // camera was reset earlier still needs to see
+                    // themself. forceThirdPersonCamera is a no-op
+                    // if they are already locked.
                     morphTracker.markMorphed(playerId);
+                    forceThirdPersonCamera(playerRef, playerId);
                     return;
                 }
                 if (effects.addEffect(ref, effect, store)) {
                     morphTracker.markMorphed(playerId);
                     log.accept("Haywire: " + playerRef.getUsername() + " is now a chicken.");
+                    // The chicken needs to be SEEN: lock their
+                    // camera into third person now that the morph
+                    // is really on (see forceThirdPersonCamera).
+                    // If the packet fails, they stay a chicken in
+                    // first person — the match still works.
+                    forceThirdPersonCamera(playerRef, playerId);
                 } else {
                     log.accept("Haywire: could not morph " + playerRef.getUsername()
                             + " — the effect would not apply. They stay human; the match still works.");
@@ -1296,9 +1328,14 @@ public final class WorldBridge implements MatchListener {
         }
         PlayerRef playerRef = universe.getPlayer(uuid);
         if (playerRef == null) {
-            // Offline: nothing to strip. Drop the stale entry so
-            // the tracker never claims they are still a chicken.
+            // Offline: nothing to strip. Drop the stale entries so
+            // the trackers never claim they are still a chicken or
+            // still locked in third person. There is no packet to
+            // send while they are offline — on rejoin, their model
+            // is rebuilt from their skin and their camera starts
+            // in its default view anyway.
             morphTracker.markUnmorphed(playerId);
+            cameraTracker.markUnlocked(playerId);
             return;
         }
         World world = universe.getWorld(playerRef.getWorldUuid());
@@ -1307,40 +1344,37 @@ public final class WorldBridge implements MatchListener {
             return;
         }
         world.execute(() -> {
+            // Strip the morph effect. This block has its own
+            // try/catch and never returns early past the camera
+            // reset below: even if the effect will not come off,
+            // or was never there, the player must still get their
+            // normal camera back (see resetThirdPersonCamera).
+            // A missing effect controller or a never-loaded
+            // effect just means there is nothing to strip.
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
-                if (ref == null || !ref.isValid()) {
-                    morphTracker.markUnmorphed(playerId);
-                    return;
+                Store<EntityStore> store = ref != null && ref.isValid() ? ref.getStore() : null;
+                EffectControllerComponent effects = store != null
+                        ? store.getComponent(ref, EffectControllerComponent.getComponentType())
+                        : null;
+                if (effects != null) {
+                    int index = EntityEffect.getAssetMap().getIndex(MORPH_EFFECT_ID);
+                    if (index != Integer.MIN_VALUE && effects.hasEffect(index)) {
+                        effects.removeEffect(ref, index, store);
+                        log.accept("Haywire: " + playerRef.getUsername() + " is human again.");
+                    }
                 }
-                Store<EntityStore> store = ref.getStore();
-                if (store == null) {
-                    morphTracker.markUnmorphed(playerId);
-                    return;
-                }
-                EffectControllerComponent effects = store.getComponent(ref,
-                        EffectControllerComponent.getComponentType());
-                if (effects == null) {
-                    morphTracker.markUnmorphed(playerId);
-                    return;
-                }
-                int index = EntityEffect.getAssetMap().getIndex(MORPH_EFFECT_ID);
-                if (index == Integer.MIN_VALUE) {
-                    // The effect was never loaded, so nobody can be
-                    // wearing it — drop the stale entry.
-                    morphTracker.markUnmorphed(playerId);
-                    return;
-                }
-                if (!effects.hasEffect(index)) {
-                    morphTracker.markUnmorphed(playerId);
-                    return;
-                }
-                effects.removeEffect(ref, index, store);
-                morphTracker.markUnmorphed(playerId);
-                log.accept("Haywire: " + playerRef.getUsername() + " is human again.");
             } catch (RuntimeException error) {
                 log.accept("Haywire: could not unmorph " + playerRef.getUsername() + ": " + error);
             }
+            // The camera reset runs even if the effect strip above
+            // failed or found nothing to strip: a player whose
+            // morph is gone must still get their normal view back,
+            // and a player whose morph would not come off must not
+            // ALSO be stuck in third person. It is a no-op for a
+            // player whose camera was never locked.
+            resetThirdPersonCamera(playerRef, playerId);
+            morphTracker.markUnmorphed(playerId);
         });
     }
 
@@ -1350,6 +1384,140 @@ public final class WorldBridge implements MatchListener {
     public void unmorphAllPlayers() {
         for (String playerId : morphTracker.morphedSnapshot()) {
             unmorphPlayer(playerId);
+        }
+    }
+
+    // CAMERA — locking a chicken's view into third person.
+    // =======================================================
+    // HOW IT WORKS (verified against the real 0.8.0 JAR,
+    // December 2026 — see the research before building this):
+    // Hytale lets the SERVER tell a player's client which
+    // camera to use, with a packet:
+    //   playerRef.getPacketHandler().writeNoCache(
+    //       new SetServerCamera(view, isLocked, settings))
+    // That is a plain network send, not an ECS change, so it
+    // needs no world thread of its own — it is sent from inside
+    // the morph/unmorph world.execute() blocks, next to the
+    // effect work, so the camera and the morph stay in step.
+    //   - FORCE (at scramble, animals only): ThirdPerson,
+    //     locked = true, settings = null. Locked means the
+    //     player CANNOT press V to change it during the match —
+    //     that is the "force" Alayna asked for, so every animal
+    //     sees their chicken for the whole round. Vanilla sends
+    //     exactly this packet itself when a gamemode locks a
+    //     camera view (GameModeTypeState.apply in the JAR), and
+    //     EntitysRealm sends camera packets the same way
+    //     (its camera shake), so the send pattern is proven.
+    //   - RESET (at match end and on shutdown): Custom, locked
+    //     = false, settings = null. That is byte-for-byte what
+    //     Hytale's own CameraManager.resetCamera() sends, and
+    //     what the vanilla /camera reset command sends — it
+    //     hands the camera back to the player, so their view in
+    //     the lobby is whatever they had before the match.
+    // WHAT IT DOES NOT DO: no distance tuning — the default
+    // third-person framing is used, and the camera can clip
+    // through walls by default (a later piece could send a
+    // ServerCameraSettings with DistanceOffsetRaycast instead
+    // of null, if the framing feels wrong live). The farmer's
+    // camera is never touched, and neither is a dummy's.
+    // WHEN: force right after the morph effect goes on
+    // (morphAnimal — only when the morph really applied, so a
+    // failed morph never locks a human in third person), reset
+    // in unmorphPlayer (even if the effect strip failed — see
+    // there) and again as a safety net at match end and on
+    // shutdown (resetAllCameras). A packet failure logs and
+    // moves on — a camera failure must never break the match,
+    // the morph, or the return teleport.
+
+    // Lock one animal player's camera into third person.
+    // Only call it with a PlayerRef that is already known to be
+    // online (morphAnimal does that). Safe to call twice — the
+    // second call is a no-op once the tracker says they are
+    // already locked.
+    private void forceThirdPersonCamera(PlayerRef playerRef, String playerId) {
+        if (!CameraTracker.shouldForce(playerId, false, game.isDummy(playerId))) {
+            return;
+        }
+        if (cameraTracker.isLocked(playerId)) {
+            return;
+        }
+        try {
+            playerRef.getPacketHandler().writeNoCache(
+                    new SetServerCamera(ClientCameraView.ThirdPerson, true, null));
+            cameraTracker.markLocked(playerId);
+            log.accept("Haywire: " + playerRef.getUsername()
+                    + " is now in third person (locked for the match).");
+        } catch (RuntimeException error) {
+            // A camera failure must never break the match: the
+            // player stays a chicken in first person, and the
+            // game goes on. The tracker stays unlocked, so a
+            // later reset will not try to undo a lock that
+            // never happened.
+            log.accept("Haywire: could not lock the camera for " + playerRef.getUsername()
+                    + " — they stay in first person this match: " + error);
+        }
+    }
+
+    // Hand one player's camera back to them: send the reset
+    // packet and forget the lock. Only call it with a PlayerRef
+    // that is already known to be online (unmorphPlayer does
+    // that). A no-op for a player whose camera was never locked.
+    private void resetThirdPersonCamera(PlayerRef playerRef, String playerId) {
+        if (!cameraTracker.isLocked(playerId)) {
+            return;
+        }
+        try {
+            playerRef.getPacketHandler().writeNoCache(
+                    new SetServerCamera(ClientCameraView.Custom, false, null));
+            cameraTracker.markUnlocked(playerId);
+            log.accept("Haywire: " + playerRef.getUsername() + "'s camera is back to normal.");
+        } catch (RuntimeException error) {
+            // The reset failed, so the lock MIGHT still be on —
+            // keep the tracker entry, so match end and shutdown
+            // try again instead of forgetting about it.
+            log.accept("Haywire: could not reset the camera for " + playerRef.getUsername()
+                    + " — they may still be locked in third person: " + error);
+        }
+    }
+
+    // Reset one player's camera by id: look them up, and if they
+    // are online send the reset packet directly (a network send,
+    // not an ECS change, so no world thread is needed). Used by
+    // resetAllCameras. An offline player is dropped from the
+    // tracker — on rejoin, their camera starts in its default
+    // view, so there is nothing left to reset.
+    private void resetCameraPlayer(String playerId) {
+        if (playerId == null || !cameraTracker.isLocked(playerId)) {
+            return;
+        }
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(playerId);
+        } catch (IllegalArgumentException notAUuid) {
+            cameraTracker.markUnlocked(playerId);
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        PlayerRef playerRef = universe.getPlayer(uuid);
+        if (playerRef == null) {
+            cameraTracker.markUnlocked(playerId);
+            return;
+        }
+        resetThirdPersonCamera(playerRef, playerId);
+    }
+
+    // Reset every camera that is still locked. Called at match
+    // end (onMatchEnded, as a safety net after the unmorphs —
+    // a camera locked for a player the unmorph list missed is
+    // still caught here) and on shutdown (HaywirePlugin), so a
+    // server stop or plugin reload mid-match can never leave a
+    // player locked in third person in the lobby.
+    public void resetAllCameras() {
+        for (String playerId : cameraTracker.lockedSnapshot()) {
+            resetCameraPlayer(playerId);
         }
     }
 
@@ -1378,6 +1546,13 @@ public final class WorldBridge implements MatchListener {
         for (String playerId : morphTracker.toUnmorph(farmerId, animalIds)) {
             unmorphPlayer(playerId);
         }
+        // Safety net: reset every camera that is still locked,
+        // even for a player the unmorph list above missed (the
+        // morph and the camera are tracked separately, so one
+        // can outlive the other). unmorphPlayer already resets
+        // the camera for everyone it unmorphs, so this is
+        // normally a no-op.
+        resetAllCameras();
         // Farmer first, then animals — one set, so a player who
         // somehow appears in both lists (they cannot, but be safe)
         // is only teleported once.
@@ -1410,6 +1585,8 @@ public final class WorldBridge implements MatchListener {
         for (String playerId : morphTracker.morphedSnapshot()) {
             unmorphPlayer(playerId);
         }
+        // The camera safety net lives in the version below, which
+        // this delegates to — see resetAllCameras there.
         onMatchEnded(reason, null, List.of());
     }
 
