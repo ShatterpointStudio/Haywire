@@ -509,7 +509,11 @@ than guessed.
    you; if a spawn was not set, the bodies stay on their pads and
    the log says why. **Morph — new:** if you were picked as an
    animal, you should now BE a chicken for the whole round — the
-   log should say "<your name> is now a chicken." **Camera — new:**
+   log should say "<your name> is now a chicken." (If it instead
+   says "<your name> was already wearing the morph effect —
+   re-applying it." and then "is now a chicken.", that is the
+   stale-effect fix working — you had the effect left over from an
+   earlier match, and it was stripped and put on again properly.)**Camera — new:**
    your view should switch to third person on its own, so you can
    SEE yourself as a chicken — no need to press V. While the match
    runs, pressing V should do nothing: the camera is locked for

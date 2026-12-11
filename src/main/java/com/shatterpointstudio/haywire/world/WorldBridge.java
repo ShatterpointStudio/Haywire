@@ -1274,16 +1274,24 @@ public final class WorldBridge implements MatchListener {
                     return;
                 }
                 if (effects.hasEffect(effect)) {
-                    // Already a chicken (a second scramble call, or
-                    // a morph that survived a previous match end):
-                    // make sure the tracker agrees, and make sure
-                    // their camera is locked too — a chicken whose
-                    // camera was reset earlier still needs to see
-                    // themself. forceThirdPersonCamera is a no-op
-                    // if they are already locked.
-                    morphTracker.markMorphed(playerId);
-                    forceThirdPersonCamera(playerRef, playerId);
-                    return;
+                    // Already wearing the morph effect — but do NOT
+                    // trust that to mean "already a chicken". A
+                    // stale effect from an earlier match can be
+                    // active while the visible model is still
+                    // human: Hytale's setModelChange does nothing
+                    // when it already has an original model saved,
+                    // so re-applying the effect on top never fixes
+                    // the model. The only way back is to strip the
+                    // old effect first (removeEffect restores the
+                    // saved model), then fall through to the normal
+                    // addEffect call below, which swaps the model
+                    // for real and logs "is now a chicken."
+                    int index = EntityEffect.getAssetMap().getIndex(MORPH_EFFECT_ID);
+                    if (index != Integer.MIN_VALUE) {
+                        effects.removeEffect(ref, index, store);
+                    }
+                    log.accept("Haywire: " + playerRef.getUsername()
+                            + " was already wearing the morph effect — re-applying it.");
                 }
                 if (effects.addEffect(ref, effect, store)) {
                     morphTracker.markMorphed(playerId);
