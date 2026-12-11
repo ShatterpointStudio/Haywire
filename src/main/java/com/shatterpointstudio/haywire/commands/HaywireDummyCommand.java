@@ -5,6 +5,7 @@ import com.hypixel.hytale.server.core.command.system.arguments.system.DefaultArg
 import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
 import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.command.system.basecommands.CommandBase;
+import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
 import com.shatterpointstudio.haywire.game.RolePreference;
@@ -150,6 +151,21 @@ public class HaywireDummyCommand extends CommandBase {
     }
 
     private void addDummies(CommandContext context) {
+        // Bug 4 fix (live test, 2026-12-10): dummies used to queue
+        // mid-match, because nothing here checked the game state —
+        // a second lobby started on top of a running match, while
+        // the pads correctly refused. Dummies may only be added
+        // while the lobby is open (state LOBBY). Anything else gets
+        // a clear refusal instead of a silent queue. (The lobby
+        // itself is the backstop: LobbyManager refuses joins while
+        // closed, so even a caller that forgets this check cannot
+        // queue mid-match.) Remove / clear / list are NOT gated:
+        // cleaning up and looking must always be possible.
+        if (game.getState() != GameState.LOBBY) {
+            CommandReplies.reply(context, "Haywire: a match is already running (state " + game.getState()
+                    + ") — wait for it to end, then add dummies. The lobby reopens on its own when a match ends.");
+            return;
+        }
         RolePreference preference = parseRole(context.get(roleArg));
         if (preference == null) {
             CommandReplies.reply(context, "Haywire: role must be 'animal' or 'farmer'.");

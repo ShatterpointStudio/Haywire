@@ -52,6 +52,13 @@ server log, so it can never be mistaken for a real game.
 - You can run it from in-game chat or from the server console.
 - This is a setup/test tool. Commands are never used during the
   gameplay loop itself — this one only touches the lobby queue.
+- **Dummies can only be added while the lobby is open.** If a match
+  is already running, `/haywiredummy add` refuses with a chat
+  message ("a match is already running — wait for it to end").
+  That was a real bug found in the live test on 2026-12-10: dummies
+  used to queue mid-match and start a second lobby on top of the
+  running match. `remove`, `clear` and `list` still work any time —
+  cleaning up and looking must always be possible.
 - **Why `--role=` and `--count=`?** Hytale parses arguments by shape:
   the action (`add`) has no default, so it stays positional — but
   `role` and `count` have defaults, so Hytale treats them as *named*
@@ -99,16 +106,35 @@ their farm spawn and sent their role card in chat ("you are a
 Chicken!" / "you are the Farmer!"). Dummies are skipped — there is
 no real player behind a dummy id.
 
-- The farm spawns are `FarmAnimalSpawnX/Y/Z` and
-  `FarmFarmerSpawnX/Y/Z` in `config.json` (see docs/CONFIG.md).
-  Until they are set, they are also 0, 0, 0 — so for a first test,
-  stand in an open area and the teleport will land you roughly
-  where you already are. For a real test, pick two spots on the
-  farm and type the numbers in.
+**Set the spawns first — this matters.** In the live test on
+2026-12-10 the farm spawns were still at their 0, 0, 0 defaults,
+and teleporting there put the player at Y=0 (underground) and
+killed them. That cannot happen any more: a spawn only counts
+once it has been set, and until then that role is NOT teleported
+at all — they stay where they are and get a chat message saying
+the spawn is not set yet. To set the spawns, stand on open, flat
+ground where the spawn should be and run:
+
+```
+/haywirespawn set --role=animal   — put the animal spawn where you stand
+/haywirespawn set --role=farmer   — put the farmer spawn where you stand
+/haywirespawn where               — show where the spawns are now, and whether they are set
+```
+
+- This is setup only, like the pad command — it never runs during
+  a match. It also only works in-game (the console has nowhere to
+  stand). Only operators can run it.
+- Setting a spawn saves it into `config.json` straight away (and
+  records which world the farm is in), so it survives a restart.
+  You can also type the numbers into `config.json` by hand — see
+  `FarmAnimalSpawnX/Y/Z`, `FarmFarmerSpawnX/Y/Z`, and the
+  `FarmAnimalSpawnSet` / `FarmFarmerSpawnSet` flags in docs/CONFIG.md.
+  If you type numbers by hand, set the matching flag to `true`
+  yourself, or the spawn still counts as unset.
 - `FarmWorld` is empty by default, which means "the same world the
   player is already in" — a test farm can just be a fenced-off area
-  of the lobby world. Set it to a world name only once there is a
-  separate farm world to teleport into.
+  of the lobby world. `/haywirespawn set` writes the world you are
+  standing in into `FarmWorld`, so the two agree.
 - If a farm world name does not exist, the player is teleported
   inside their current world instead, and the log says so.
 
@@ -132,7 +158,16 @@ dummies, or to another real model asset id to change the body.
 Then a dummy gets a visible body:
 
 - It appears at its pad when you add it.
-- It moves to the farm spawn when the match starts.
+- It moves to the farm spawn when the match starts — using the
+  server's own Teleport system, the same one real players use.
+  (The first version just changed the body's stored position, and
+  the bodies stayed visibly on their pads — the server only tells
+  clients about a move when a Teleport is added. That was fixed
+  in the 2026-12-10 bug-fix push; the live server is still the
+  final check that the bodies visibly move.)
+- If that role's farm spawn has not been set yet (see "Teleporting
+  to the farm" above), the body stays on its pad and the log says
+  why — it is never sent to the 0, 0, 0 placeholder.
 - It despawns when the match ends, or when you remove / clear it.
 
 If the id does not exist, the dummy gets no body and the log says
@@ -158,6 +193,13 @@ than guessed.
    `/haywirepad set --role=animal`, then stand where the farmer pad
    should be and run `/haywirepad set --role=farmer`. Check with
    `/haywirepad where` — the reply should appear in chat.
+3. Set the farm spawns (do this before any match, or nobody gets
+   teleported): stand on open, flat ground where the animals should
+   appear and run `/haywirespawn set --role=animal`, then stand
+   where the farmer should appear (behind the fence) and run
+   `/haywirespawn set --role=farmer`. Check with `/haywirespawn
+   where` — both spawns should say SET. If a spawn is not set, that
+   role stays where they are at match start, and the log says so.
 3. Test the pads: step onto the animal pad. The log should say you
    joined the queue, and `/haywiredummy list` should show your UUID
    queued as an animal. Step off: the log should say you left the
@@ -179,11 +221,17 @@ than guessed.
    then the match timer running. If you queued on a pad, you should
    have been teleported to the farm spawn and seen your role card
    in chat. Dummies are skipped at teleport time — the log says so
-   for each dummy.
+   for each dummy. Dummy bodies should move to the farm spawn with
+   you; if a spawn was not set, the bodies stay on their pads and
+   the log says why.
 7. When the timer ends, the log should say the match ended, and
    `/haywiredummy list` should show an empty queue — the dummies are
    gone, and the lobby is clean for a real game. Any dummy bodies
-   should be gone too.
+   should be gone too. **The lobby reopens on its own when a match
+   ends** — walk back to the barn and the pads should work again
+   for the next match, with no server restart. (That was a real bug
+   found in the live test on 2026-12-10: the lobby used to stay
+   closed after a match, so the pads never worked again.)
 8. Console colour: Haywire's log lines should now be cyan in the
    console (the log file stays plain text). If they are not, note
    it — the colour depends on the console supporting ANSI codes.

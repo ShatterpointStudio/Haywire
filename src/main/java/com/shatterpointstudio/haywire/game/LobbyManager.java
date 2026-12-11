@@ -180,6 +180,32 @@ public class LobbyManager {
     // up, so an id is never reused inside one server run.
     private int nextDummyNumber = 1;
 
+    // Is the lobby open for joins right now? False until HaywireGame
+    // opens it (startLobby), and false again while a match is
+    // running (startScramble closes it) — see below. This is the
+    // backstop for bug 4 from the live test on 2026-12-10:
+    // /haywiredummy added dummies mid-match because nothing here
+    // checked the game state, while the pads correctly refused.
+    // Now NO caller can queue anyone — real player or dummy —
+    // while the lobby is closed, however they try. Leaving,
+    // removing dummies and clearing are NOT gated: cleaning up
+    // must always be possible, even mid-match.
+    private boolean open = false;
+
+    // Open or close the lobby for joins. Called only by HaywireGame:
+    // startLobby() opens it, startScramble() closes it. The lobby
+    // starts closed, so a join before the first startLobby() is
+    // refused instead of silently queuing into a match that has
+    // not opened yet.
+    public synchronized void setOpen(boolean open) {
+        this.open = open;
+    }
+
+    // Is the lobby open for joins right now?
+    public synchronized boolean isOpen() {
+        return open;
+    }
+
     // Main constructor. The Random is passed in (instead of being
     // created inside) so tests can pass a Random with a fixed seed
     // and get the same "random" farmer pick every time — that makes
@@ -254,6 +280,17 @@ public class LobbyManager {
         }
         if (preference == null) {
             preference = RolePreference.ANY;
+        }
+        // The lobby is closed — a match is running, or it has not
+        // opened yet. Refuse the join outright, so no caller can
+        // queue a second match on top of a running one by accident.
+        // (This is the backstop; the dummy command and the pads
+        // also check the game state first, so they can give a
+        // clearer message than this log line.)
+        if (!open) {
+            log.accept("Lobby is closed (a match is running or the lobby has not opened yet) — "
+                    + playerId + " could not join.");
+            return false;
         }
         boolean alreadyQueued = queued.containsKey(playerId);
         if (!alreadyQueued && queued.size() >= config.maxTotalPlayers()) {

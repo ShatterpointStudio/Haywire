@@ -4,6 +4,8 @@ import com.hypixel.hytale.codec.Codec;
 import com.hypixel.hytale.codec.KeyedCodec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 
+import org.joml.Vector3d;
+
 // GameConfig — the main game's settings, in code form.
 // ====================================================
 // BEGINNER NOTE — what is this file?
@@ -194,6 +196,19 @@ public final class GameConfig {
                     (config, value) -> config.farmFarmerSpawnZ = value,
                     config -> config.farmFarmerSpawnZ)
             .add()
+            // Has an operator actually set this farm spawn in-game
+            // yet? False until /haywirespawn set runs (or the flags
+            // are typed into config.json by hand). See the fields
+            // below — this is what stops the plugin teleporting a
+            // player to the 0, 0, 0 placeholder and killing them.
+            .append(new KeyedCodec<>("FarmAnimalSpawnSet", Codec.BOOLEAN),
+                    (config, value) -> config.farmAnimalSpawnSet = value,
+                    config -> config.farmAnimalSpawnSet)
+            .add()
+            .append(new KeyedCodec<>("FarmFarmerSpawnSet", Codec.BOOLEAN),
+                    (config, value) -> config.farmFarmerSpawnSet = value,
+                    config -> config.farmFarmerSpawnSet)
+            .add()
             .append(new KeyedCodec<>("DummyModelAsset", Codec.STRING),
                     (config, value) -> config.dummyModelAsset = value,
                     config -> config.dummyModelAsset)
@@ -283,23 +298,38 @@ public final class GameConfig {
     // lobby_farmer_pad_x/y/z, lobby_pad_radius, farm_world,
     // farm_animal_spawn_x/y/z, farm_farmer_spawn_x/y/z.
     //
-    // These are PLACEHOLDERS until they are set properly in-game:
-    // stand where the pad / spawn should be and run
-    //   /haywirepad set animal
-    //   /haywirepad set farmer
+    // The pads are PLACEHOLDERS until they are set properly
+    // in-game: stand where the pad should be and run
+    //   /haywirepad set --role=animal
+    //   /haywirepad set --role=farmer
     // (operator only), which writes the real position into
-    // config.json. Or type the numbers into config.json by hand.
-    // Until then, pads and spawns sit at 0, 0, 0, which is roughly
+    // config.json. Until then, pads sit at 0, 0, 0, which is roughly
     // the default world's spawn area — good enough to test that
-    // pads and teleports work at all, not good enough for a real
-    // barn. See docs/TESTING.md for the setup walkthrough.
+    // pads work at all, not good enough for a real barn.
+    //
+    // The farm spawns are DIFFERENT: they are UNSET, not
+    // placeholders. Their X/Y/Z numbers are still 0, 0, 0 by
+    // default, but 0, 0, 0 is Y=0 — underground / out of the world
+    // — and teleporting a player there KILLED them in the live test
+    // on 2026-12-10. So a spawn only counts once an operator has
+    // set it in-game with
+    //   /haywirespawn set --role=animal
+    //   /haywirespawn set --role=farmer
+    // (operator only), which also flips the matching
+    // farmAnimalSpawnSet / farmFarmerSpawnSet flag below to true
+    // and records the world as FarmWorld. Until a spawn is set,
+    // WorldBridge refuses that teleport (the player stays where
+    // they are and gets a chat message saying so) and DummySpawner
+    // leaves the bodies on their pads. Never teleport to an unset
+    // spawn — a default config must never be able to kill a player.
+    // See docs/TESTING.md for the setup walkthrough.
     //
     // An empty world name ("") means "the server's default world":
     // LobbyPadWorld "" = the pads are in the default world;
     // FarmWorld "" = the farm is in the same world the player is
     // already standing in (so a test farm can just be a fenced-off
-    // area of the lobby world). Set FarmWorld to a world name only
-    // once there is a separate farm world to teleport into.
+    // area of the lobby world). /haywirespawn set writes the world
+    // you are standing in into FarmWorld, so the two agree.
     public String lobbyPadWorld = "";
     public double lobbyAnimalPadX = 0.0;
     public double lobbyAnimalPadY = 0.0;
@@ -321,6 +351,36 @@ public final class GameConfig {
     public double farmFarmerSpawnX = 0.0;
     public double farmFarmerSpawnY = 0.0;
     public double farmFarmerSpawnZ = 0.0;
+
+    // Has the farm spawn for animals / the farmer been set in-game
+    // yet? From config.yml: farm_animal_spawn_set /
+    // farm_farmer_spawn_set. Default: false (unset). /haywirespawn
+    // set flips the matching one to true. An old config.json that
+    // was created before these flags existed loads them as false,
+    // which is the safe answer: a spawn that was never set must
+    // never be treated as set.
+    public boolean farmAnimalSpawnSet = false;
+    public boolean farmFarmerSpawnSet = false;
+
+    // Is the farm spawn for this role set yet? True only when an
+    // operator has set it (see above). WorldBridge and DummySpawner
+    // both ask this before moving anyone or anything to the farm.
+    public boolean isFarmSpawnSet(boolean farmer) {
+        return farmer ? farmFarmerSpawnSet : farmAnimalSpawnSet;
+    }
+
+    // Where this role's farm spawn is, or null if it has not been
+    // set yet. Callers must check for null — a null means "do not
+    // teleport, do not move bodies", never "teleport to 0, 0, 0".
+    public Vector3d farmSpawnPosition(boolean farmer) {
+        if (!isFarmSpawnSet(farmer)) {
+            return null;
+        }
+        if (farmer) {
+            return new Vector3d(farmFarmerSpawnX, farmFarmerSpawnY, farmFarmerSpawnZ);
+        }
+        return new Vector3d(farmAnimalSpawnX, farmAnimalSpawnY, farmAnimalSpawnZ);
+    }
 
     // Which model a test dummy's visible body uses, as a Hytale
     // model asset id. Default: "Cactee" (changed from "" on

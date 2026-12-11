@@ -67,6 +67,12 @@ import java.util.function.Consumer;
 // If the farm world (config FarmWorld) does not exist, the player
 // is teleported inside their current world instead, and the log
 // says so — a missing farm world must never strand a player.
+// If a farm spawn has never been SET (config FarmAnimalSpawnSet /
+// FarmFarmerSpawnSet, flipped by /haywirespawn set), the teleport
+// is refused outright: the player stays where they are and gets a
+// chat message. The spawn numbers are still 0, 0, 0 by default,
+// and Y=0 killed a player in the live test on 2026-12-10 — so an
+// unset spawn is never treated as a real position.
 //
 // PLAYER IDS — UUID strings:
 // Real players are known to the lobby by their UUID string
@@ -116,6 +122,28 @@ public final class WorldBridge implements MatchListener {
         if (world == null && warnedMissingWorlds.add(name)) {
             log.accept("Haywire: lobby world '" + name + "' was not found — pads are off until it exists "
                     + "(see LobbyPadWorld in config.json).");
+        }
+        return world;
+    }
+
+    // Which world the farm spawns are in. FarmWorld "" in config
+    // means "the world the player is already in", so this returns
+    // null for that case — the caller keeps the player's current
+    // world. A named world that does not exist also returns null
+    // (and logs once), and the caller falls back the same way.
+    public static World resolveFarmWorld(GameConfig config, Consumer<String> log) {
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return null;
+        }
+        String name = config.farmWorld == null ? "" : config.farmWorld.trim();
+        if (name.isEmpty()) {
+            return null;
+        }
+        World world = universe.getWorld(name);
+        if (world == null && warnedMissingWorlds.add(name)) {
+            log.accept("Haywire: farm world '" + name + "' was not found — teleporting "
+                    + "inside the player's current world instead (see FarmWorld in config.json).");
         }
         return world;
     }
@@ -265,27 +293,40 @@ public final class WorldBridge implements MatchListener {
             log.accept("Haywire: player " + playerId + " has no world — skipped their teleport.");
             return;
         }
+        // Bug 1 fix (live test, 2026-12-10): a farm spawn that has
+        // never been set must NEVER be teleported to. The numbers
+        // are still 0, 0, 0 by default, and Y=0 is underground —
+        // teleporting there killed Alayna. If this role's spawn is
+        // not set yet, the player stays exactly where they are, and
+        // gets a chat message (and a log line) saying how to set it.
+        // The role card is still sent, so they know what they are.
+        String roleName = isFarmer ? "the Farmer" : "a Chicken";
+        if (!config.isFarmSpawnSet(isFarmer)) {
+            log.accept("Haywire: farm spawn for " + (isFarmer ? "the farmer" : "animals")
+                    + " is NOT set yet — " + playerRef.getUsername() + " was NOT teleported. "
+                    + "Set it with /haywirespawn set --role=" + (isFarmer ? "farmer" : "animal") + " (operator only).");
+            playerRef.sendMessage(Message.raw("Haywire: you are " + roleName + "! "
+                    + (isFarmer
+                            ? "Catch the animals and walk them back to the coop."
+                            : "Break things, fill the damage meter, and escape!")));
+            playerRef.sendMessage(Message.raw("Haywire: the farm spawn for "
+                    + (isFarmer ? "the farmer" : "animals")
+                    + " has not been set yet, so you were not teleported. An operator needs to set it with "
+                    + "/haywirespawn set --role=" + (isFarmer ? "farmer" : "animal") + "."));
+            return;
+        }
         // Where they are going. FarmWorld "" means "stay in the
         // world you are already in" (a test farm can just be a
         // fenced-off area of the lobby world). A named farm world
         // that does not exist falls back the same way, with a log.
         World targetWorld = currentWorld;
-        String farmName = config.farmWorld == null ? "" : config.farmWorld.trim();
-        if (!farmName.isEmpty()) {
-            World namedWorld = universe.getWorld(farmName);
-            if (namedWorld != null) {
-                targetWorld = namedWorld;
-            } else {
-                log.accept("Haywire: farm world '" + farmName + "' was not found — teleporting "
-                        + playerRef.getUsername() + " inside their current world instead.");
-            }
+        World namedWorld = resolveFarmWorld(config, log);
+        if (namedWorld != null) {
+            targetWorld = namedWorld;
         }
-        double spawnX = isFarmer ? config.farmFarmerSpawnX : config.farmAnimalSpawnX;
-        double spawnY = isFarmer ? config.farmFarmerSpawnY : config.farmAnimalSpawnY;
-        double spawnZ = isFarmer ? config.farmFarmerSpawnZ : config.farmAnimalSpawnZ;
-        Transform target = new Transform(spawnX, spawnY, spawnZ);
+        org.joml.Vector3d spawn = config.farmSpawnPosition(isFarmer);
+        Transform target = new Transform(spawn.x(), spawn.y(), spawn.z());
         World finalTargetWorld = targetWorld;
-        String roleName = isFarmer ? "the Farmer" : "a Chicken";
         currentWorld.execute(() -> {
             try {
                 Ref<EntityStore> ref = playerRef.getReference();

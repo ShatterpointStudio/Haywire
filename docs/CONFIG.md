@@ -85,9 +85,11 @@ the plugin loaded and Hytale will create them from the defaults.
 | `LobbyAnimalPadX` / `LobbyAnimalPadY` / `LobbyAnimalPadZ` | `lobby_animal_pad_x` / `_y` / `_z` | 0 | Centre of the animal pad. Set with `/haywirepad set --role=animal`. |
 | `LobbyFarmerPadX` / `LobbyFarmerPadY` / `LobbyFarmerPadZ` | `lobby_farmer_pad_x` / `_y` / `_z` | 0 | Centre of the farmer pad. Set with `/haywirepad set --role=farmer`. |
 | `LobbyPadRadius` | `lobby_pad_radius` | 2.0 | How far from a pad's centre still counts as "on the pad", in blocks. Clamped to 0.5–10. |
-| `FarmWorld` | `farm_world` | (empty) | World the farm spawns are in. Empty = the world the player is already in. |
-| `FarmAnimalSpawnX` / `FarmAnimalSpawnY` / `FarmAnimalSpawnZ` | `farm_animal_spawn_x` / `_y` / `_z` | 0 | Where animals appear on the farm when the match starts. |
-| `FarmFarmerSpawnX` / `FarmFarmerSpawnY` / `FarmFarmerSpawnZ` | `farm_farmer_spawn_x` / `_y` / `_z` | 0 | Where the farmer appears on the farm when the match starts. |
+| `FarmWorld` | `farm_world` | (empty) | World the farm spawns are in. Set by `/haywirespawn set` to the world you stand in. Empty = the world the player is already in. |
+| `FarmAnimalSpawnX` / `FarmAnimalSpawnY` / `FarmAnimalSpawnZ` | `farm_animal_spawn_x` / `_y` / `_z` | 0 | Where animals appear on the farm when the match starts. Only used once `FarmAnimalSpawnSet` is true. |
+| `FarmAnimalSpawnSet` | `farm_animal_spawn_set` | false | Has the animal farm spawn been set? False = animals are NOT teleported at match start. Set by `/haywirespawn set --role=animal`. |
+| `FarmFarmerSpawnX` / `FarmFarmerSpawnY` / `FarmFarmerSpawnZ` | `farm_farmer_spawn_x` / `_y` / `_z` | 0 | Where the farmer appears on the farm when the match starts. Only used once `FarmFarmerSpawnSet` is true. |
+| `FarmFarmerSpawnSet` | `farm_farmer_spawn_set` | false | Has the farmer farm spawn been set? False = the farmer is NOT teleported at match start. Set by `/haywirespawn set --role=farmer`. |
 | `DummyModelAsset` | `dummy_model_asset` | "Cactee" | Model asset id for a test dummy's visible body. Empty = no body. See docs/TESTING.md — the Training Dummy is a decoration block, not a model. |
 
 ### `chicken.json` ← `animals/chicken.yml`

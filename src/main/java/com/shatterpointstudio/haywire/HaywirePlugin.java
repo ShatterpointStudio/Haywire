@@ -6,6 +6,7 @@ import com.hypixel.hytale.server.core.util.Config;
 import com.hypixel.hytale.server.core.util.ConsoleColorUtil;
 import com.shatterpointstudio.haywire.commands.HaywireDummyCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePadCommand;
+import com.shatterpointstudio.haywire.commands.HaywireSpawnCommand;
 import com.shatterpointstudio.haywire.config.ChickenConfig;
 import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
@@ -196,10 +197,19 @@ public class HaywirePlugin extends JavaPlugin {
         // /haywirepad set --role=animal (or --role=farmer).
         getCommandRegistry().registerCommand(new HaywirePadCommand(game, gameConfigFile));
 
+        // Register the operator-only setup command for farm spawns.
+        // See HaywireSpawnCommand: stand where a spawn should be
+        // and run /haywirespawn set --role=animal (or --role=farmer).
+        // Until a spawn is set, that role is NOT teleported at match
+        // start (see WorldBridge) — so this command is how a test
+        // farm gets safe spawns instead of the deadly 0, 0, 0 default.
+        getCommandRegistry().registerCommand(new HaywireSpawnCommand(game, gameConfigFile));
+
         logInfo("Haywire setup complete — lobby and game state ready. "
                 + "Test dummies: /haywiredummy add --role=animal --count=3 and "
                 + "/haywiredummy add --role=farmer --count=1 (operator only). "
-                + "Set the pads with /haywirepad set --role=animal / --role=farmer (operator only).");
+                + "Set the pads with /haywirepad set --role=animal / --role=farmer and the farm spawns with "
+                + "/haywirespawn set --role=animal / --role=farmer (operator only).");
     }
 
     // start() runs after every plugin has finished setup, when the

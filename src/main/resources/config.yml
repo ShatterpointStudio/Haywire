@@ -105,12 +105,20 @@ points_per_pen: 100
 points_consolation_penned: 25
 
 # Where the lobby pads live, and where the farm spawns are.
-# These are PLACEHOLDERS until they are set properly in-game: stand where the
-# pad / spawn should be and run /haywirepad set animal or /haywirepad set farmer
+# The PADS are placeholders until they are set properly in-game: stand where the
+# pad should be and run /haywirepad set --role=animal or /haywirepad set --role=farmer
 # (operator only), which writes the real position into config.json. Or type the
-# numbers into config.json by hand. Until then, pads and spawns sit at 0, 0, 0,
-# roughly the default world's spawn area — good enough to test that pads and
-# teleports work at all, not good enough for a real barn. See docs/TESTING.md.
+# numbers into config.json by hand. Until then, pads sit at 0, 0, 0,
+# roughly the default world's spawn area — good enough to test that pads
+# work at all, not good enough for a real barn.
+# The FARM SPAWNS are different: they are UNSET until they are set properly in-game
+# with /haywirespawn set --role=animal or /haywirespawn set --role=farmer
+# (operator only). Their numbers below are still 0, 0, 0, but 0, 0, 0 is Y=0 —
+# underground — and teleporting a player there KILLED them in the live test on
+# 2026-12-10. So a spawn only counts once its matching farm_*_spawn_set flag below
+# is true. Until then, that role is NOT teleported at match start (they stay where
+# they are, and get a chat message), and dummy bodies stay on their pads.
+# See docs/TESTING.md.
 
 # The world the lobby pads are in. Empty means the server's default world.
 # Default: (empty)
@@ -140,16 +148,30 @@ lobby_pad_radius: 2.0
 farm_world: ""
 
 # Where animals appear on the farm when the match starts (X, Y, Z).
+# Only used once farm_animal_spawn_set below is true — until then,
+# animals are NOT teleported at match start.
 # Default: 0
 farm_animal_spawn_x: 0
 farm_animal_spawn_y: 0
 farm_animal_spawn_z: 0
 
+# Has the animal farm spawn been set in-game yet (with /haywirespawn set --role=animal)?
+# False means "not set — do not teleport". An old config.json without this key loads as false.
+# Default: false
+farm_animal_spawn_set: false
+
 # Where the farmer appears on the farm when the match starts (X, Y, Z) — behind the fence.
+# Only used once farm_farmer_spawn_set below is true — until then,
+# the farmer is NOT teleported at match start.
 # Default: 0
 farm_farmer_spawn_x: 0
 farm_farmer_spawn_y: 0
 farm_farmer_spawn_z: 0
+
+# Has the farmer farm spawn been set in-game yet (with /haywirespawn set --role=farmer)?
+# False means "not set — do not teleport". An old config.json without this key loads as false.
+# Default: false
+farm_farmer_spawn_set: false
 
 # Which model a test dummy's visible body uses, as a Hytale model asset id.
 # Default is "Cactee" (a real model asset id — see docs/TESTING.md).

@@ -30,7 +30,8 @@ server). This commit adds the lobby and game state on top of it:
   players can still join, cancels if the lobby drops below the
   minimum, jumps to 10 seconds when the lobby fills.
 - **Game state machine:** LOBBY → SCRAMBLE (15 seconds, tasks locked,
-  farmer held back) → PLAYING (10-minute timer) → ENDED, driven by a
+  farmer held back) → PLAYING (10-minute timer) → ENDED, then the
+  lobby reopens on its own for the next match, driven by a
   once-a-second tick, with every transition logged.
 - **Test dummies (solo testing):** an operator-only command,
   `/haywiredummy add --role=animal --count=3` and `/haywiredummy add --role=farmer --count=1`, adds clearly-marked dummy queue
@@ -43,8 +44,11 @@ server). This commit adds the lobby and game state on top of it:
   `/haywirepad set --role=animal` / `--role=farmer` (operator only).
 - **Teleporting:** when the countdown finishes, real players are
   teleported to their farm spawn (animal / farmer) and sent their
-  role card in chat. Dummies are skipped. Farm spawns are set in
-  `config.json` (or with `/haywirepad` for the pads).
+  role card in chat. Dummies are skipped. Farm spawns are set in-game
+  with `/haywirespawn set --role=animal` / `--role=farmer` (operator
+  only) — a spawn only counts once it has been set, and until then
+  that role is not teleported at all, so a default config can never
+  teleport a player to the 0, 0, 0 placeholder and kill them.
 - **Physical dummy bodies:** a dummy gets a visible Cactee body
   by default (`DummyModelAsset` in `config.json` defaults to
   "Cactee"), at its pad, moving to the farm spawn when the match
@@ -63,7 +67,7 @@ spawn call — see `HaywireGame`).
 
 What was actually verified for this version, and what was not:
 
-- **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.8.0 JAR was downloaded from https://maven.hytale.com/release (116 MB, matching the published 0.8.0 build), and all 10 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly. That check caught two real mistakes in the first draft (see below), which were fixed before pushing.
+- **Verified:** Java 25 (OpenJDK 25.0.5.1) and Maven 3.8.7 were installed on the build machine. The real Hytale Server 0.8.0 JAR was downloaded from https://maven.hytale.com/release (116 MB, matching the published 0.8.0 build), and all 17 Java files in this project were compiled against it with `javac --release 25` — they compile cleanly. That check caught two real mistakes in the first draft (see below), which were fixed before pushing.
 - **Verified:** the Maven metadata at https://maven.hytale.com/release/com/hypixel/hytale/Server/maven-metadata.xml lists `0.8.0` as both latest and release, so the `0.8.0` dependency in `pom.xml` is a real published version.
 - **Verified on Alayna's machine (2026-12-10, for the earlier scaffold build):** `mvn package` runs
   smoothly and the plugin loads on her local test server with the
@@ -75,9 +79,9 @@ What was actually verified for this version, and what was not:
   requests with an SSL error (curl to the same URLs works fine, so
   this is a quirk of that machine, not of this project). The same
   failure happened again for this commit. The Java code itself was
-  verified by compiling all 10 Java files directly against the real
+  verified by compiling all 17 Java files directly against the real
   downloaded Hytale Server 0.8.0 JAR with `javac --release 25` (clean
-  pass), and the lobby / game-state logic was verified by a 58-check
+  pass), and the lobby / game-state logic was verified by a 112-check
   test harness (all passing), and the config JSON was verified by a
   real save-and-load round-trip through Hytale's codec. But the
   first `mvn package` of *this* commit on a normal machine is still
@@ -123,8 +127,10 @@ haywire/
     │   ├── commands/
     │   │   ├── HaywireDummyCommand.java  Operator-only test command:
     │   │   │                   /haywiredummy add/remove/clear/list.
-    │   │   └── HaywirePadCommand.java    Operator-only setup command:
-    │   │                       /haywirepad set/where (pad positions).
+    │   │   ├── HaywirePadCommand.java    Operator-only setup command:
+    │   │   │                       /haywirepad set/where (pad positions).
+    │   │   └── HaywireSpawnCommand.java  Operator-only setup command:
+    │   │                       /haywirespawn set/where (farm spawns).
     │   ├── world/              The Hytale side of the match.
     │   │   ├── WorldBridge.java   Pads, teleports, role cards.
     │   │   └── DummySpawner.java  Visible bodies for test dummies.

@@ -22,6 +22,9 @@ import java.util.function.Consumer;
 //               tasks, pens, rescues and escapes all happen here.
 //   ENDED    -> no free-roaming animals are left, or the timer ran
 //               out. Points are totalled and shown on the end screen.
+//               endMatch() reopens the lobby immediately, so ENDED
+//               is only a momentary stage — the game never rests
+//               in it, and the pads work again straight away.
 //
 // HOW TIME WORKS HERE:
 // This class does NOT run its own clock. HaywirePlugin calls
@@ -184,9 +187,12 @@ public class HaywireGame {
     }
 
     // Open the lobby: the match is now accepting queued players.
-    // Called by HaywirePlugin.start(). If the game is already past
-    // the lobby (a match is running), this does nothing — opening a
-    // second lobby on top of a running match would be a bug.
+    // Called by HaywirePlugin.start() when the server starts, and
+    // by endMatch() when a match finishes (bug 3 fix, 2026-12-10:
+    // the lobby used to stay in ENDED forever, so the pads never
+    // worked again until a server restart). If the game is already
+    // past the lobby (a match is running), this does nothing —
+    // opening a second lobby on top of a running match would be a bug.
     public synchronized void startLobby() {
         if (state != GameState.LOBBY && state != GameState.ENDED) {
             log.accept("HaywireGame: cannot open the lobby while the match is in " + state + ".");
@@ -198,6 +204,7 @@ public class HaywireGame {
         testMatch = false;
         dummyIds = List.of();
         stageSecondsRemaining = 0;
+        lobby.setOpen(true);
         log.accept("HaywireGame: lobby is open. Queue " + gameConfig.minTotalPlayers() + "-"
                 + gameConfig.maxTotalPlayers() + " players to start a match.");
     }
@@ -210,8 +217,11 @@ public class HaywireGame {
     //   SCRAMBLE -> count the scramble down. At 0, release the farmer
     //               and start the match timer.
     //   PLAYING  -> count the match timer down. At 0, end the match.
-    //   ENDED    -> nothing. The match is over; startLobby() opens
-    //               the next one.
+    //   ENDED    -> nothing. endMatch() reopens the lobby
+    //               immediately (see there), so ENDED is only ever a
+    //               momentary stage on the way back to LOBBY — the
+    //               game never rests in ENDED, and the pads never
+    //               stay dead after a match ends.
     // Synchronized, for the same reason as LobbyManager: the tick
     // runs on a timer thread, while joins/leaves may come from
     // Hytale's threads.
@@ -262,7 +272,10 @@ public class HaywireGame {
     // has escaped ("no free-roaming animals left"), which is the
     // other way a match ends besides the timer. The end-screen recap
     // and the return to the lobby are later pieces too — for now,
-    // ending logs the reason and resets the lobby queue.
+    // ending logs the reason, resets the lobby queue, and reopens
+    // the lobby straight away (bug 3 fix, 2026-12-10: the game
+    // used to stop in ENDED, the tick did nothing there, and the
+    // pads never worked again until a server restart).
     public synchronized void endMatch(String reason) {
         if (state == GameState.ENDED) {
             return;
@@ -292,14 +305,25 @@ public class HaywireGame {
         // (gameConfig.pointsConsolationPenned). Points tracking is a
         // later piece — nothing is tallied yet.
         // TODO (return to lobby): send everyone back to the lobby
-        // barn and reset for the next match. For now the lobby queue
-        // is simply cleared; startLobby() opens the next lobby.
+        // barn. For now the lobby queue is simply cleared and the
+        // lobby reopens; players walk back to the barn themselves.
+        // (Teleporting players back to the lobby is a later piece.)
         lobby.clear();
+        // Reopen the lobby for the next match. startLobby() is
+        // allowed from ENDED (see there), resets the match fields
+        // again, and opens the lobby for joins — so the pads work
+        // for the next match without a server restart.
+        startLobby();
     }
 
     // The lobby countdown finished: assign roles and start the
     // scramble. Private, because only tickOneSecond() may trigger it.
     private void startScramble() {
+        // Close the lobby first: from here on, nobody may join —
+        // not by pad, not by dummy command. (Bug 4 fix: joins
+        // used to keep working mid-match, so a second lobby could
+        // queue on top of a running match.)
+        lobby.setOpen(false);
         LobbyManager.RoleAssignment assignment = lobby.assignRoles();
         farmerId = assignment.farmerId();
         animalIds = assignment.animalIds();

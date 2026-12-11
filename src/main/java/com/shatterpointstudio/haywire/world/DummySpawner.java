@@ -13,6 +13,7 @@ import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.PersistentModel;
 import com.hypixel.hytale.server.core.modules.entity.component.PropComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.universe.world.World;
@@ -68,9 +69,12 @@ import java.util.function.Consumer;
 //     a real model asset id, in the Hytale models catalog and the
 //     hytalemodding.dev Entities / AssetMap list. A dummy gets a
 //     Cactee body at its pad, moves to the farm spawn when the
-//     match starts, and despawns when the match ends or it is
-//     removed. (Live-server appearance is still the final check —
-//     see GameConfig's comment on how "Cactee" was verified.)
+//     match starts (once that spawn has been set with
+//     /haywirespawn set — until then the body stays on its pad,
+//     so it is never sent to the 0, 0, 0 placeholder), and despawns
+//     when the match ends or it is removed. (Live-server appearance
+//     is still the final check — see GameConfig's comment on how
+//     "Cactee" was verified.)
 //   - Empty ("") = no body at all. Dummies stay queue-only and
 //     invisible. Set DummyModelAsset to "" to go back to that.
 //   - If the id does not exist, the dummy gets no body and the log
@@ -219,28 +223,90 @@ public final class DummySpawner {
         }
     }
 
+    // Where this role's dummy bodies should move to when the match
+    // starts — the farm spawn for that role — or null if that spawn
+    // has not been set yet. Pure maths / config only (no Hytale
+    // world code), so the test harness can check it without a
+    // server. A null means "stay on the pad": moveBodiesToFarmSpawn
+    // must never move a body to the 0, 0, 0 placeholder, which is
+    // what killed a real player in the live test on 2026-12-10.
+    public static Vector3d moveTarget(GameConfig config, RolePreference role) {
+        return config.farmSpawnPosition(role == RolePreference.FARMER);
+    }
+
     // Move every dummy body to its farm spawn when the match starts,
     // so the bodies follow the same flow as real players (pad ->
     // farm). Called by WorldBridge.onScrambleStarted.
+    //
+    // HOW THE MOVE WORKS — and why it changed (bug 2, live test):
+    // The first version changed the body's TransformComponent
+    // directly (transform.teleportPosition(spawn)). The bodies
+    // stayed visibly on their pads. The reason, verified against
+    // the real 0.8.0 JAR: the server's teleport system
+    // (TeleportSystems$MoveSystem) is a RefChangeSystem that only
+    // runs when a Teleport COMPONENT is added to an entity — just
+    // writing a new position into the TransformComponent does not
+    // run it, so clients are never told the body moved. So this
+    // version adds a Teleport component instead, exactly like a
+    // real player's teleport in WorldBridge: Teleport.createExact
+    // for a move inside the same world, or the Teleport(world,
+    // position, rotation) constructor when the farm is in a
+    // different world. Both forms were checked with javap against
+    // Server-0.8.0.jar. The live server is still the final check
+    // that the bodies visibly move — see docs/TESTING.md.
     public void moveBodiesToFarmSpawn() {
         if (bodies.isEmpty()) {
             return;
         }
-        for (Body body : bodies.values()) {
-            double x = body.role() == RolePreference.FARMER ? config.farmFarmerSpawnX : config.farmAnimalSpawnX;
-            double y = body.role() == RolePreference.FARMER ? config.farmFarmerSpawnY : config.farmAnimalSpawnY;
-            double z = body.role() == RolePreference.FARMER ? config.farmFarmerSpawnZ : config.farmAnimalSpawnZ;
-            Vector3d spawn = new Vector3d(x, y, z);
+        for (Map.Entry<String, Body> entry : bodies.entrySet()) {
+            String dummyId = entry.getKey();
+            Body body = entry.getValue();
+            Vector3d spawn = moveTarget(config, body.role());
+            if (spawn == null) {
+                // This role's farm spawn has not been set yet: the
+                // body stays on its pad, and the log says why.
+                // Moving it to 0, 0, 0 would hide it underground,
+                // which is exactly what happened to the player.
+                log.accept("Haywire: test dummy " + dummyId + " stays on its pad — the farm spawn for "
+                        + (body.role() == RolePreference.FARMER ? "the farmer" : "animals")
+                        + " is not set yet. Set it with /haywirespawn set --role="
+                        + (body.role() == RolePreference.FARMER ? "farmer" : "animal") + " (operator only).");
+                continue;
+            }
+            // Which world the body is going to: the farm world if
+            // one is named and exists, otherwise the world the body
+            // is already in (the same fallback as a player teleport).
+            World targetWorld = body.world();
+            World namedWorld = WorldBridge.resolveFarmWorld(config, log);
+            if (namedWorld != null) {
+                targetWorld = namedWorld;
+            }
+            World finalTargetWorld = targetWorld;
+            Vector3d finalSpawn = new Vector3d(spawn);
             body.world().execute(() -> {
                 try {
                     Ref<EntityStore> ref = body.ref();
                     if (ref == null || !ref.isValid()) {
                         return;
                     }
-                    TransformComponent transform = ref.getStore().getComponent(ref, TransformComponent.getComponentType());
-                    if (transform != null) {
-                        transform.teleportPosition(spawn);
+                    Store<EntityStore> store = ref.getStore();
+                    if (store == null) {
+                        return;
                     }
+                    // The Teleport component is what makes the
+                    // server actually move the entity and tell the
+                    // clients — see the comment above.
+                    Teleport teleport;
+                    if (finalTargetWorld == body.world()) {
+                        teleport = Teleport.createExact(finalSpawn, new Rotation3f());
+                    } else {
+                        teleport = new Teleport(finalTargetWorld, finalSpawn, new Rotation3f());
+                    }
+                    store.addComponent(ref, Teleport.getComponentType(), teleport);
+                    log.accept("Haywire: moving test dummy " + dummyId + " to the farm spawn ("
+                            + Math.round(finalSpawn.x() * 10.0) / 10.0 + ", "
+                            + Math.round(finalSpawn.y() * 10.0) / 10.0 + ", "
+                            + Math.round(finalSpawn.z() * 10.0) / 10.0 + ") via Teleport.");
                 } catch (RuntimeException error) {
                     log.accept("Haywire: could not move a test dummy body to the farm spawn: " + error);
                 }

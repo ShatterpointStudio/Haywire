@@ -30,6 +30,7 @@ public enum GameState {
     PLAYING,
 
     // The match is over. Show the end screen, then send everyone
-    // back to the lobby.
+    // back to the lobby. (endMatch() reopens the lobby immediately,
+    // so ENDED is only a momentary stage, never a resting one.)
     ENDED
 }
