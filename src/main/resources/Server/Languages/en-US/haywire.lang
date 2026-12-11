@@ -1,2 +1,8 @@
 server.haywire.press.name = Haywire Press
 server.haywire.press.description = Press the skill-check at a Haywire task station.
+server.haywire.pickup.name = Haywire Pickup
+server.haywire.pickup.description = Pick up a Haywire animal (farmer only, stand close to the animal).
+server.haywire.drop.name = Haywire Drop
+server.haywire.drop.description = Put down the animal you are carrying (farmer only).
+server.haywire.hold.name = Haywire Hold
+server.haywire.hold.description = Hold to rescue a penned Haywire animal at the coop.

@@ -255,4 +255,41 @@ lobby_return_spawn_set: false
 # Do NOT invent one. Set this to a real model asset id that exists on the server
 # to give dummies a visible body. See docs/TESTING.md.
 # Default: "Cactee"
+# NOTE: dummy_model_asset is now DEPRECATED — it is kept in the code only so old
+# config.json files still load. Dummy bodies now use the per-role keys below.
 dummy_model_asset: "Cactee"
+
+# Which model a test dummy ANIMAL's visible body uses.
+# Default: "Chicken" — dummy chickens look like the animals they stand in for.
+# The Chicken model id is proven live (real animal players morph into it).
+dummy_animal_model_asset: "Chicken"
+
+# Which model a test dummy FARMER's visible body uses.
+# Default: "Cactee" — the farmer dummy must never look like a chicken.
+dummy_farmer_model_asset: "Cactee"
+
+# How far a wandering dummy chicken roams from the farm animal spawn, in blocks.
+# Dummy chickens wander slowly around the farm during a match so the farmer can
+# test grabbing them. Dummy farmers never wander — they stand still, as before.
+# Default: 8.0
+dummy_wander_radius: 8.0
+
+# The chicken coop: where penned animals are kept (X, Y, Z).
+# Set it in-game with /haywirepen set (operator only): stand where the coop
+# should be and run it. Only used once pen_set below is true — until then,
+# the farmer can grab animals but cannot pen them (the log + chat say so).
+# Default: 0
+pen_x: 0
+pen_y: 0
+pen_z: 0
+
+# Has the coop been set in-game yet (with /haywirepen set)?
+# False means "not set — do not pen". An old config.json without this key loads as false.
+# Default: false
+pen_set: false
+
+# How far from the coop's centre a player counts as "at the pen", in blocks.
+# Used for penning (farmer carrying an animal walks into the coop) and for
+# rescue holds (a teammate holding F at the coop).
+# Default: 2.0 (same size as a pad / task station)
+pen_radius: 2.0

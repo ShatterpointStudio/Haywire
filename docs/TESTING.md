@@ -22,13 +22,17 @@ What a dummy does:
   there is nobody to teleport, no model to change, and no points to
   give them. The server log says so for each dummy, so you can check
   that the teleport step *would* have happened for them. (By default
-  the dummy's Cactee body does move to the farm spawn when the match
+  the dummy's body does move to the farm spawn when the match
   starts — the body is just a visible stand-in, the dummy still does
   nothing.)
 
 What a dummy never does:
 - Earns points, or affects a real player's points.
-- Plays a task, gets penned, rescues anyone, or escapes.
+- Plays a task, rescues anyone, or escapes. (A dummy CAN be
+  grabbed, carried and penned — that is how you test pens solo —
+  and a carried dummy struggles a little on its own, so you can
+  see a break-free live. But a dummy never rescues, never does a
+  task, and never earns points for any of it.)
 - Survives into the next match. Dummies are cleared when a match
   ends, so a test match can never leak into a real game.
 
@@ -384,11 +388,132 @@ Stations are set up before any match, standing on the farm:
   stations are set with `/haywiretask`, which is a setup command,
   not a gameplay command.
 
+## Pens, rescue and struggle
+
+This is the farmer's half of the game: grab an animal, carry it
+to the coop, pen it — and the animal's fight back. It also ends
+matches: if **all** animals are penned at the same time, the
+farmer wins on the spot.
+
+**How it works (V1):**
+- **Grab.** The farmer picks an animal up, one at a time. Two
+  ways, and they do exactly the same thing:
+  1. **Left-click the animal.** A melee swing reaches the server
+     as a Damage event, and the plugin turns a farmer-on-animal
+     hit into a grab instead of a hurt — nobody takes damage in
+     Haywire. **This only works when the farm world's PvP is ON.**
+     EntitysRealm's trial maps have PvP on for the same reason,
+     and without it no damage events are created at all. If the
+     farmer left-clicks and nothing happens, check the log: the
+     plugin logs its first 5 damage events ("Haywire grab:
+     damage event #1 seen ..."). If no such line ever appears
+     when the farmer swings, PvP is off in the farm world — turn
+     it on in the world config and try again.
+  2. **Press Q near an animal** ("Haywire Pickup", Q by default,
+     rebindable in Settings → Controls). Q grabs the nearest FREE
+     animal within 3 blocks. Q works even with PvP off, because
+     it needs no damage event at all — and it is the ONLY way to
+     grab a dummy chicken: a dummy body is a prop, not a player,
+     so a left-click on one never produces a Damage event with a
+     player target. If the farmer is already carrying someone, Q
+     says so — one animal at a time.
+- **Carry.** A carried animal is frozen in place (an effect, so
+  they cannot run away while carried) and travels with the
+  farmer — the plugin also glues them to the farmer once a
+  second, in case the freeze ever fails. The farmer moves slower
+  while carrying (0.75 by default, `CarrySpeedMultiplier` in
+  `farmer.json`) — and slower still while the animal struggles
+  (another 0.8 on top). The farmer's base speed is 1.15
+  (`Speed` in `farmer.json`), applied for the whole match.
+  **Honest note:** the speeds are effect files, not live config
+  reads — the numbers in `Haywire_Carry_Slow.json` (0.75),
+  `Haywire_Farmer_Speed.json` (1.15) and
+  `Haywire_Struggle_Slow.json` (0.8) must be kept in step with
+  `farmer.json` BY HAND. See docs/CONFIG.md.
+- **Drop.** Press **G** ("Haywire Drop", G by default,
+  rebindable). The plan says right-click to set down — but
+  right-click has no server event in normal play (it only fires
+  with a visible cursor), so G is the V1 drop key until a
+  Use/secondary input action is ever verified. The animal is free
+  again, where they stand.
+- **Pen.** The farmer walks a carried animal into the coop, and
+  penning is **automatic on arrival** — no extra key. The coop
+  holds as many animals as you want (unlimited). The farmer banks
+  **+100 points** per pen, immediately. A penned animal cannot do
+  tasks — pressing F while penned says so in chat — and waits for
+  a rescue.
+- **Struggle.** A carried animal gets a skill-check, on the same
+  clock as the task stations: 3 seconds idle, then a 2-second
+  **STRUGGLE!** window (chat + the same on-screen "PRESS NOW!"
+  element, labelled "STRUGGLE!"). Press **F** in the window for
+  a good hit. **4 good hits IN A ROW break the animal free** —
+  and a press at the wrong moment resets progress to 0. Letting
+  a window pass unpressed costs nothing. Struggling slows the
+  farmer further (see Carry, above).
+- **Rescue.** A teammate stands at the coop and **holds F for 5
+  seconds** (`RescueHoldSeconds`) to free EVERY penned animal at
+  once — the pen opens. The holders see "rescuing... 2/5
+  seconds" in chat while they hold. Letting go resets the hold
+  to 0. Only FREE animals can rescue: the farmer holding F at the
+  coop does nothing, and neither does a carried or penned animal.
+  F does double duty in V1 — a tap is a task/struggle press,
+  holding it at the coop is a rescue — and the two never clash,
+  because the rescue only counts while a free animal holds F
+  inside the coop's circle with someone penned.
+- **All penned = farmer wins.** The moment the last free animal
+  is penned, the match ends on the spot ("all animals penned —
+  farmer wins") and the lobby reopens.
+
+**Setting up the coop (operator only):**
+
+The coop is set up before any match, standing on the farm:
+
+```
+/haywirepen set      — put the coop where you stand
+/haywirepen where    — show where the coop is now, and whether it is set
+/haywirepen testpen  — pen one free dummy animal (TEST ONLY, during a match)
+```
+
+- This is setup only, like the pad and spawn commands — it never
+  runs during a match (except `testpen`, which is a test action).
+  Until the coop is set, the farmer can grab animals but cannot
+  pen them: they stay carried, and the log + chat say the coop is
+  not set yet. Nobody is ever penned at the 0, 0, 0 placeholder.
+- The coop's circle is 2 blocks across by default (`PenRadius` in
+  config.json) — the same size as a pad or a task station.
+- **`testpen` exists because a solo tester cannot otherwise get a
+  dummy penned:** a dummy farmer never grabs, so no dummy is ever
+  carried into the coop, so there is never anyone to rescue — and
+  the rescue hold can never be tested. `testpen` pens one FREE
+  dummy animal directly, with no farmer involved, so you-as-animal
+  can then rescue it by holding F at the coop. It refuses unless
+  the coop is set and a match is PLAYING, it never pens a real
+  player, and `/haywirepen testpen --dummy=<id>` pens that dummy
+  instead (see `/haywiredummy list` for the ids). If it pens the
+  LAST free animal, the farmer wins on the spot — so test it with
+  at least two dummy animals if you want to rescue instead of
+  ending the match. A real match never pens anyone this way.
+
+**What is NOT real yet (honest list):**
+- Right-click to set down is **G in V1**, not right-click — see
+  Drop, above. The plan's right-click stays the goal; G is the
+  honest stand-in until a secondary input action is verified.
+- Left-click grabs need **PvP on** in the farm world — see Grab,
+  above. Q always works, with PvP on or off.
+- There is **no per-animal pen yet** — V1 has just the one coop.
+  Each animal type gets its own pen in a later piece.
+- The struggle slow (0.8) has **no config entry yet** — it is a
+  judgement call, not a plan-locked number. See docs/CONFIG.md.
+
 ## Dummy bodies — the Training Dummy problem
 
-By default, dummies now have a **Cactee body**: `DummyModelAsset`
-in `config.json` defaults to `"Cactee"`. That is deliberate, because of
-something found while building this piece:
+By default, dummy animals now have a **Chicken body** and dummy
+farmers have a **Cactee body**: `DummyAnimalModelAsset` in
+`config.json` defaults to `"Chicken"`, `DummyFarmerModelAsset` to
+`"Cactee"`. (The old single `DummyModelAsset` key is kept in the
+code only so old config.json files still load — it is no longer
+read.) That is deliberate, because of something found while
+building this piece:
 
 **The Training Dummy is a decoration block, not a mob.** In Hytale
 it is the item `Tinkering_Target_Dummy`, crafted at the Workbench —
@@ -396,11 +521,17 @@ you place it like furniture. There is no "TrainingDummy" entry in
 Hytale's model list, so there is no model id we can spawn that *is*
 a Training Dummy. Inventing one would just fail silently.
 
-"Cactee" was chosen instead (2026-12-10, at Alayna's request): it is
+"Cactee" was chosen for the farmer dummy instead (2026-12-10, at Alayna's request): it is
 a real model asset id, listed in the Hytale models catalog and in
-the hytalemodding.dev Entities / AssetMap list. Set `DummyModelAsset`
-to `""` (empty) in `config.json` to go back to invisible, queue-only
-dummies, or to another real model asset id to change the body.
+the hytalemodding.dev Entities / AssetMap list. Dummy animals use
+"Chicken" instead (2026-12-10, with the pens piece, at Alayna's
+request — the dummies had not been transforming, and dummy animals
+should look like the animals they stand in for. The Chicken model
+id is proven live: real animal players morph into it every match.)
+Set a per-role key to `""` (empty) in `config.json` to go back to
+invisible, queue-only dummies for that role, or to another real
+model asset id to change the body. A farmer dummy must never look
+like a chicken.
 Then a dummy gets a visible body:
 
 - It appears at its pad when you add it.
@@ -411,6 +542,21 @@ Then a dummy gets a visible body:
   clients about a move when a Teleport is added. That was fixed
   in the 2026-12-10 bug-fix push; the live server is still the
   final check that the bodies visibly move.)
+- **Dummy chickens wander (new):** during a match, a free dummy
+  animal roams slowly around the farm animal spawn — a random
+  target within 8 blocks (`DummyWanderRadius` in config.json),
+  a move there, then a pause of 2–5 seconds before the next
+  target. That is ALL the behaviour there is: no task-doing, no
+  escaping, no rescuing, no points, no chasing or fleeing. A
+  dummy farmer never wanders — it stands still, as before. A
+  carried or penned dummy never wanders either: it travels with
+  the farmer, or waits in the coop. The wander is deliberately
+  clumsy — a body that blinks to a new spot every few seconds,
+  with no walking animation — because a prop has no walk cycle.
+  That is honest and good enough for testing grabs: the farmer
+  has to chase a moving target instead of standing at a spawn.
+  If the farm animal spawn was never set, dummy chickens do not
+  wander (there is no centre to wander around).
 - If that role's farm spawn has not been set yet (see "Teleporting
   to the farm" above), the body stays on its pad and the log says
   why — it is never sent to the 0, 0, 0 placeholder.
@@ -485,6 +631,11 @@ than guessed.
    with `/haywiretask list` — it should show 6 defined stations.
    With 3–4 animals only the first 4 are live in a match; the
    other 2 are spares for bigger lobbies.
+   Set the coop too (do this before any match, or the farmer can
+   grab but never pen): stand where the coop should be on the
+   farm and run `/haywirepen set`. Check with `/haywirepen
+   where` — it should say SET. If it is not set, a grabbed
+   animal stays carried, and the log + chat say so.
 7. In-game, run `/haywiredummy add --role=animal --count=3` and then
    `/haywiredummy add --role=farmer --count=1` — that is 4 dummies in total (3 animals
    + 1 farmer), exactly the minimum to start a match. **The replies
@@ -519,8 +670,9 @@ than guessed.
    runs, pressing V should do nothing: the camera is locked for
    the round. If you were picked as the farmer, you should stay
    human, and the log should not say you were morphed — and your
-   view should stay first person, untouched. The dummy bodies stay Cactees —
-   dummies are never morphed. If the animals stay human, check the
+   view should stay first person, untouched. The dummy animals are
+   chickens now and the dummy farmer stays a Cactee — dummies are
+   never morphed. If the animals stay human, check the
    log for "the morph effect 'Haywire_Chicken' is missing" (that
    means the effect file did not load — say so). Also note what the
    game feels like as a chicken: how the third-person view feels
@@ -559,7 +711,48 @@ than guessed.
     ("Damage 0/3"), and the "PRESS NOW!" prompt should appear
     and disappear with the windows. If the screen stays empty
     but chat works, say so — the HUD part needs a closer look.
-11. When the timer ends — or when you skip it with `/haywireskip`
+11. Test the pens (you need to be the farmer for this — if you
+    were picked as an animal, let the timer run out and queue as
+    farmer next time, or use `/haywireskip` to end the match and
+    try again). During PLAYING, walk up to a wandering dummy
+    chicken — the dummy animals roam around the farm animal spawn
+    now, so you have to chase one — and left-click it. Two things
+    to check: first, the log should show a damage event ("Haywire
+    grab: damage event #1 seen ...") and then "the farmer grabbed
+    dummy-animal-...". If NO damage event ever appears when you
+    swing, PvP is off in the farm world — turn it on in the world
+    config and try again, or use **Q** instead: stand within 3
+    blocks of a dummy chicken and press Q, which grabs the nearest
+    free animal with no damage event at all. Either way you should
+    see "you grabbed ..." in chat, the dummy chicken's body should
+    be glued to you as you walk, and you should feel slower (the
+    carry slow). Carry it to the coop: walking into the coop's
+    circle should pen it automatically ("... was penned! 1/3
+    animals penned.") and you should bank +100 points, and the
+    dummy chicken's body should be standing in the coop. Press
+    **G** while carrying instead: that sets the animal down where
+    it stands, free again. If the coop was never set, the animal
+    stays carried and chat says the coop is not set yet — set it
+    with `/haywirepen set` (step 6) and try again. Watch for the
+    dummy struggling on its own: a carried dummy chicken has a
+    small chance each second to land a struggle hit, so after a
+    few seconds it may break free by itself ("... broke free!") —
+    that is the dummy struggle simulation working, not a bug.
+12. Test the rescue (you need to be an animal for this — the
+    dummy farmer never grabs, so use `/haywirepen testpen` to get
+    a dummy penned). During PLAYING, run `/haywirepen testpen`:
+    it should pen one free dummy animal ("dummy ... was penned
+    (TEST)"). Now walk to the coop and **hold F for 5 seconds**:
+    you should see "rescuing... 1/5 seconds", "2/5 seconds", and
+    so on in chat, and then "the pen is open — ... is free!" and
+    the dummy chicken's body should go back to the farm animal
+    spawn. Let go of F halfway: the count should reset, and you
+    have to start the 5 seconds over. (If `testpen` refuses with
+    "the coop is not set yet", set it first — step 6. If it
+    refuses with "no free dummy animal", add more dummy animals
+    — and remember, if it pens the LAST free animal, the farmer
+    wins on the spot and the match ends.)
+13. When the timer ends — or when you skip it with `/haywireskip`
     in PLAYING — the log should say the match ended, and
     `/haywiredummy list` should show an empty queue — the dummies are
     gone, and the lobby is clean for a real game. Any dummy bodies
@@ -580,15 +773,17 @@ than guessed.
     point is on a pad — move it if that happens). (That was a real
     bug found in the live test on 2026-12-10: the lobby used to stay
     closed after a match, so the pads never worked again.)
-12. Console colour: Haywire's log lines should now be cyan in the
+13. Console colour: Haywire's log lines should now be cyan in the
     console (the log file stays plain text). If they are not, note
     it — the colour depends on the console supporting ANSI codes.
 
 ## What is still simulation-only
 
-Dummies have a visible Cactee body by default (see "Dummy bodies"
-above). Set `DummyModelAsset` to `""` (empty) to go back to
-queue-only, invisible dummies — then they test the lobby, the
+Dummies have visible bodies by default — chickens for dummy
+animals, a Cactee for the dummy farmer (see "Dummy bodies"
+above). Set a per-role key (`DummyAnimalModelAsset` /
+`DummyFarmerModelAsset`) to `""` (empty) to go back to queue-only,
+invisible dummies for that role — then they test the lobby, the
 countdown, the roles and the timers, not the visuals. Marker-based
 pad setup (placing a physical item to set a pad) is also still to
 come — for now pads are set with `/haywirepad`, which is a setup

@@ -6,6 +6,7 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.function.Consumer;
 
 // HaywireGame — the match manager.
@@ -69,6 +70,12 @@ public class HaywireGame {
     // one set of stations. See TaskManager for the rules.
     private final TaskManager taskManager;
 
+    // The pens: who is free, carried, or penned, and the
+    // struggle / rescue rules. Created here, like the task
+    // manager, because a game owns exactly one coop. See
+    // PenManager for the rules.
+    private final PenManager penManager;
+
     // Where log messages go. In production this is the Hytale logger
     // (passed in by HaywirePlugin); in a test it can be a list that
     // collects the messages, so the test can check what was logged.
@@ -130,6 +137,7 @@ public class HaywireGame {
         this.log = log;
         this.lobby = new LobbyManager(gameConfig, random, log);
         this.taskManager = new TaskManager(gameConfig, log);
+        this.penManager = new PenManager(gameConfig, log);
         // The lobby tells the world side about its countdown
         // moments (started / 10 seconds left / finished /
         // cancelled) through this listener. It is registered here,
@@ -179,6 +187,13 @@ public class HaywireGame {
     // manager is pure logic, so tests can drive it directly too.
     public TaskManager getTaskManager() {
         return taskManager;
+    }
+
+    // The pens for this match: who is free, carried, or penned.
+    // The world side reads this to move carried bodies with the
+    // farmer, to check pen arrivals, and to run rescue holds.
+    public PenManager getPenManager() {
+        return penManager;
     }
 
     // Points one player has banked this match (0 if none). The
@@ -263,6 +278,7 @@ public class HaywireGame {
         // enough to be shown. That was a real bug, caught by the
         // test harness: points must live until the next match.)
         taskManager.reset();
+        penManager.reset();
         log.accept("HaywireGame: lobby is open. Queue " + gameConfig.minTotalPlayers() + "-"
                 + gameConfig.maxTotalPlayers() + " players to start a match.");
     }
@@ -317,6 +333,11 @@ public class HaywireGame {
                             log.accept("HaywireGame: task-event hook failed (match still running): " + error);
                         }
                     }
+                    // Struggle windows run on the same clock: a
+                    // carried animal's window opens and closes
+                    // here, and the world side prompts them.
+                    List<PenManager.PenEvent> penEvents = penManager.tick();
+                    emitPenEvents(penEvents);
                 }
             }
             case ENDED -> {
@@ -453,7 +474,187 @@ public class HaywireGame {
                     0, gameConfig.taskHitsToComplete, 0,
                     taskManager.completedCount(), taskManager.neededCount());
         }
+        if (penManager.isPenned(playerId)) {
+            // Penned animals wait for a rescue — they cannot do
+            // tasks from inside the coop.
+            return new TaskManager.PressResult(TaskManager.PressOutcome.PENNED, -1, "",
+                    0, gameConfig.taskHitsToComplete, 0,
+                    taskManager.completedCount(), taskManager.neededCount());
+        }
+        if (penManager.isCarried(playerId)) {
+            // A carried animal's F press is a struggle press, not
+            // a task press — WorldBridge routes it before it ever
+            // gets here, but refuse it here too, so no path can
+            // turn a struggle into a task hit by mistake.
+            return new TaskManager.PressResult(TaskManager.PressOutcome.NOT_AT_STATION, -1, "",
+                    0, gameConfig.taskHitsToComplete, 0,
+                    taskManager.completedCount(), taskManager.neededCount());
+        }
         return taskManager.press(playerId);
+    }
+
+    // PENS / GRAB / CARRY / STRUGGLE / RESCUE — the farmer's half
+    // of the game (see PenManager for the rules). Every method
+    // below is the ONE gate for its action: it checks the match
+    // state, the roles and the dummy rule, and only then lets
+    // PenManager judge it. WorldBridge and HaywireGrabSystem call
+    // these — never PenManager directly — so the checks can never
+    // be skipped by a new caller.
+
+    // Hand pen events to the world side (chat, effects, dummy
+    // bodies). Empty lists are never sent. A listener error must
+    // never break the game: it is caught and logged, and the
+    // match carries on.
+    private void emitPenEvents(List<PenManager.PenEvent> events) {
+        if (events == null || events.isEmpty() || matchListener == null) {
+            return;
+        }
+        try {
+            matchListener.onPenEvents(events);
+        } catch (RuntimeException error) {
+            log.accept("HaywireGame: pen-event hook failed (match still running): " + error);
+        }
+    }
+
+    // The farmer picked an animal up — left-click (through the
+    // damage pipeline, see HaywireGrabSystem) or F near one (see
+    // WorldBridge). Returns true when the grab landed. A dummy
+    // animal can be grabbed (that is how Alayna tests pens alone);
+    // a dummy farmer never grabs (WorldBridge never asks for one).
+    public synchronized boolean grabAnimal(String farmerId, String animalId) {
+        if (state != GameState.PLAYING) {
+            return false;
+        }
+        if (farmerId == null || !farmerId.equals(this.farmerId) || isDummy(farmerId)) {
+            return false;
+        }
+        PenManager.GrabResult result = penManager.grab(farmerId, animalId);
+        if (result.outcome() != PenManager.GrabOutcome.OK) {
+            return false;
+        }
+        log.accept("Haywire pens: the farmer grabbed " + animalId + ".");
+        emitPenEvents(List.of(new PenManager.PenEvent(PenManager.PenEventKind.GRABBED,
+                animalId, farmerId, List.of(), 0, gameConfig.struggleHitsToBreakFree,
+                penManager.pennedCount(), penManager.animalCount())));
+        return true;
+    }
+
+    // The farmer set the carried animal down (F again). Returns
+    // true when something was actually dropped.
+    public synchronized boolean dropCarried(String farmerId) {
+        if (state != GameState.PLAYING) {
+            return false;
+        }
+        if (farmerId == null || !farmerId.equals(this.farmerId)) {
+            return false;
+        }
+        String dropped = penManager.drop(farmerId);
+        if (dropped == null) {
+            return false;
+        }
+        log.accept("Haywire pens: the farmer set " + dropped + " down.");
+        emitPenEvents(List.of(new PenManager.PenEvent(PenManager.PenEventKind.DROPPED,
+                dropped, farmerId, List.of(), 0, gameConfig.struggleHitsToBreakFree,
+                penManager.pennedCount(), penManager.animalCount())));
+        return true;
+    }
+
+    // The farmer walked a carried animal into the coop: pen them.
+    // The farmer banks PointsPerPen immediately (real farmer
+    // only — a dummy farmer never carries, so this cannot bank
+    // points for a dummy). If that was the last free animal, the
+    // farmer wins on the spot and the match ends.
+    public synchronized boolean penCarried(String farmerId) {
+        if (state != GameState.PLAYING) {
+            return false;
+        }
+        if (farmerId == null || !farmerId.equals(this.farmerId)) {
+            return false;
+        }
+        String penned = penManager.pen(farmerId);
+        if (penned == null) {
+            return false;
+        }
+        if (!isDummy(farmerId)) {
+            taskManager.bankPoints(farmerId, gameConfig.pointsPerPen);
+        }
+        log.accept("Haywire pens: " + penned + " was penned by the farmer (+"
+                + gameConfig.pointsPerPen + " points). " + penManager.pennedCount() + "/"
+                + penManager.animalCount() + " animals penned.");
+        emitPenEvents(List.of(new PenManager.PenEvent(PenManager.PenEventKind.PENNED,
+                penned, farmerId, List.of(), 0, gameConfig.struggleHitsToBreakFree,
+                penManager.pennedCount(), penManager.animalCount())));
+        if (penManager.pennedCount() >= penManager.animalCount() && penManager.animalCount() > 0) {
+            log.accept("Haywire pens: all animals are penned — the farmer wins on the spot.");
+            endMatch("all animals penned — farmer wins");
+        }
+        return true;
+    }
+
+    // A carried animal pressed the struggle skill-check (F). The
+    // result goes to the world side as pen events, so the animal
+    // gets their prompt and chat. Breaking free happens here, in
+    // the result — the animal is FREE again on the spot.
+    public synchronized boolean strugglePress(String playerId) {
+        if (state != GameState.PLAYING) {
+            return false;
+        }
+        PenManager.StruggleResult result = penManager.strugglePress(playerId);
+        switch (result.outcome()) {
+            case HIT -> emitPenEvents(List.of(new PenManager.PenEvent(
+                    PenManager.PenEventKind.STRUGGLE_HIT, playerId, farmerId, List.of(),
+                    result.hits(), result.hitsNeeded(), penManager.pennedCount(), penManager.animalCount())));
+            case BROKE_FREE -> {
+                log.accept("Haywire pens: " + playerId + " broke free from the farmer!");
+                emitPenEvents(List.of(new PenManager.PenEvent(
+                        PenManager.PenEventKind.BROKE_FREE, playerId, farmerId, List.of(),
+                        result.hits(), result.hitsNeeded(), penManager.pennedCount(), penManager.animalCount())));
+            }
+            case MISS -> emitPenEvents(List.of(new PenManager.PenEvent(
+                    PenManager.PenEventKind.STRUGGLE_MISS, playerId, farmerId, List.of(),
+                    0, result.hitsNeeded(), penManager.pennedCount(), penManager.animalCount())));
+            case NOT_CARRIED -> {
+                return false;
+            }
+        }
+        return result.outcome() != PenManager.StruggleOutcome.NOT_CARRIED;
+    }
+
+    // One second of rescue-hold, from the world side's pen poll:
+    // the free animals holding F inside the coop's circle right
+    // now. When the hold finishes, every penned animal is freed.
+    public synchronized void rescueTick(Set<String> holders) {
+        if (state != GameState.PLAYING) {
+            return;
+        }
+        List<PenManager.PenEvent> events = penManager.tickRescue(holders);
+        emitPenEvents(events);
+    }
+
+    // TEST ONLY — force one FREE animal straight into the coop,
+    // with no farmer carrying them. Behind the operator-only
+    // /haywirepen testpen action (see HaywirePenCommand): with a
+    // dummy farmer, Alayna-as-animal cannot get a dummy penned
+    // any other way, so she cannot test the rescue hold alone.
+    // A real match never calls this. Returns true when the animal
+    // was actually penned.
+    public synchronized boolean testPenAnimal(String animalId) {
+        if (state != GameState.PLAYING) {
+            return false;
+        }
+        if (!penManager.forcePen(animalId)) {
+            return false;
+        }
+        log.accept("Haywire pens: " + animalId + " was penned by the operator test action (TEST). "
+                + penManager.pennedCount() + "/" + penManager.animalCount() + " animals penned.");
+        emitPenEvents(List.of(new PenManager.PenEvent(PenManager.PenEventKind.PENNED,
+                animalId, farmerId, List.of(), 0, gameConfig.struggleHitsToBreakFree,
+                penManager.pennedCount(), penManager.animalCount())));
+        if (penManager.pennedCount() >= penManager.animalCount() && penManager.animalCount() > 0) {
+            log.accept("Haywire pens: all animals are penned — the farmer wins on the spot.");
+            endMatch("all animals penned — farmer wins");
+        }
+        return true;
     }
 
     // End the match now, with a reason for the log. Later pieces
@@ -538,6 +739,11 @@ public class HaywireGame {
         // scramble — the windows do not run and presses are refused
         // — until startPlaying() releases them.
         taskManager.activate(animalIds.size());
+        // Pens: every animal is FREE, the farmer's arms are empty.
+        // Grabs, pens and struggle presses are refused until
+        // startPlaying() — they need state == PLAYING, and the
+        // scramble is still running.
+        penManager.activate(animalIds, farmerId);
         log.accept("HaywireGame: scramble started — " + stageSecondsRemaining
                 + " seconds. Animals hide; tasks are locked; the farmer is held behind the fence."
                 + (testMatch ? " (TEST MATCH — dummies present.)" : ""));
@@ -616,16 +822,20 @@ public class HaywireGame {
     // tally already exists (taskManager.pointsSnapshot()), but
     // nothing shows it to players yet.
 
-    // TODO (farmer grab / carry / struggle): farmer picks up with
-    // left-click and sets down with right-click. A carried animal
-    // struggles with skill-checks: 4 in a row to break free
+    // PENS / GRAB / CARRY / STRUGGLE / RESCUE — done, see
+    // PenManager and the grabAnimal / dropCarried / penCarried /
+    // strugglePress / rescueTick methods above: the farmer picks
+    // up with left-click (through the damage pipeline — see
+    // HaywireGrabSystem) or F near an animal, sets down with F,
+    // pens by walking into the coop. A carried animal struggles
+    // with skill-checks: 4 in a row to break free
     // (gameConfig.struggleHitsToBreakFree), a failed check resets
-    // progress to 0, and struggling slows the farmer.
-
-    // TODO (pens / rescue): each animal type has its own pen (V1: a
-    // chicken coop, unlimited capacity). A teammate holds interact
-    // for gameConfig.rescueHoldSeconds (5) to free a penned animal.
-    // No one is ever out forever.
+    // progress to 0, and struggling slows the farmer. V1 has one
+    // coop, unlimited capacity; each animal type gets its own pen
+    // in a later piece. A teammate holds F at the coop for
+    // gameConfig.rescueHoldSeconds (5) to free every penned
+    // animal. No one is ever out forever: all animals penned at
+    // once ends the match with the farmer winning.
 
     // TODO (exit gates): there are 2 exit gates. When the damage
     // meter is full, a gate needs one final skill-check to escape
@@ -644,13 +854,13 @@ public class HaywireGame {
     // penned animals.
 
     // POINTS — partly done: task points are banked by TaskManager
-    // (see above). Escape points (PointsPerEscape) and pen points
-    // (PointsPerPen) belong to the gates and pens pieces, which are
-    // not built yet. Dummies must NEVER earn points: pressTask()
+    // (see above), and pen points (PointsPerPen) are banked by
+    // penCarried() in the same tally. Escape points
+    // (PointsPerEscape) belong to the gates piece, which is not
+    // built yet. Dummies must NEVER earn points: pressTask()
     // refuses dummy presses before they reach the TaskManager, and
-    // any future points code must skip ids where isDummy(id) is
-    // true. V1 only tracks and saves points; there is no
-    // cosmetics shop yet.
+    // penCarried() only banks points for a real farmer. V1 only
+    // tracks and saves points; there is no cosmetics shop yet.
 
     // LOBBY PADS — physical input, handled by the world side:
     // WorldBridge.pollPads() (called once a second by the tick)

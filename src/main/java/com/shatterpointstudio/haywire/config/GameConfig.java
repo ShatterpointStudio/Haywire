@@ -339,6 +339,55 @@ public final class GameConfig {
                     (config, value) -> config.lobbyReturnSpawnSet = value,
                     config -> config.lobbyReturnSpawnSet)
             .add()
+            // The chicken coop: where penned animals are kept (X, Y,
+            // Z) and whether it has been set yet. Same "only counts
+            // once set" rule as the farm spawns: until
+            // /haywirepen set runs, the farmer cannot pen anyone
+            // (the grab still works — the farmer just has nowhere
+            // to take them, and the log + chat say so).
+            .append(new KeyedCodec<>("PenX", Codec.DOUBLE),
+                    (config, value) -> config.penX = value,
+                    config -> config.penX)
+            .add()
+            .append(new KeyedCodec<>("PenY", Codec.DOUBLE),
+                    (config, value) -> config.penY = value,
+                    config -> config.penY)
+            .add()
+            .append(new KeyedCodec<>("PenZ", Codec.DOUBLE),
+                    (config, value) -> config.penZ = value,
+                    config -> config.penZ)
+            .add()
+            .append(new KeyedCodec<>("PenSet", Codec.BOOLEAN),
+                    (config, value) -> config.penSet = value,
+                    config -> config.penSet)
+            .add()
+            // How far from the coop's centre a player counts as "at
+            // the pen" — for penning (farmer carrying) and for
+            // rescue holds (a teammate holding F). Same size as a
+            // pad / task station by default.
+            .append(new KeyedCodec<>("PenRadius", Codec.DOUBLE),
+                    (config, value) -> config.penRadius = value,
+                    config -> config.penRadius)
+            .add()
+            // Which model a test dummy's visible body uses, per
+            // role. Dummy animals are chickens now (the Chicken
+            // model id is proven live for player morphs), dummy
+            // farmers stay Cactees — a farmer dummy must never
+            // look like a chicken. See DummySpawner.
+            .append(new KeyedCodec<>("DummyAnimalModelAsset", Codec.STRING),
+                    (config, value) -> config.dummyAnimalModelAsset = value,
+                    config -> config.dummyAnimalModelAsset)
+            .add()
+            .append(new KeyedCodec<>("DummyFarmerModelAsset", Codec.STRING),
+                    (config, value) -> config.dummyFarmerModelAsset = value,
+                    config -> config.dummyFarmerModelAsset)
+            .add()
+            // How far a wandering dummy chicken roams from the farm
+            // animal spawn, in blocks (see DummySpawner).
+            .append(new KeyedCodec<>("DummyWanderRadius", Codec.DOUBLE),
+                    (config, value) -> config.dummyWanderRadius = value,
+                    config -> config.dummyWanderRadius)
+            .add()
             .build();
 
     // How long a match lasts, in minutes.
@@ -705,7 +754,71 @@ public final class GameConfig {
     // simply gets no body and the log says so — the match still
     // works. Set this to "" (empty) for no body, or to another
     // real model asset id to change the body. See docs/TESTING.md.
+    //
+    // DEPRECATED — kept only so old config.json files that still
+    // carry this key load without error. DummySpawner no longer
+    // reads it: use DummyAnimalModelAsset / DummyFarmerModelAsset
+    // below (per-role models, added with the pens piece).
     public String dummyModelAsset = "Cactee";
+
+    // Which model a test dummy ANIMAL's visible body uses.
+    // Default: "Chicken" — dummy chickens look like the animals
+    // they stand in for (and the Chicken model id is proven live:
+    // real animal players morph into it every match). Same
+    // verification caveat as DummyModelAsset above. Empty ("") =
+    // no body for dummy animals.
+    public String dummyAnimalModelAsset = "Chicken";
+
+    // Which model a test dummy FARMER's visible body uses.
+    // Default: "Cactee" — the farmer dummy must never look like a
+    // chicken. Empty ("") = no body for the dummy farmer.
+    public String dummyFarmerModelAsset = "Cactee";
+
+    // How far a wandering dummy chicken roams from the farm animal
+    // spawn, in blocks. From config.yml: dummy_wander_radius.
+    // Default: 8.0. See DummySpawner.
+    public double dummyWanderRadius = 8.0;
+
+    // The chicken coop: where penned animals are kept (X, Y, Z).
+    // From config.yml: pen_x / pen_y / pen_z. Default: 0, 0, 0
+    // and UNSET — see PenSet below. Set it in-game with
+    // /haywirepen set (operator only): stand where the coop
+    // should be and run it. V1 has just this one coop; later
+    // animal types get their own pens (see PenManager).
+    public double penX = 0.0;
+    public double penY = 0.0;
+    public double penZ = 0.0;
+
+    // Has the coop been set in-game yet? From config.yml: pen_set.
+    // Default: false (unset). /haywirepen set flips it to true.
+    // An old config.json without this key loads as false, which
+    // is the safe answer: an unset pen means the farmer cannot
+    // pen anyone (they can still grab — they just have nowhere
+    // to take the animal, and the log + chat say so), never a
+    // pen at the 0, 0, 0 placeholder.
+    public boolean penSet = false;
+
+    // Is the coop set yet? True only when an operator has set it.
+    public boolean isPenSet() {
+        return penSet;
+    }
+
+    // Where the coop is, or null if it has not been set yet.
+    // Callers must check for null — a null means "do not pen",
+    // never "pen at 0, 0, 0".
+    public Vector3d penPosition() {
+        if (!penSet) {
+            return null;
+        }
+        return new Vector3d(penX, penY, penZ);
+    }
+
+    // How far from the coop's centre a player counts as "at the
+    // pen", in blocks — for penning (farmer carrying an animal)
+    // and for rescue holds (a teammate holding F). From
+    // config.yml: pen_radius. Default: 2.0 (same size as a pad /
+    // task station). Clamped to 0.5-10 below.
+    public double penRadius = 2.0;
 
     // How many task stations the map should have for this many animals.
     // This is the scaling table from the plan, in code form, so the
@@ -854,6 +967,18 @@ public final class GameConfig {
         }
         if (taskStationRadius > 10) {
             taskStationRadius = 10;
+        }
+        if (penRadius < 0.5) {
+            penRadius = 0.5;
+        }
+        if (penRadius > 10) {
+            penRadius = 10;
+        }
+        if (dummyWanderRadius < 2) {
+            dummyWanderRadius = 2;
+        }
+        if (dummyWanderRadius > 20) {
+            dummyWanderRadius = 20;
         }
         // Pad / spawn coordinates and world names are not clamped:
         // any position in any world can be a pad or a spawn, and an

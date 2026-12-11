@@ -49,6 +49,17 @@ public interface MatchListener {
     default void onTaskEvents(java.util.List<TaskEvent> events) {
     }
 
+    // Pen events from the pen system: a grab, a drop, a pen, a
+    // break-free, a struggle window opening or closing, or a
+    // rescue finishing. A listener turns these into chat messages,
+    // effects and teleports for the right players (see
+    // WorldBridge). The default does nothing, so a listener that
+    // does not care about pens can ignore them. HaywireGame only
+    // calls this while PLAYING, and only when there is at least
+    // one event.
+    default void onPenEvents(java.util.List<PenManager.PenEvent> events) {
+    }
+
     // A lobby-countdown moment: the countdown started, 10 seconds
     // are left, it finished, or it was cancelled. A listener turns
     // these into chat messages for the queued real players (see

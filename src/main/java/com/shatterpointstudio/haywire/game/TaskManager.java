@@ -147,6 +147,9 @@ public final class TaskManager {
         NOT_PLAYING,
         // The presser is the farmer — only animals do tasks.
         FARMER,
+        // The presser is penned — penned animals wait for a rescue,
+        // they cannot do tasks.
+        PENNED,
         // The presser is a test dummy — dummies do nothing
         // in-game and earn no points, ever.
         DUMMY,
@@ -356,6 +359,20 @@ public final class TaskManager {
 
     public synchronized Map<String, Integer> pointsSnapshot() {
         return Map.copyOf(points);
+    }
+
+    // Bank points for a player right now, for something that is
+    // not a task — penning an animal (+PointsPerPen, banked by
+    // HaywireGame when a pen lands). The end screen (a later
+    // piece) reads the same tally, so pen points and task points
+    // live in one place. Dummies must never get here: the caller
+    // checks isDummy() first, exactly like pressTask() does for
+    // task points.
+    public synchronized void bankPoints(String playerId, int amount) {
+        if (playerId == null || amount <= 0) {
+            return;
+        }
+        points.merge(playerId, amount, Integer::sum);
     }
 
     // The world poll calls this once a second for every active

@@ -8,6 +8,7 @@ import com.hypixel.hytale.server.core.util.ConsoleColorUtil;
 import com.shatterpointstudio.haywire.commands.HaywireDummyCommand;
 import com.shatterpointstudio.haywire.commands.HaywireLobbyCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePadCommand;
+import com.shatterpointstudio.haywire.commands.HaywirePenCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePressCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSkipCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSpawnCommand;
@@ -17,6 +18,7 @@ import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.world.DummySpawner;
+import com.shatterpointstudio.haywire.world.HaywireGrabSystem;
 import com.shatterpointstudio.haywire.world.WorldBridge;
 
 import javax.annotation.Nonnull;
@@ -241,6 +243,30 @@ public class HaywirePlugin extends JavaPlugin {
         // without waiting out the full 10-minute timer.
         getCommandRegistry().registerCommand(new HaywireSkipCommand(game));
 
+        // Register the operator-only setup command for the coop
+        // (pen). See HaywirePenCommand: stand where the coop
+        // should be and run /haywirepen set. Until the coop is
+        // set, the farmer can grab animals but cannot pen them —
+        // so this command is how a test farm gets a working pen
+        // instead of a 0, 0, 0 placeholder. It also carries the
+        // TEST ONLY /haywirepen testpen action, which pens one
+        // free dummy animal so the rescue hold can be tested solo.
+        getCommandRegistry().registerCommand(new HaywirePenCommand(game, gameConfigFile));
+
+        // The farmer's left-click grab: register the damage
+        // system that turns a farmer's melee hit into a grab
+        // (see HaywireGrabSystem). It declares its own group
+        // (the damage filter group, which runs before any damage
+        // is applied) and its own query (entities with a UUID),
+        // so registration needs no extra arguments — exactly how
+        // EntitysRealm registers its KillerHitSystem. The system
+        // lives for the life of the plugin and asks the game
+        // "is a match running?" on every hit, so it needs no
+        // enabling or disabling. ONE CATCH (see HaywireGrabSystem):
+        // left-click grabs only fire when the farm world's PvP is
+        // ON — the Q pickup action below works with PvP off.
+        getEntityStoreRegistry().registerSystem(new HaywireGrabSystem(game, log));
+
         // Listen for the real press key: the Haywire_Press server
         // input action (F by default). See WorldBridge for the
         // honesty note: the action is declared in the asset pack
@@ -256,15 +282,45 @@ public class HaywirePlugin extends JavaPlugin {
         registerInputAction(PlayerInputActionEvent.Started.class,
                 "Haywire_Press", worldBridge::onHaywirePress);
 
+        // The farmer's pickup and drop keys: the Haywire_Pickup
+        // (Q) and Haywire_Drop (G) server input actions, on the
+        // same pattern as the F-key press above (see WorldBridge
+        // for why these exist: left-click grabs through the
+        // damage pipeline, and right-click has no server event
+        // in normal play). Both are rebindable in Settings ->
+        // Controls ("Haywire Pickup", "Haywire Drop").
+        registerInputAction(PlayerInputActionEvent.Started.class,
+                "Haywire_Pickup", worldBridge::onHaywirePickup);
+        registerInputAction(PlayerInputActionEvent.Started.class,
+                "Haywire_Drop", worldBridge::onHaywireDrop);
+
+        // The rescue hold: the Haywire_Hold server input action
+        // (F, same key as the press). Started marks "holding",
+        // Completed marks "let go", and Canceled marks "let go"
+        // too (an interrupted hold must not count as a hold
+        // forever). The poll (WorldBridge.pollPens) is what turns
+        // a hold into rescue progress — only while a free animal
+        // holds F inside the coop's circle with someone penned.
+        registerInputAction(PlayerInputActionEvent.Started.class,
+                "Haywire_Hold", worldBridge::onHaywireHoldStarted);
+        registerInputAction(PlayerInputActionEvent.Completed.class,
+                "Haywire_Hold", worldBridge::onHaywireHoldCompleted);
+        registerInputAction(PlayerInputActionEvent.Canceled.class,
+                "Haywire_Hold", worldBridge::onHaywireHoldCompleted);
+
         logInfo("Haywire setup complete — lobby and game state ready. "
                 + "Test dummies: /haywiredummy add --role=animal --count=3 and "
                 + "/haywiredummy add --role=farmer --count=1 (operator only). "
                 + "Set the pads with /haywirepad set --role=animal / --role=farmer, the farm spawns with "
-                + "/haywirespawn set --role=animal / --role=farmer, and the lobby return point with "
+                + "/haywirespawn set --role=animal / --role=farmer, the coop with /haywirepen set, "
+                + "and the lobby return point with "
                 + "/haywirelobby set (operator only, standing in the lobby — not on a pad). "
                 + "Set task stations with /haywiretask add --name=<name> (operator only, standing on the farm). "
                 + "Press F at a task station to press the skill-check (rebindable in Settings -> Controls as 'Haywire Press'; "
                 + "/haywirepress is the fallback that always works). "
+                + "As the farmer, left-click an animal (farm world PvP must be ON) or press Q near one to grab it, "
+                + "carry it to the coop to pen it, press G to put it down; a carried animal struggles with F. "
+                + "Hold F at the coop for 5 seconds to rescue penned animals. "
                 + "Skip the current timed stage while testing with /haywireskip (operator only, test only).");
     }
 
@@ -320,8 +376,10 @@ public class HaywirePlugin extends JavaPlugin {
 
     // One tick: advance the match by one second, then poll the
     // lobby pads (pads only matter in LOBBY — WorldBridge checks
-    // the state itself) and the task stations (stations only
-    // matter in PLAYING — WorldBridge checks that too). A tick
+    // the state itself), the task stations (stations only matter
+    // in PLAYING — WorldBridge checks that too), and the pens
+    // (pen arrivals, rescue holds, carry glue and dummy wandering
+    // only matter in PLAYING — WorldBridge checks that too). A tick
     // must never kill the timer: if one tick throws, log it and
     // keep ticking next second. (Without this, one bug in a tick
     // would silently stop every countdown and timer in the game.)
@@ -331,6 +389,7 @@ public class HaywirePlugin extends JavaPlugin {
             if (worldBridge != null) {
                 worldBridge.pollPads();
                 worldBridge.pollStations();
+                worldBridge.pollPens();
             }
         } catch (RuntimeException error) {
             getLogger().at(Level.SEVERE).log("Haywire tick failed: " + error);
@@ -359,8 +418,9 @@ public class HaywirePlugin extends JavaPlugin {
         if (worldBridge != null) {
             worldBridge.unmorphAllPlayers();
             worldBridge.resetAllCameras();
+            worldBridge.releaseAllCarryEffects();
         }
-        logInfo("Haywire shutting down — tick stopped, dummy bodies removed, morphs stripped, cameras reset, nothing to save yet.");
+        logInfo("Haywire shutting down — tick stopped, dummy bodies removed, morphs stripped, cameras reset, carry effects released, nothing to save yet.");
     }
 
     // Getters, so later pieces (pad detection, tasks, pens) can reach

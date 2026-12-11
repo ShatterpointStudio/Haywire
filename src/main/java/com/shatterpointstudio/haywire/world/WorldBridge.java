@@ -2,6 +2,7 @@ package com.shatterpointstudio.haywire.world;
 
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.math.vector.Transform;
 import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.asset.type.entityeffect.config.EntityEffect;
@@ -25,6 +26,7 @@ import com.shatterpointstudio.haywire.game.LobbyManager;
 import com.shatterpointstudio.haywire.game.MatchListener;
 import com.shatterpointstudio.haywire.game.MorphTracker;
 import com.shatterpointstudio.haywire.game.PadZone;
+import com.shatterpointstudio.haywire.game.PenManager;
 import com.shatterpointstudio.haywire.game.RolePreference;
 import com.shatterpointstudio.haywire.game.TaskEvent;
 import com.shatterpointstudio.haywire.game.TaskManager;
@@ -75,6 +77,20 @@ import java.util.function.Consumer;
 //      task system who is working on which station, show the
 //      damage meter in chat, and turn skill-check presses into
 //      game logic (see the honesty note below).
+//   5. PENS (pollPens, once a second, plus onPenEvents): watch
+//      the farmer carrying an animal into the coop (penning is
+//      automatic on arrival), watch free animals holding F at
+//      the coop to rescue penned teammates, glue a carried
+//      animal to the farmer so they travel together, and turn
+//      pen events (grab, drop, pen, break-free, struggle
+//      windows, rescue) into chat, HUD prompts and effects.
+//      The grab itself arrives two ways — a left-click through
+//      the damage pipeline (see HaywireGrabSystem) or the Q
+//      pickup action (see onHaywirePickup) — and both call the
+//      same HaywireGame.grabAnimal(), so a grab is a grab
+//      either way. See the honesty note below for why the
+//      plan's right-click is G in V1, and why the dummy
+//      chickens wander (see DummySpawner).
 //
 // HONESTY NOTE — TASKS, THE INTERACT KEY, THE METER, AND GLOW
 // (verified against the real 0.8.0 JAR, December 2026, plus the
@@ -131,6 +147,71 @@ import java.util.function.Consumer;
 //     (chargeValue == -1). That fits a HOLD-to-fill task, not
 //     Haywire's timed PRESS, so it is documented here for a
 //     future hold-based task variant, not built.
+//
+// HONESTY NOTE — PENS, THE GRAB, AND THE DROP KEY
+// (verified against the real 0.8.0 JAR, December 2026, plus the
+// EntitysRealm reference plugin's source, which Alayna shared):
+//   - THE GRAB IS A LEFT-CLICK THROUGH THE DAMAGE PIPELINE.
+//     There is no click event that works in normal play (see the
+//     task note above: PlayerInteractEvent is dead, and
+//     PlayerMouseButtonEvent only fires with a visible cursor).
+//     What DOES reach the server is a melee swing: it creates a
+//     Damage event. HaywireGrabSystem intercepts that event in
+//     the damage filter group, cancels the hurt (nobody takes
+//     damage in Haywire), and turns a farmer-on-animal hit into
+//     a grab. Every class it uses was verified in the 0.8.0 JAR
+//     and matches EntitysRealm's KillerHitSystem, which does
+//     exactly this for its killer's melee hits. ONE CATCH: it
+//     only works when the farm world's PvP is ON (EntitysRealm's
+//     trial maps have WorldConfig.IsPvpEnabled: true). If the
+//     farmer left-clicks and nothing is logged, PvP is off —
+//     the grab system logs its first 5 damage events as the
+//     diagnostic for exactly that. The fallback needs no damage
+//     event at all, so it works with PvP off: see Q, below.
+//   - Q PICKS UP, G PUTS DOWN. The plan says left-click to pick
+//     up and right-click to set down — but right-click has no
+//     server event in normal play (see above), so V1 uses two
+//     more input actions instead, on the same proven pattern as
+//     the F-key press: Haywire_Pickup (Q) grabs the nearest free
+//     animal within grab range (3 blocks), and Haywire_Drop (G)
+//     sets a carried animal down. Q is also the ONLY way to grab
+//     a dummy chicken: a dummy body is a prop entity, not a
+//     player, so a left-click on one never produces a Damage
+//     event with a player target. Both are rebindable in
+//     Settings -> Controls ("Haywire Pickup", "Haywire Drop").
+//   - THE RESCUE HOLD IS F, HELD. A teammate holds F at the coop
+//     for 5 seconds (RescueHoldSeconds) to free every penned
+//     animal. F is tracked with a second input action,
+//     Haywire_Hold, whose Started event marks "holding" and
+//     whose Completed event marks "let go" — the same
+//     Started/Completed pair the F-key press already uses, so
+//     no new mechanism was needed. Note F does double duty in
+//     V1: a tap is a task/struggle press, holding it at the
+//     coop is a rescue. The poll (pollPens) only counts a hold
+//     while the holder is a FREE animal standing in the coop's
+//     circle with someone penned — holding F anywhere else, or
+//     as the farmer, or while carried, does nothing.
+//   - SPEEDS ARE EFFECTS, not a stat. There is no movement-speed
+//     stat in 0.8.0 (verified in the JAR: DefaultEntityStatTypes
+//     has Health, Oxygen, Stamina, Mana and others, but no
+//     speed), so the farmer's base speed (1.15), the carry slow
+//     (0.75), the struggle slow (0.8) and the carried animal's
+//     freeze (0) are all entity effects with
+//     ApplicationEffects.HorizontalSpeedMultiplier — the same
+//     mechanism EntitysRealm uses for its bear-trap hold and
+//     its speed changes. The effect JSONs are static files, so
+//     their multipliers must be kept in step with farmer.json
+//     BY HAND (see the comments in each effect file, and
+//     docs/CONFIG.md). If an effect asset ever fails to load,
+//     the log says so once and the match still runs — and a
+//     carried animal is ALSO glued to the farmer by a
+//     corrective teleport every second, so a missing freeze
+//     never breaks the carry.
+//   - THE STRUGGLE PROMPT REUSES THE TASK HUD. A carried
+//     animal's skill-check windows run on the same clock as the
+//     task stations (3s idle, 2s open), and the prompt is the
+//     same on-screen "PRESS NOW!" element with "STRUGGLE!" as
+//     its label, plus chat. No new HUD was built for this piece.
 //
 // HOW POSITION / ZONE DETECTION WORKS (verified in 0.8.0):
 // There is no "player entered a zone" event to listen for, so the
@@ -240,6 +321,35 @@ public final class WorldBridge implements MatchListener {
     // match, and the match must still work — the animals just
     // stay human.
     private boolean warnedMissingEffect;
+
+    // Effect asset ids we already warned are missing, so a bad
+    // pen effect logs once instead of once per grab per match.
+    // (The morph effect keeps its own single flag above, because
+    // it predates this set — same rule, same reason.)
+    private final Set<String> warnedMissingEffects = new HashSet<>();
+
+    // Who is holding the rescue key (F) right now: player ids
+    // whose Haywire_Hold Started event fired and whose Completed
+    // event has not fired yet. The poll (pollPens) only counts a
+    // holder who is a FREE animal standing in the coop's circle
+    // with someone penned — holding F anywhere else does nothing.
+    // Entries are forgotten at match end (onMatchEnded), so a
+    // stale hold can never leak into the next match.
+    private final Set<String> holdingRescue = new HashSet<>();
+
+    // Have we already warned this match that the coop is not set
+    // yet? The farmer is told in chat at grab time (see
+    // onPenEvents), and the poll must not repeat the warning
+    // every second. Reset at scramble start (onScrambleStarted).
+    private boolean warnedPenUnset;
+
+    // Which real players are wearing pen effects right now
+    // (carry freeze, carry slow, struggle slow, farmer speed),
+    // so match end and shutdown can strip every one of them even
+    // if the player list was never passed along (see
+    // releaseAllCarryEffects). Dummy ids are never in here:
+    // dummies are props, not players, and wear no effects.
+    private final Set<String> carryEffectPlayers = new HashSet<>();
 
     // Lobby world names we already warned about, so a missing world
     // logs once instead of once a second, every second, forever.
@@ -537,6 +647,219 @@ public final class WorldBridge implements MatchListener {
         lastStation.remove(playerId);
     }
 
+    // PENS — poll once a second, in PLAYING only (called by the
+    // tick in HaywirePlugin, after pollStations). Does nothing
+    // unless the match is PLAYING — there is nothing to pen in
+    // the LOBBY or during the SCRAMBLE, and nothing left to carry
+    // after the match ends.
+    //
+    // WHAT IT DOES, in order:
+    //   1. GLUE: if the farmer is carrying a real animal, and
+    //      that animal is further than GRAB_RANGE (3 blocks)
+    //      from the farmer, teleport them back to the farmer.
+    //      The freeze effect (Haywire_Carry_Freeze) should stop
+    //      them moving at all, but the glue is the safety net
+    //      for a missing effect or a knockback — a carried
+    //      animal must never be left behind. A carried DUMMY is
+    //      glued the same way, through DummySpawner.
+    //   2. PEN ARRIVAL: if the farmer is carrying someone and is
+    //      standing in the coop's circle, pen the animal (the
+    //      penning is automatic on arrival — no extra key). If
+    //      the coop was never set, nothing is penned, and the
+    //      farmer is warned once per match (they were already
+    //      told in chat at grab time).
+    //   3. RESCUE HOLD: the free animals holding F inside the
+    //      coop's circle right now are handed to
+    //      HaywireGame.rescueTick, which counts the 5 seconds and
+    //      frees every penned animal when the hold finishes. The
+    //      holders are told their progress in chat while they
+    //      hold. Dummies never hold — there is no player behind
+    //      them to press F — so a dummy can never rescue.
+    //   4. DUMMY STRUGGLE: a carried dummy chicken gets a small
+    //      chance each second, while its struggle window is open,
+    //      to land a struggle hit — so Alayna-as-farmer can see
+    //      a break-free live, alone. Dummies only exist in test
+    //      matches, so this never affects a real game.
+    //
+    // The farmer is never a rescue holder and never a struggle
+    // presser, and penned animals are never holders either — the
+    // filters below enforce all three.
+    public void pollPens() {
+        if (game.getState() != GameState.PLAYING) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        PenManager penManager = game.getPenManager();
+        String farmerId = game.getFarmerId();
+        String carriedId = penManager.carriedAnimalId();
+        org.joml.Vector3d penPosition = config.penPosition();
+        // The farmer's position, once — every step below needs it.
+        // A missing farmer (logged out mid-match) means no glue,
+        // no pen arrival, and no rescue progress is lost — the
+        // rescue tick below still runs with whoever is holding.
+        PlayerRef farmerRef = null;
+        org.joml.Vector3d farmerPosition = null;
+        if (farmerId != null && !game.isDummy(farmerId)) {
+            try {
+                farmerRef = universe.getPlayer(UUID.fromString(farmerId));
+                if (farmerRef != null) {
+                    farmerPosition = farmerRef.getTransform().getPosition();
+                }
+            } catch (IllegalArgumentException notAUuid) {
+                // A bad id: no farmer position this tick.
+            }
+        }
+        // 1. GLUE the carried animal to the farmer.
+        if (carriedId != null && farmerPosition != null) {
+            if (game.isDummy(carriedId)) {
+                org.joml.Vector3d bodyPosition = dummySpawner.bodyPosition(carriedId);
+                if (bodyPosition != null
+                        && bodyPosition.distance(farmerPosition) > GRAB_RANGE) {
+                    dummySpawner.moveBodyTo(carriedId, farmerPosition);
+                }
+            } else {
+                try {
+                    PlayerRef carriedRef = universe.getPlayer(UUID.fromString(carriedId));
+                    if (carriedRef != null) {
+                        org.joml.Vector3d carriedPosition = carriedRef.getTransform().getPosition();
+                        if (carriedPosition.distance(farmerPosition) > GRAB_RANGE) {
+                            teleportPlayerTo(carriedRef, farmerPosition);
+                        }
+                    }
+                } catch (IllegalArgumentException notAUuid) {
+                    // A bad id: nothing to glue.
+                }
+            }
+        }
+        // 2. PEN ARRIVAL: the farmer walked a carried animal into
+        // the coop. Penning is automatic — no extra key.
+        if (carriedId != null && farmerPosition != null && penPosition != null
+                && PadZone.contains(farmerPosition.x(), farmerPosition.z(),
+                        penPosition.x(), penPosition.z(), config.penRadius)) {
+            game.penCarried(farmerId);
+        } else if (carriedId != null && penPosition == null && !warnedPenUnset) {
+            // The coop was never set: say so once per match, in
+            // the log only — the farmer was already told in chat
+            // at grab time (see onPenEvents), and a chat message
+            // every second would be spam.
+            warnedPenUnset = true;
+            log.accept("Haywire pens: the farmer is carrying " + carriedId
+                    + " but the coop is not set yet — set it with /haywirepen set (operator only).");
+        }
+        // 3. RESCUE HOLD: free animals holding F inside the coop.
+        if (penPosition != null && penManager.pennedCount() > 0) {
+            Set<String> holders = new HashSet<>();
+            for (String holderId : holdingRescue) {
+                if (!game.getAnimalIds().contains(holderId) || game.isDummy(holderId)) {
+                    continue;
+                }
+                if (penManager.stateOf(holderId) != PenManager.AnimalState.FREE) {
+                    continue;
+                }
+                try {
+                    PlayerRef holderRef = universe.getPlayer(UUID.fromString(holderId));
+                    if (holderRef == null) {
+                        continue;
+                    }
+                    org.joml.Vector3d holderPosition = holderRef.getTransform().getPosition();
+                    if (PadZone.contains(holderPosition.x(), holderPosition.z(),
+                            penPosition.x(), penPosition.z(), config.penRadius)) {
+                        holders.add(holderId);
+                    }
+                } catch (IllegalArgumentException notAUuid) {
+                    // A bad id: skip it.
+                }
+            }
+            int progressBefore = penManager.rescueProgress();
+            game.rescueTick(holders);
+            int progressAfter = penManager.rescueProgress();
+            if (!holders.isEmpty() && progressAfter > progressBefore) {
+                // Tell the holders how far into the 5 seconds they
+                // are — once a second, only to the holders. The
+                // rescue finishing is announced by onPenEvents
+                // (RESCUED), not here.
+                for (String holderId : holders) {
+                    try {
+                        PlayerRef holderRef = universe.getPlayer(UUID.fromString(holderId));
+                        if (holderRef != null) {
+                            sendChat(holderRef, "Haywire: rescuing... " + progressAfter + "/"
+                                    + config.rescueHoldSeconds + " seconds — keep holding F!");
+                        }
+                    } catch (IllegalArgumentException notAUuid) {
+                        // A bad id: skip it.
+                    }
+                }
+            }
+        }
+        // 4. DUMMY STRUGGLE: a carried dummy chicken struggles a
+        // little on its own, so a solo farmer can see a break-free.
+        if (carriedId != null && game.isDummy(carriedId)
+                && penManager.isStruggleWindowOpen(carriedId)) {
+            // 1 in 4 per second, while the window is open — so a
+            // dummy usually breaks free after a few windows, not
+            // instantly, and not never. The window is 2 seconds,
+            // so a dummy gets about 2 chances per window.
+            if (Math.random() < 0.25) {
+                game.strugglePress(carriedId);
+            }
+        }
+        // The dummy chickens wander (see DummySpawner.wanderTick):
+        // free dummy animals roam the farm so the farmer has
+        // something to chase and grab. Wandering is driven from
+        // this same once-a-second poll, in PLAYING only. Carried
+        // and penned dummies never wander — they travel with the
+        // farmer or wait in the coop — and dummy farmers never
+        // wander either.
+        Set<String> freeAnimalDummies = new HashSet<>();
+        for (String animalId : game.getAnimalIds()) {
+            if (game.isDummy(animalId)
+                    && penManager.stateOf(animalId) == PenManager.AnimalState.FREE) {
+                freeAnimalDummies.add(animalId);
+            }
+        }
+        dummySpawner.wanderTick(freeAnimalDummies);
+    }
+
+    // Teleport one real player to a position in their current
+    // world (the carry glue — see pollPens). Same Teleport
+    // component pattern as the farm teleport: Teleport.createExact
+    // for a move inside the same world, added inside
+    // world.execute(). A failure is logged, never thrown — the
+    // glue runs every second, so one failed tick is harmless.
+    private void teleportPlayerTo(PlayerRef playerRef, org.joml.Vector3d position) {
+        if (playerRef == null || position == null) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        org.joml.Vector3d target = new org.joml.Vector3d(position);
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                if (store == null) {
+                    return;
+                }
+                store.addComponent(ref, Teleport.getComponentType(),
+                        Teleport.createExact(target, new Rotation3f()));
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not glue a carried animal to the farmer: " + error);
+            }
+        });
+    }
+
     // A lobby-countdown moment: turn it into a chat message for
     // every REAL player queued at that moment. The event already
     // carries only real player ids (LobbyManager leaves the
@@ -638,6 +961,246 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
+    // Pen events from the game: turn each one into chat for the
+    // right players, plus the on-screen HUD prompt (for struggle
+    // windows — the same "PRESS NOW!" element the tasks use),
+    // the carry effects (freeze the animal, slow the farmer),
+    // and dummy body moves (a grabbed dummy travels with the
+    // farmer, a penned dummy goes to the coop, a rescued dummy
+    // goes back to the farm spawn). Called from HaywireGame
+    // while PLAYING. A listener error must never break the game
+    // — each event is handled in its own try/catch, so one bad
+    // event never blocks the rest.
+    @Override
+    public void onPenEvents(List<PenManager.PenEvent> events) {
+        for (PenManager.PenEvent event : events) {
+            try {
+                switch (event.kind()) {
+                    case GRABBED -> {
+                        // The farmer picked an animal up. Freeze
+                        // the animal (they cannot run away while
+                        // carried) and slow the farmer (carrying
+                        // is heavy). The animal is told to
+                        // struggle; the farmer is told where to
+                        // take them — or, if the coop was never
+                        // set, that there is nowhere to take them
+                        // yet (and how to set it).
+                        String animalName = playerName(event.animalId());
+                        sendToPlayer(event.farmerId(), "Haywire: you grabbed " + animalName
+                                + "! Carry them to the coop to pen them (or press G to put them down).");
+                        if (config.penPosition() == null) {
+                            sendToPlayer(event.farmerId(), "Haywire: the coop is not set yet — "
+                                    + "set it with /haywirepen set (operator only, standing where the coop should be).");
+                        }
+                        if (game.isDummy(event.animalId())) {
+                            // A dummy body has no freeze effect to
+                            // apply — just glue it to the farmer
+                            // now (the once-a-second poll keeps it
+                            // glued). The farmer still slows down
+                            // for carrying a dummy (below): a
+                            // carry is a carry, test or not.
+                            org.joml.Vector3d farmerPosition = playerPosition(event.farmerId());
+                            if (farmerPosition != null) {
+                                dummySpawner.moveBodyTo(event.animalId(), farmerPosition);
+                            }
+                        } else {
+                            sendToPlayer(event.animalId(), "Haywire: the farmer grabbed you! "
+                                    + "Struggle — press F when the STRUGGLE! prompt shows. "
+                                    + event.struggleNeeded() + " good presses in a row break you free!");
+                            applyEffect(event.animalId(), CARRY_FREEZE_EFFECT_ID);
+                        }
+                        applyEffect(event.farmerId(), CARRY_SLOW_EFFECT_ID);
+                    }
+                    case DROPPED -> {
+                        // The farmer set the animal down (G). The
+                        // freeze and the slows come off — the
+                        // animal is free again, where they stand.
+                        // The slows come off even for a dummy
+                        // carry: the farmer slowed down for it
+                        // (see GRABBED), so the slow must come
+                        // off too.
+                        String animalName = playerName(event.animalId());
+                        sendToPlayer(event.farmerId(), "Haywire: you set " + animalName + " down.");
+                        if (!game.isDummy(event.animalId())) {
+                            sendToPlayer(event.animalId(), "Haywire: the farmer set you down — run!");
+                        }
+                        removeCarryEffects(event.farmerId(), event.animalId());
+                    }
+                    case PENNED -> {
+                        // The farmer walked a carried animal into
+                        // the coop. The freeze and the slows come
+                        // off (the pen holds them now, not the
+                        // farmer), the farmer banks +PointsPerPen
+                        // (HaywireGame did that already — this is
+                        // just the announcement), and the whole
+                        // match is told how many are penned.
+                        // The slows come off even for a dummy
+                        // carry, for the same reason as DROPPED.
+                        String animalName = playerName(event.animalId());
+                        broadcastToMatch("Haywire: " + animalName + " was penned! "
+                                + event.pennedCount() + "/" + event.animalCount() + " animals penned.");
+                        if (game.isDummy(event.animalId())) {
+                            org.joml.Vector3d penPosition = config.penPosition();
+                            if (penPosition != null) {
+                                dummySpawner.moveBodyTo(event.animalId(), penPosition);
+                            }
+                        } else {
+                            sendToPlayer(event.animalId(), "Haywire: you are penned in the coop — "
+                                    + "wait for a teammate to rescue you (they hold F at the coop for 5 seconds)!");
+                        }
+                        removeCarryEffects(event.farmerId(), event.animalId());
+                    }
+                    case BROKE_FREE -> {
+                        // 4 struggle hits in a row: the animal is
+                        // free again, on the spot. The freeze and
+                        // the slows come off — including the
+                        // farmer's slows for a dummy break-free
+                        // (see DROPPED).
+                        String animalName = playerName(event.animalId());
+                        if (!game.isDummy(event.animalId())) {
+                            sendToPlayer(event.animalId(), "Haywire: you broke free! Run!");
+                        }
+                        sendToPlayer(event.farmerId(), "Haywire: " + animalName + " broke free!");
+                        removeCarryEffects(event.farmerId(), event.animalId());
+                    }
+                    case STRUGGLE_WINDOW_OPENED -> {
+                        // The carried animal's skill-check window
+                        // opened: show them the prompt, in chat
+                        // AND on screen (the same "PRESS NOW!"
+                        // element the tasks use, labelled
+                        // "STRUGGLE!"). Dummies cannot see a
+                        // prompt — their struggle is simulated
+                        // by the poll (see pollPens).
+                        if (!game.isDummy(event.animalId())) {
+                            sendToPlayer(event.animalId(), "Haywire: STRUGGLE! Press F now! ("
+                                    + event.struggleHits() + "/" + event.struggleNeeded() + " hits)");
+                            PlayerRef animalRef = playerRefOf(event.animalId());
+                            if (animalRef != null) {
+                                withHud(animalRef, hud -> hud.showPressPrompt("STRUGGLE!",
+                                        event.struggleHits(), event.struggleNeeded()));
+                            }
+                        }
+                    }
+                    case STRUGGLE_WINDOW_CLOSED -> {
+                        // The window ran out unpressed: hide the
+                        // prompt so it does not linger into the
+                        // next idle wait. No penalty for letting
+                        // a window pass — only a press at the
+                        // wrong moment resets progress.
+                        if (!game.isDummy(event.animalId())) {
+                            PlayerRef animalRef = playerRefOf(event.animalId());
+                            if (animalRef != null) {
+                                hideHudPrompt(animalRef);
+                            }
+                        }
+                    }
+                    case STRUGGLE_HIT -> {
+                        // A good struggle press: progress +1. The
+                        // farmer slows further while the animal
+                        // has struggle progress (see
+                        // Haywire_Struggle_Slow) — including for
+                        // a dummy's simulated struggle, so the
+                        // farmer feels the same slowdown solo.
+                        // The prompt is hidden — the next window
+                        // reopens it.
+                        if (!game.isDummy(event.animalId())) {
+                            sendToPlayer(event.animalId(), "Haywire: struggle hit! "
+                                    + event.struggleHits() + "/" + event.struggleNeeded()
+                                    + " — keep going!");
+                            PlayerRef animalRef = playerRefOf(event.animalId());
+                            if (animalRef != null) {
+                                hideHudPrompt(animalRef);
+                            }
+                        }
+                        applyEffect(event.farmerId(), STRUGGLE_SLOW_EFFECT_ID);
+                    }
+                    case STRUGGLE_MISS -> {
+                        // A press at the wrong moment: progress
+                        // back to 0, and the extra slow comes off
+                        // the farmer (they are not struggling any
+                        // more — until the next good hit).
+                        // Same dummy rule as STRUGGLE_HIT: the
+                        // slow comes off either way.
+                        if (!game.isDummy(event.animalId())) {
+                            sendToPlayer(event.animalId(), "Haywire: you struggled at the wrong "
+                                    + "moment — progress reset to 0! Wait for the STRUGGLE! prompt.");
+                            PlayerRef animalRef = playerRefOf(event.animalId());
+                            if (animalRef != null) {
+                                hideHudPrompt(animalRef);
+                            }
+                        }
+                        removeEffect(event.farmerId(), STRUGGLE_SLOW_EFFECT_ID);
+                    }
+                    case RESCUED -> {
+                        // The rescue hold finished: every penned
+                        // animal is free at once. The whole match
+                        // is told, and rescued dummy bodies go
+                        // back to the farm animal spawn, so they
+                        // can wander again.
+                        List<String> rescued = event.rescuedIds();
+                        String names = rescued.stream().map(this::playerName)
+                                .collect(java.util.stream.Collectors.joining(", "));
+                        broadcastToMatch("Haywire: the pen is open — " + names + " "
+                                + (rescued.size() == 1 ? "is" : "are") + " free!");
+                        org.joml.Vector3d farmSpawn = config.farmSpawnPosition(false);
+                        for (String rescuedId : rescued) {
+                            if (game.isDummy(rescuedId)) {
+                                if (farmSpawn != null) {
+                                    dummySpawner.moveBodyTo(rescuedId, farmSpawn);
+                                }
+                            } else {
+                                sendToPlayer(rescuedId, "Haywire: you were rescued — run!");
+                            }
+                        }
+                    }
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: a pen event (" + event.kind() + ") failed: " + error);
+            }
+        }
+    }
+
+    // Send one chat line to one player by id (real players only —
+    // a dummy id is skipped silently, because there is no player
+    // to message). Used by the pen events, where the recipient is
+    // known by id rather than by PlayerRef.
+    private void sendToPlayer(String playerId, String text) {
+        if (playerId == null || game.isDummy(playerId)) {
+            return;
+        }
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef != null) {
+            sendChat(playerRef, text);
+        }
+    }
+
+    // A real player's PlayerRef by id, or null when they are
+    // offline or the id is not a UUID. Dummies never have one.
+    private PlayerRef playerRefOf(String playerId) {
+        if (playerId == null) {
+            return null;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return null;
+        }
+        try {
+            return universe.getPlayer(UUID.fromString(playerId));
+        } catch (IllegalArgumentException notAUuid) {
+            return null;
+        }
+    }
+
+    // A real player's position right now, or null when they are
+    // offline or the id is not a UUID.
+    private org.joml.Vector3d playerPosition(String playerId) {
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) {
+            return null;
+        }
+        return playerRef.getTransform().getPosition();
+    }
+
     // Send the PRESS NOW prompt to the animals working a station:
     // in chat AND on screen (see HaywireHud). The workers are the
     // players the last poll found at that station (see pollStations
@@ -702,11 +1265,22 @@ public final class WorldBridge implements MatchListener {
     // logic never knows (or cares) which one the press came from.
     // Returns nothing: the result is shown to the player (and,
     // on a miss, to the farmer) in chat and on the HUD, and logged.
+    //
+    // WHOSE PRESS IS IT? F does double duty in V1, and this is
+    // the router: a CARRIED animal's F press is a STRUGGLE press
+    // (see HaywireGame.strugglePress), never a task press — a
+    // carried animal cannot work a station from the farmer's
+    // arms. Everyone else's F press is a task press, exactly as
+    // before (the farmer's is refused by pressTask with FARMER).
     public void pressForPlayer(PlayerRef playerRef) {
         if (playerRef == null) {
             return;
         }
         String playerId = playerRef.getUuid().toString();
+        if (game.getPenManager().isCarried(playerId)) {
+            game.strugglePress(playerId);
+            return;
+        }
         TaskManager.PressResult result = game.pressTask(playerId);
         // Show the result in chat and on the HUD (see
         // showPressResult, below).
@@ -737,6 +1311,143 @@ public final class WorldBridge implements MatchListener {
                     + " (if this never appears, the F-key action is not firing on this server).");
         }
         pressForPlayer(event.getPlayerRefComponent());
+    }
+
+    // The Haywire_Pickup input action fired: the farmer pressed Q
+    // (or their rebound key). Registered with
+    // registerInputAction(...) in HaywirePlugin, on the same
+    // pattern as the F-key press. Q grabs the NEAREST free animal
+    // within GRAB_RANGE (3 blocks) — real or dummy — because a
+    // left-click can never grab a dummy (see HaywireGrabSystem:
+    // a dummy body is a prop, not a player), and because Q needs
+    // no damage event at all, so it also works when the farm
+    // world's PvP is off and left-click grabs never fire.
+    // If the farmer is already carrying someone, Q does nothing
+    // (one animal at a time — HaywireGame.grabAnimal refuses it,
+    // and the farmer gets a chat message saying so). A non-farmer
+    // pressing Q gets nothing: only the farmer can grab.
+    public void onHaywirePickup(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) {
+            return;
+        }
+        PlayerRef farmerRef = event.getPlayerRefComponent();
+        String farmerId = farmerRef.getUuid().toString();
+        if (game.getState() != GameState.PLAYING || !farmerId.equals(game.getFarmerId())) {
+            return;
+        }
+        if (game.getPenManager().isCarrying()) {
+            sendChat(farmerRef, "Haywire: you are already carrying someone — put them down (G) "
+                    + "or pen them first.");
+            return;
+        }
+        // The nearest free animal within range: real animals by
+        // position, dummy animals by their body's last known
+        // position (DummySpawner tracks where every body is).
+        // The farmer themself is never a target, penned and
+        // carried animals are never targets — only FREE animals.
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        org.joml.Vector3d farmerPosition = farmerRef.getTransform().getPosition();
+        String nearestId = null;
+        double nearestDistance = GRAB_RANGE;
+        for (String animalId : game.getAnimalIds()) {
+            if (game.getPenManager().stateOf(animalId) != PenManager.AnimalState.FREE) {
+                continue;
+            }
+            org.joml.Vector3d animalPosition = null;
+            if (game.isDummy(animalId)) {
+                animalPosition = dummySpawner.bodyPosition(animalId);
+            } else {
+                try {
+                    PlayerRef animalRef = universe.getPlayer(UUID.fromString(animalId));
+                    if (animalRef != null) {
+                        animalPosition = animalRef.getTransform().getPosition();
+                    }
+                } catch (IllegalArgumentException notAUuid) {
+                    // A bad id: skip it.
+                }
+            }
+            if (animalPosition == null) {
+                continue;
+            }
+            double distance = Math.sqrt(
+                    (animalPosition.x() - farmerPosition.x()) * (animalPosition.x() - farmerPosition.x())
+                    + (animalPosition.y() - farmerPosition.y()) * (animalPosition.y() - farmerPosition.y())
+                    + (animalPosition.z() - farmerPosition.z()) * (animalPosition.z() - farmerPosition.z()));
+            if (distance <= nearestDistance) {
+                nearestDistance = distance;
+                nearestId = animalId;
+            }
+        }
+        if (nearestId == null) {
+            sendChat(farmerRef, "Haywire: no free animal close enough to grab — get closer (within "
+                    + (int) GRAB_RANGE + " blocks) and try again.");
+            return;
+        }
+        if (!game.grabAnimal(farmerId, nearestId)) {
+            sendChat(farmerRef, "Haywire: you could not grab that animal — try again.");
+        }
+    }
+
+    // The Haywire_Drop input action fired: the farmer pressed G
+    // (or their rebound key). Registered with
+    // registerInputAction(...) in HaywirePlugin, on the same
+    // pattern as the F-key press. G is the V1 drop key because
+    // right-click has no server event in normal play (see the
+    // honesty note at the top of this file) — the plan's
+    // right-click-to-set-down becomes G until a Use/secondary
+    // input action is ever verified. If the farmer is not
+    // carrying anyone, G does nothing.
+    public void onHaywireDrop(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) {
+            return;
+        }
+        PlayerRef farmerRef = event.getPlayerRefComponent();
+        String farmerId = farmerRef.getUuid().toString();
+        if (game.getState() != GameState.PLAYING || !farmerId.equals(game.getFarmerId())) {
+            return;
+        }
+        if (!game.dropCarried(farmerId)) {
+            sendChat(farmerRef, "Haywire: you are not carrying anyone.");
+        }
+    }
+
+    // The Haywire_Hold input action STARTED: the player pressed F
+    // (or their rebound key) and is still holding it. Registered
+    // with registerInputAction(...) in HaywirePlugin, on the same
+    // pattern as the F-key press — but for the Completed event
+    // too (see onHaywireHoldCompleted, below). This only MARKS
+    // the player as holding: the rescue itself is counted by the
+    // once-a-second poll (pollPens), which only counts a holder
+    // who is a FREE animal standing in the coop's circle with
+    // someone penned. Holding F anywhere else does nothing.
+    // Note F does double duty in V1: the same press also fires
+    // Haywire_Press (a task/struggle tap). That is fine — a tap
+    // and a hold are different things, and the poll is what
+    // turns a hold into a rescue.
+    public void onHaywireHoldStarted(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) {
+            return;
+        }
+        holdingRescue.add(event.getPlayerRefComponent().getUuid().toString());
+    }
+
+    // The Haywire_Hold input action COMPLETED: the player let go
+    // of F. Unmarks them as holding — the rescue progress resets
+    // to 0 the next poll (see PenManager.tickRescue), so letting
+    // go halfway means starting the 5 seconds over.
+    // Canceled fires when the action is interrupted instead of
+    // released cleanly (see HaywirePlugin: it registers the same
+    // handler for Canceled, so an interrupted hold is also a
+    // let-go — a stuck "holding" entry would otherwise count a
+    // rescue for a player who is not holding anything).
+    public void onHaywireHoldCompleted(PlayerInputActionEvent event) {
+        if (event == null || event.getPlayerRefComponent() == null) {
+            return;
+        }
+        holdingRescue.remove(event.getPlayerRefComponent().getUuid().toString());
     }
 
     // Show a press result in chat and on the HUD. Both press
@@ -798,6 +1509,8 @@ public final class WorldBridge implements MatchListener {
             case NOT_PLAYING -> sendChat(playerRef, "Haywire: tasks are locked right now — "
                     + "they only work once the farmer is released.");
             case FARMER -> sendChat(playerRef, "Haywire: only animals do tasks — you are the farmer.");
+            case PENNED -> sendChat(playerRef, "Haywire: you are penned in the coop — "
+                    + "wait for a teammate to rescue you (they hold F at the coop for 5 seconds)!");
             case DUMMY, NOT_IN_MATCH -> {
                 // Nothing to show (see pressForPlayer).
             }
@@ -1106,6 +1819,8 @@ public final class WorldBridge implements MatchListener {
         foundStations.clear();
         huds.clear();
         inputActionPressesLogged = 0;
+        holdingRescue.clear();
+        warnedPenUnset = false;
         for (String animalId : animalIds) {
             teleportPlayer(animalId, false);
         }
@@ -1118,6 +1833,11 @@ public final class WorldBridge implements MatchListener {
         for (String animalId : animalIds) {
             morphAnimal(animalId);
         }
+        // Farmer speed: the farmer walks 15% faster than the
+        // animals for the whole match (see applyFarmerSpeed).
+        // Applied at scramble, removed at match end — the
+        // farmer's speed is normal in the lobby.
+        applyFarmerSpeed(farmerId);
         dummySpawner.moveBodiesToFarmSpawn();
         Universe universe = Universe.get();
         if (universe != null) {
@@ -1216,6 +1936,31 @@ public final class WorldBridge implements MatchListener {
 
     // The morph effect's asset id (the file name above).
     private static final String MORPH_EFFECT_ID = "Haywire_Chicken";
+
+    // The pen effects' asset ids (see Server/Entity/Effects/
+    // Haywire/Haywire_Carry_Freeze.json, Haywire_Carry_Slow.json,
+    // Haywire_Struggle_Slow.json, Haywire_Farmer_Speed.json):
+    //   - CARRY_FREEZE: on a carried animal — they cannot move.
+    //   - CARRY_SLOW: on the farmer while carrying — 0.75 speed.
+    //   - STRUGGLE_SLOW: on the farmer while the carried animal
+    //     has struggle progress — another 0.8 on top.
+    //   - FARMER_SPEED: on the farmer for the whole match — 1.15.
+    // The multipliers in the JSON files must be kept in step with
+    // farmer.json BY HAND (see the honesty note at the top of
+    // this file, and the comment in each effect file).
+    private static final String CARRY_FREEZE_EFFECT_ID = "Haywire_Carry_Freeze";
+    private static final String CARRY_SLOW_EFFECT_ID = "Haywire_Carry_Slow";
+    private static final String STRUGGLE_SLOW_EFFECT_ID = "Haywire_Struggle_Slow";
+    private static final String FARMER_SPEED_EFFECT_ID = "Haywire_Farmer_Speed";
+
+    // How close the farmer must be to an animal to grab them with
+    // Q (the Haywire_Pickup action), in blocks. 3 blocks: close
+    // enough that the farmer has to actually reach the animal, far
+    // enough that lag does not make grabs impossible. The same
+    // distance is used for the carry glue: a carried animal
+    // further than this from the farmer is teleported back to
+    // them (see pollPens).
+    private static final double GRAB_RANGE = 3.0;
 
     // Turn one animal player into a chicken for the round. Only
     // called for animals (onScrambleStarted) — the farmer is
@@ -1395,6 +2140,193 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
+    // PEN EFFECTS — putting a speed / freeze effect on a player,
+    // and taking it off again. Same shape as the morph code
+    // above (resolve the player, run on their world thread,
+    // EffectControllerComponent.addEffect / removeEffect), and
+    // the same graceful failure: a missing effect asset logs
+    // ONCE per effect id and the match still runs.
+    //
+    // The four effects (see the constants at the top of the pen
+    // section): CARRY_FREEZE on a carried animal, CARRY_SLOW on
+    // the farmer while carrying, STRUGGLE_SLOW on the farmer
+    // while the carried animal has struggle progress, and
+    // FARMER_SPEED on the farmer for the whole match. All four
+    // are Infinite / Ignore / Complete (see their JSON files:
+    // "Infinite": true, "OverlapBehavior": "Ignore",
+    // "RemovalBehavior": "Complete"):
+    // they stay until removed, never stack, and undo themselves
+    // cleanly — so applying one that is already on is harmless,
+    // and removing one that was never applied is a no-op.
+    // Every player an effect is applied to is remembered in
+    // carryEffectPlayers, so releaseAllCarryEffects (match end,
+    // shutdown) can strip them all.
+
+    // Put one pen effect on one real player. Dummies and offline
+    // players are skipped silently (dummies wear no effects).
+    private void applyEffect(String playerId, String effectId) {
+        if (playerId == null || game.isDummy(playerId) || effectId == null) {
+            return;
+        }
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(playerId);
+        } catch (IllegalArgumentException notAUuid) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        PlayerRef playerRef = universe.getPlayer(uuid);
+        if (playerRef == null) {
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                if (store == null) {
+                    return;
+                }
+                EffectControllerComponent effects = store.getComponent(ref,
+                        EffectControllerComponent.getComponentType());
+                if (effects == null) {
+                    log.accept("Haywire: could not apply the '" + effectId + "' effect to "
+                            + playerRef.getUsername() + " — no effect controller on their entity.");
+                    return;
+                }
+                EntityEffect effect = EntityEffect.getAssetMap().getAsset(effectId);
+                if (effect == null) {
+                    if (warnedMissingEffects.add(effectId)) {
+                        log.accept("Haywire: the pen effect '" + effectId + "' is missing — "
+                                + "the farmer / carried animal will not slow down or freeze this match. "
+                                + "Check Server/Entity/Effects/Haywire/" + effectId + ".json in the plugin jar.");
+                    }
+                    return;
+                }
+                if (effects.addEffect(ref, effect, store)) {
+                    carryEffectPlayers.add(playerId);
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not apply the '" + effectId + "' effect to "
+                        + playerRef.getUsername() + ": " + error);
+            }
+        });
+    }
+
+    // Take one pen effect off one real player. Safe to call on
+    // anyone — a player who never wore the effect is left alone
+    // (the hasEffect check), and an offline player is simply
+    // dropped from the tracked set. NOTE: this does NOT take the
+    // player out of carryEffectPlayers — a player can wear more
+    // than one pen effect at once (the farmer wears the carry
+    // slow AND the base speed), so taking one off must never
+    // hide the others from releaseAllCarryEffects. The set is
+    // only cleared by releaseAllCarryEffects itself, after it
+    // has tried to strip all four effects from that player.
+    private void removeEffect(String playerId, String effectId) {
+        if (playerId == null || effectId == null) {
+            return;
+        }
+        if (game.isDummy(playerId)) {
+            return;
+        }
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(playerId);
+        } catch (IllegalArgumentException notAUuid) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        PlayerRef playerRef = universe.getPlayer(uuid);
+        if (playerRef == null) {
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                if (store == null) {
+                    return;
+                }
+                EffectControllerComponent effects = store.getComponent(ref,
+                        EffectControllerComponent.getComponentType());
+                if (effects == null) {
+                    return;
+                }
+                int index = EntityEffect.getAssetMap().getIndex(effectId);
+                if (index != Integer.MIN_VALUE && effects.hasEffect(index)) {
+                    effects.removeEffect(ref, index, store);
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not remove the '" + effectId + "' effect from "
+                        + playerRef.getUsername() + ": " + error);
+            }
+        });
+    }
+
+    // Take every carry effect off a farmer / animal pair at once:
+    // the freeze off the animal, the carry slow and the struggle
+    // slow off the farmer. Called when the animal is dropped,
+    // penned, or breaks free (see onPenEvents), and at match end.
+    private void removeCarryEffects(String farmerId, String animalId) {
+        if (farmerId != null) {
+            removeEffect(farmerId, CARRY_SLOW_EFFECT_ID);
+            removeEffect(farmerId, STRUGGLE_SLOW_EFFECT_ID);
+        }
+        if (animalId != null) {
+            removeEffect(animalId, CARRY_FREEZE_EFFECT_ID);
+        }
+    }
+
+    // The farmer's base speed for the match (1.15 by default — see
+    // Haywire_Farmer_Speed.json and farmer.json). Applied at
+    // scramble start, removed at match end. The farmer is the
+    // only player who ever wears it.
+    private void applyFarmerSpeed(String farmerId) {
+        applyEffect(farmerId, FARMER_SPEED_EFFECT_ID);
+    }
+
+    private void removeFarmerSpeed(String farmerId) {
+        removeEffect(farmerId, FARMER_SPEED_EFFECT_ID);
+    }
+
+    // Strip every pen effect still on anyone. Called at match end
+    // (onMatchEnded, as a safety net after the per-event removals)
+    // and on shutdown (HaywirePlugin), so a server stop or plugin
+    // reload mid-match can never leave a player frozen or slowed
+    // in the lobby. The tracked set is copied first, because each
+    // player's entry is cleared only after all four effects have
+    // been tried for them (see removeEffect for why the set is
+    // not cleared one effect at a time).
+    public void releaseAllCarryEffects() {
+        for (String playerId : new HashSet<>(carryEffectPlayers)) {
+            removeEffect(playerId, CARRY_FREEZE_EFFECT_ID);
+            removeEffect(playerId, CARRY_SLOW_EFFECT_ID);
+            removeEffect(playerId, STRUGGLE_SLOW_EFFECT_ID);
+            removeEffect(playerId, FARMER_SPEED_EFFECT_ID);
+            carryEffectPlayers.remove(playerId);
+        }
+    }
+
     // CAMERA — locking a chicken's view into third person.
     // =======================================================
     // HOW IT WORKS (verified against the real 0.8.0 JAR,
@@ -1543,7 +2475,18 @@ public final class WorldBridge implements MatchListener {
         lastPad.clear();
         lastStation.clear();
         foundStations.clear();
+        holdingRescue.clear();
+        warnedPenUnset = false;
         dummySpawner.clearAll();
+        // Carry effects first, before anyone is sent back to the
+        // lobby: a carried animal must never arrive in the lobby
+        // frozen, and the farmer must never arrive slowed. The
+        // per-event removals (onPenEvents) normally handle this,
+        // but a match that ends while the farmer is mid-carry
+        // (timer running out) never fires a drop or pen event —
+        // so this safety net strips every pen effect still on
+        // anyone, including the farmer's base speed.
+        releaseAllCarryEffects();
         // Unmorph FIRST, before anyone is sent back to the lobby:
         // the animals go back to being human while they are still
         // on the farm, so nobody can ever arrive in the lobby as

@@ -1,0 +1,219 @@
+package com.shatterpointstudio.haywire.commands;
+
+import com.hypixel.hytale.server.core.command.system.CommandContext;
+import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
+import com.hypixel.hytale.server.core.command.system.arguments.system.DefaultArg;
+import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
+import com.hypixel.hytale.server.core.command.system.basecommands.AbstractPlayerCommand;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.util.Config;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.Store;
+import com.shatterpointstudio.haywire.config.GameConfig;
+import com.shatterpointstudio.haywire.game.GameState;
+import com.shatterpointstudio.haywire.game.HaywireGame;
+import com.shatterpointstudio.haywire.game.PenManager;
+
+// HaywirePenCommand — the operator-only setup command for the coop.
+// =================================================================
+// BEGINNER NOTE — what is this file?
+// When the farmer carries an animal into the coop, the animal is
+// penned (see PenManager). But the plugin has to know WHERE the
+// coop is. This command is how you tell it, by standing in the
+// right spot in-game:
+//
+//   /haywirepen set      — put the coop where you stand
+//   /haywirepen where    — show where the coop is now
+//   /haywirepen testpen  — pen one free dummy animal (test only)
+//
+// WHY does this command exist? Same reason as /haywirespawn: a
+// position that defaults to 0, 0, 0 must never be treated as real.
+// The coop only counts once it has been SET. Until then, the flag
+// in GameConfig (penSet) is false, and the farmer can grab animals
+// but cannot pen them — the log and the chat say so, and nobody is
+// ever penned at 0, 0, 0 by mistake. This command is the safe way
+// to set the coop: stand where it should be and run it. It writes
+// the position into the live GameConfig in memory AND saves
+// config.json, so it survives a restart, and it flips penSet to
+// true.
+//
+// WHY a command, when the plan says "physical inputs, not commands"?
+// The plan bans commands during the GAMEPLAY loop. This command is
+// SETUP, not gameplay: it runs once, while building the farm, and
+// players never touch it during a match. (The marker system —
+// placing a physical item to set the coop — is the next step after
+// this; this command is the simple, working version until then.)
+//
+// WHY AbstractPlayerCommand, not CommandBase?
+// Same as HaywireSpawnCommand: this command needs the player's
+// position in the world, and AbstractPlayerCommand hands it over
+// directly (verified in the 0.8.0 JAR). The trade-off is the same
+// too: it only works in-game, never from the server console —
+// which is correct, because the console has nowhere to stand.
+//
+// WHAT IS testpen, AND WHY DOES IT EXIST?
+// A solo tester with a dummy farmer cannot get a dummy penned the
+// normal way: the dummy farmer never grabs, so no dummy is ever
+// carried into the coop, so there is never anyone to rescue — and
+// the rescue hold (hold F at the coop for 5 seconds) can never be
+// tested. testpen pens one FREE dummy animal directly, with no
+// farmer involved, so Alayna-as-animal can then rescue it by
+// holding F at the coop. It is TEST ONLY: a real match never pens
+// anyone this way (pens only happen when the farmer walks a
+// carried animal in — see HaywireGame.penCarried). It refuses
+// unless a match is PLAYING and a free dummy animal exists, and
+// it never pens a real player. If it pens the LAST free animal,
+// the farmer wins on the spot (all animals penned), exactly as a
+// real pen would — so test it with at least two dummy animals if
+// you want to rescue instead of ending the match.
+//
+// OPERATOR-ONLY — HOW:
+// Same as HaywireSpawnCommand: Hytale gives the command its own
+// permission automatically (openToEveryone is false by default),
+// and execute() checks it again before doing anything.
+public class HaywirePenCommand extends AbstractPlayerCommand {
+
+    private final HaywireGame game;
+    private final Config<GameConfig> gameConfigFile;
+
+    private final RequiredArg<String> actionArg =
+            withRequiredArg("action", "set, where or testpen", ArgTypes.STRING);
+    private final DefaultArg<String> dummyArg =
+            withDefaultArg("dummy", "dummy animal id to pen (for testpen)", ArgTypes.STRING, "", "");
+
+    public HaywirePenCommand(HaywireGame game, Config<GameConfig> gameConfigFile) {
+        // The command name is "haywirepen" and the second string
+        // is its description, shown in Hytale's help.
+        super("haywirepen", "Haywire setup: set the coop (pen) or show where it is, plus a test pen action (operator only).");
+        this.game = game;
+        this.gameConfigFile = gameConfigFile;
+    }
+
+    @Override
+    protected void execute(CommandContext context, Store<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> store,
+                           Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> ref,
+                           PlayerRef playerRef, World world) {
+        // Belt and braces: Hytale's permission system should already
+        // have blocked anyone without the permission, but check
+        // again here so the rule is explicit in our own code too.
+        String permission = getPermission();
+        if (permission != null && !context.sender().hasPermission(permission)) {
+            CommandReplies.reply(context, "Haywire: you do not have permission to use /haywirepen (operator only).");
+            return;
+        }
+
+        String action = context.get(actionArg);
+        if (action == null) {
+            sendUsage(context);
+            return;
+        }
+        switch (action.toLowerCase()) {
+            case "set" -> setPen(context, playerRef);
+            case "where" -> showPen(context);
+            case "testpen" -> testPen(context);
+            default -> sendUsage(context);
+        }
+    }
+
+    private void sendUsage(CommandContext context) {
+        CommandReplies.reply(context, "Haywire coop (pen) — usage (stand where the coop should be, on open ground):");
+        CommandReplies.reply(context, "  /haywirepen set  — put the coop where you stand");
+        CommandReplies.reply(context, "  /haywirepen where  — show where the coop is now, and whether it is set");
+        CommandReplies.reply(context, "  /haywirepen testpen  — pen one free dummy animal (TEST ONLY, during a match)");
+        CommandReplies.reply(context, "  /haywirepen testpen --dummy=<id>  — pen that dummy animal instead (see /haywiredummy list)");
+        CommandReplies.reply(context, "Until the coop is set, the farmer can grab animals but cannot pen them — "
+                + "they stay carried, and the log + chat say the coop is not set yet.");
+    }
+
+    private void setPen(CommandContext context, PlayerRef playerRef) {
+        // The player's feet: getTransform().getPosition() is where
+        // they are standing right now (verified in the 0.8.0 JAR).
+        // Stand on open, flat ground where the coop should be —
+        // the farmer walks a carried animal into this circle to
+        // pen them, and teammates stand in it holding F to rescue.
+        org.joml.Vector3d position = playerRef.getTransform().getPosition();
+        GameConfig config = game.getGameConfig();
+        config.penX = position.x();
+        config.penY = position.y();
+        config.penZ = position.z();
+        config.penSet = true;
+        // Save in the background — see HaywireSpawnCommand for why
+        // there is no .join() here.
+        gameConfigFile.save();
+        CommandReplies.reply(context, "Haywire: coop set to "
+                + formatPosition(position) + " — saved to config.json. The farmer can now pen animals there.");
+    }
+
+    private void showPen(CommandContext context) {
+        GameConfig config = game.getGameConfig();
+        CommandReplies.reply(context, "Haywire coop: " + formatPosition(config.penX, config.penY, config.penZ)
+                + (config.penSet ? " — SET" : " — NOT SET (the farmer can grab but cannot pen)")
+                + " (radius " + config.penRadius + " blocks).");
+        CommandReplies.reply(context, "  lobby state: " + game.getState()
+                + ". Set the coop with /haywirepen set, standing on open ground where the coop should be.");
+    }
+
+    private void testPen(CommandContext context) {
+        if (!game.getGameConfig().isPenSet()) {
+            CommandReplies.reply(context, "Haywire: the coop is not set yet — set it first with "
+                    + "/haywirepen set (standing where the coop should be). Without a coop there is "
+                    + "nowhere to stand to rescue the penned dummy.");
+            return;
+        }
+        if (game.getState() != GameState.PLAYING) {
+            CommandReplies.reply(context, "Haywire: testpen only works during a match — "
+                    + "start a match first (queue dummies and yourself), then run it.");
+            return;
+        }
+        // Which dummy? The --dummy=<id> argument when given, else
+        // the first free dummy animal in the match. A real player
+        // is never penned by this action, and a dummy that is
+        // already carried or penned is never picked.
+        String wanted = context.get(dummyArg);
+        String target = null;
+        if (wanted != null && !wanted.isBlank()) {
+            if (!game.isDummy(wanted) || !game.getAnimalIds().contains(wanted)) {
+                CommandReplies.reply(context, "Haywire: '" + wanted + "' is not a dummy animal in this match "
+                        + "(see /haywiredummy list for the ids).");
+                return;
+            }
+            target = wanted;
+        } else {
+            for (String animalId : game.getAnimalIds()) {
+                if (game.isDummy(animalId)
+                        && game.getPenManager().stateOf(animalId) == PenManager.AnimalState.FREE) {
+                    target = animalId;
+                    break;
+                }
+            }
+            if (target == null) {
+                CommandReplies.reply(context, "Haywire: no free dummy animal to pen — "
+                        + "add dummy animals first (/haywiredummy add --role=animal --count=3), "
+                        + "or wait for a carried dummy to be dropped.");
+                return;
+            }
+        }
+        if (game.getPenManager().stateOf(target) != PenManager.AnimalState.FREE) {
+            CommandReplies.reply(context, "Haywire: dummy '" + target + "' is not free right now "
+                    + "(it is carried or already penned) — pick another one.");
+            return;
+        }
+        if (game.testPenAnimal(target)) {
+            CommandReplies.reply(context, "Haywire: dummy '" + target + "' was penned (TEST). "
+                    + game.getPenManager().pennedCount() + "/" + game.getPenManager().animalCount()
+                    + " animals penned. Now stand at the coop and hold F for "
+                    + game.getGameConfig().rescueHoldSeconds + " seconds to rescue them!");
+        } else {
+            CommandReplies.reply(context, "Haywire: could not pen dummy '" + target + "' — try again.");
+        }
+    }
+
+    private static String formatPosition(org.joml.Vector3d position) {
+        return formatPosition(position.x(), position.y(), position.z());
+    }
+
+    private static String formatPosition(double x, double y, double z) {
+        return "(" + Math.round(x * 10.0) / 10.0 + ", " + Math.round(y * 10.0) / 10.0 + ", " + Math.round(z * 10.0) / 10.0 + ")";
+    }
+}

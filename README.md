@@ -49,17 +49,22 @@ server). This commit adds the lobby and game state on top of it:
   only) — a spawn only counts once it has been set, and until then
   that role is not teleported at all, so a default config can never
   teleport a player to the 0, 0, 0 placeholder and kill them.
-- **Physical dummy bodies:** a dummy gets a visible Cactee body
-  by default (`DummyModelAsset` in `config.json` defaults to
-  "Cactee"), at its pad, moving to the farm spawn when the match
-  starts, and despawning when the match ends. Set it to "" (empty)
+- **Physical dummy bodies:** a dummy animal gets a visible Chicken
+  body by default (`DummyAnimalModelAsset` in `config.json`
+  defaults to "Chicken") and a dummy farmer a Cactee body
+  (`DummyFarmerModelAsset` defaults to "Cactee"), at its pad,
+  moving to the farm spawn when the match starts, and despawning
+  when the match ends. Set a per-role key to "" (empty)
   for no body, or to another real model asset id to change the
   body. The Training Dummy is a decoration block,
   not a model — see [docs/TESTING.md](docs/TESTING.md). Bodies are
   live-session props only: they deliberately do **not** carry a
   `PersistentModel` component, so a body can never be saved into
   the world and come back after a restart (a bug found live on
-  2026-12-10).
+  2026-12-10). **Dummy chickens wander:** during a match, a free
+  dummy animal roams slowly around the farm animal spawn (random
+  target within 8 blocks, 2–5 second pauses) so the farmer has a
+  moving target to grab. Dummy farmers never wander.
 - **Queue chat messages:** stepping on a pad tells you in chat
   ("you joined the queue as Animal (1/9 queued)"), switching pads
   sends one message with your new role, stepping off tells you
@@ -100,16 +105,33 @@ server). This commit adds the lobby and game state on top of it:
   rebindable in Settings → Controls); `/haywirepress` stays as the
   test harness fallback (see [docs/TESTING.md](docs/TESTING.md)).
 
-Not in yet: the logo splash, pens, rescue,
-exit gates, or spectate. Animals are morphed into chickens for the
+- **Pens, rescue and struggle:** the farmer grabs one animal at a
+  time — left-click (through the damage pipeline; the farm world's
+  PvP must be ON) or Q near one ("Haywire Pickup", rebindable) —
+  carries them to the coop (penning is automatic on arrival; the
+  coop is set in-game with `/haywirepen set`, operator only) or
+  sets them down with G ("Haywire Drop" — right-click has no
+  server event in normal play, so G is the V1 drop key). A carried
+  animal is frozen and struggles with a skill-check: 4 good F
+  presses in a row break them free, a press at the wrong moment
+  resets progress to 0, and struggling slows the farmer. A
+  teammate holds F at the coop for 5 seconds to free every penned
+  animal at once. The farmer banks +100 points per pen, and wins
+  on the spot if all animals are penned at once. Dummies can be
+  grabbed, carried and penned (so pens can be tested solo), and a
+  carried dummy struggles a little on its own; `/haywirepen
+  testpen` pens one free dummy directly so the rescue hold can be
+  tested solo. See [docs/TESTING.md](docs/TESTING.md).
+
+Not in yet: the logo splash, exit gates, or spectate. Animals are morphed into chickens for the
 whole round (an entity effect with ModelChange — see
 `Server/Entity/Effects/Haywire/Haywire_Chicken.json` to try a
 different animal model) and turned human again at match end; the
 farmer stays human. The role title ("You are a Chicken" /
 "You are the Farmer") is on screen at match start. Points are
-partly in — task points are banked as you go (+50 per finished
-task); escape / pen points and the end-screen recap are later
-pieces, one at a time.
+partly in — task points (+50 per finished task) and pen points
+(+100 per pen) are banked as you go; escape points and the
+end-screen recap are later pieces, one at a time.
 Marker-based pad setup (placing a physical item to set a pad, instead of the command) is also still to come.
 (Hytale 0.8.0 NPCs are asset-driven, with no simple verified Java
 spawn call — see `HaywireGame`).
@@ -192,6 +214,11 @@ haywire/
     │   │   ├── HaywireTaskCommand.java   Operator-only setup command:
     │   │   │                       /haywiretask add/list/clear (task
     │   │   │                       stations on the farm).
+    │   │   ├── HaywirePenCommand.java    Operator-only setup command:
+    │   │   │                       /haywirepen set/where (the coop) and
+    │   │   │                       /haywirepen testpen (TEST ONLY: pen
+    │   │   │                       one free dummy animal, so the rescue
+    │   │   │                       hold can be tested solo).
     │   │   └── HaywirePressCommand.java  TEST harness, any player:
     │   │                           /haywirepress (press the skill-check
     │   │                           at the station you stand at — a
@@ -202,8 +229,14 @@ haywire/
     │   ├── world/              The Hytale side of the match.
     │   │   ├── WorldBridge.java   Pads, teleports, role cards, task
     │   │   │                      stations (polling, prompts, presses,
-    │   │   │                      damage-meter chat).
-    │   │   └── DummySpawner.java  Visible bodies for test dummies.
+    │   │   │                      damage-meter chat), pens (grabs,
+    │   │   │                      carry effects, rescue holds).
+    │   │   ├── HaywireGrabSystem.java  The farmer's left-click grab,
+    │   │   │                      through the damage pipeline (farm
+    │   │   │                      world PvP must be ON).
+    │   │   └── DummySpawner.java  Visible bodies for test dummies
+    │   │                          (chicken animals, Cactee farmer),
+    │   │                          and the dummy-chicken wander.
     │   ├── config/             Java versions of the config files.
     │   │   ├── GameConfig.java    Main game numbers + Hytale codec.
     │   │   ├── ChickenConfig.java Chicken numbers + Hytale codec.
@@ -221,6 +254,8 @@ haywire/
     │   │   ├── PadZone.java       Pure maths: "is this point on a pad?"
     │   │   ├── TaskManager.java   Task stations, skill-check windows,
     │   │   │                      damage meter, task points. Pure Java.
+    │   │   ├── PenManager.java    Pens, carrying, rescue holds and
+    │   │   │                      struggle skill-checks. Pure Java.
     │   │   ├── TaskEvent.java     What happened in the task system, for
     │   │   │                      the world side to show in chat.
     │   │   └── RolePreference.java ANIMAL / FARMER / ANY.

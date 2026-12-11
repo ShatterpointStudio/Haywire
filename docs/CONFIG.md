@@ -95,7 +95,13 @@ the plugin loaded and Hytale will create them from the defaults.
 | `FarmFarmerSpawnSet` | `farm_farmer_spawn_set` | false | Has the farmer farm spawn been set? False = the farmer is NOT teleported at match start. Set by `/haywirespawn set --role=farmer`. |
 | `LobbyReturnSpawnX` / `LobbyReturnSpawnY` / `LobbyReturnSpawnZ` | `lobby_return_spawn_x` / `_y` / `_z` | 0 | Where players land in the lobby when a match ends. Only used once `LobbyReturnSpawnSet` is true. Set with `/haywirelobby set` — stand in the lobby, NOT on a pad, or players are instantly re-queued when they land. |
 | `LobbyReturnSpawnSet` | `lobby_return_spawn_set` | false | Has the lobby return point been set? False = players are NOT teleported back when a match ends. Set by `/haywirelobby set`. |
-| `DummyModelAsset` | `dummy_model_asset` | "Cactee" | Model asset id for a test dummy's visible body. Empty = no body. See docs/TESTING.md — the Training Dummy is a decoration block, not a model. |
+| `PenX` / `PenY` / `PenZ` | `pen_x` / `_y` / `_z` | 0 | Where the chicken coop (pen) is. Only used once `PenSet` is true. Set with `/haywirepen set` (standing where the coop should be). |
+| `PenSet` | `pen_set` | false | Has the coop been set? False = the farmer can grab animals but cannot pen them. Set by `/haywirepen set`. |
+| `PenRadius` | `pen_radius` | 2.0 | How far from the coop's centre still counts as "at the pen", in blocks — for penning (farmer carrying an animal walks in) and for rescue holds (a teammate holding F). Clamped to 0.5–10. |
+| `DummyModelAsset` | `dummy_model_asset` | "Cactee" | **Deprecated** — kept only so old config.json files still load. Dummy bodies now use the per-role keys below; this key is no longer read. |
+| `DummyAnimalModelAsset` | `dummy_animal_model_asset` | "Chicken" | Model asset id for a dummy ANIMAL's visible body. Empty = no body. Dummy animals are chickens now (the Chicken model is proven live for player morphs). |
+| `DummyFarmerModelAsset` | `dummy_farmer_model_asset` | "Cactee" | Model asset id for a dummy FARMER's visible body. Empty = no body. The farmer dummy must never look like a chicken. |
+| `DummyWanderRadius` | `dummy_wander_radius` | 8.0 | How far a wandering dummy chicken roams from the farm animal spawn, in blocks. Clamped to 2–20. Dummy farmers never wander. |
 
 ### `chicken.json` ← `animals/chicken.yml`
 
@@ -122,3 +128,17 @@ the plugin loaded and Hytale will create them from the defaults.
 - **Defaults:** if a key is missing from a JSON file, Hytale uses the
   default from the codec. Deleting a whole JSON file is safe: it is
   recreated from the defaults on the next start.
+- **Effect files must match the config by hand:** the farmer's
+  speeds are applied through entity effect files, not read from
+  the config at runtime — so the numbers in the effect files and
+  the numbers in `farmer.json` must be kept in step BY HAND:
+  - `Haywire_Farmer_Speed.json` (1.15) must match `farmer.json`
+    `Speed` (1.15).
+  - `Haywire_Carry_Slow.json` (0.75) must match `farmer.json`
+    `CarrySpeedMultiplier` (0.75).
+  - `Haywire_Struggle_Slow.json` (0.8) has NO config entry — 0.8
+    is a judgement call, not a plan-locked number. If it feels
+    wrong in play, tune it in the effect file (and give it a
+    config entry then).
+  If you change one side and not the other, the game silently uses
+  the effect file's number. See the comment in each effect file.

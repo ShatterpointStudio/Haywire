@@ -89,24 +89,55 @@ import java.util.function.Consumer;
 // mob, and there is NO "TrainingDummy" entry in the ModelAsset list
 // (checked against the asset list on hytalemodding.dev). So there
 // is no model id we can spawn that IS a Training Dummy. Instead,
-// the model id comes from config: DummyModelAsset (config.json).
-//   - Default is "Cactee" (set 2026-12-10 at Alayna's request):
+// the model id comes from config, PER ROLE (config.json):
+//   - Dummy animals use DummyAnimalModelAsset — default "Chicken"
+//     (changed 2026-12-10 with the pens piece, at Alayna's request:
+//     the dummies had not been transforming, and dummy animals
+//     should look like the animals they stand in for. The Chicken
+//     model id is proven live — real animal players morph into it
+//     every match — so it should work for a dummy body too, through
+//     the same ModelComponent this class already uses).
+//   - Dummy farmers use DummyFarmerModelAsset — default "Cactee":
 //     a real model asset id, in the Hytale models catalog and the
-//     hytalemodding.dev Entities / AssetMap list. A dummy gets a
-//     Cactee body at its pad, moves to the farm spawn when the
-//     match starts (once that spawn has been set with
-//     /haywirespawn set — until then the body stays on its pad,
-//     so it is never sent to the 0, 0, 0 placeholder), and despawns
-//     when the match ends or it is removed. (Live-server appearance
-//     is still the final check — see GameConfig's comment on how
-//     "Cactee" was verified.)
-//   - Empty ("") = no body at all. Dummies stay queue-only and
-//     invisible. Set DummyModelAsset to "" to go back to that.
+//     hytalemodding.dev Entities / AssetMap list. A farmer dummy
+//     must never look like a chicken.
+//   - The old single DummyModelAsset key is kept in the code only
+//     so old config.json files still load — DummySpawner no longer
+//     reads it. (Live-server appearance is still the final check
+//     for both ids — see GameConfig's comment on how "Cactee" was
+//     verified.)
+//   - Empty ("") = no body at all for that role. Dummies stay
+//     queue-only and invisible. Set the per-role key to "" to go
+//     back to that.
 //   - If the id does not exist, the dummy gets no body and the log
 //     says so, once per id — the match still works fine.
 // A future piece could place the actual Training Dummy BLOCK at a
 // pad instead; that is a block-placement job, not an entity job,
 // and it is not in this piece.
+//
+// WANDERING — slight NPC behaviour, test-only (added 2026-12-10
+// with the pens piece, at Alayna's request, so she can test
+// grabbing/carrying/penning alone): during a match, a FREE dummy
+// animal wanders slowly around the farm animal spawn — a random
+// target within DummyWanderRadius (8 blocks by default), a move
+// there, then a pause of 2-5 seconds before the next target.
+// That is ALL the behaviour there is: no task-doing, no escaping,
+// no rescuing, no points, no chasing or fleeing. A dummy farmer
+// never wanders — it stands still, as before. A carried or penned
+// dummy never wanders either: it travels with the farmer (see
+// WorldBridge.pollPens) or waits in the coop.
+// HOW IT MOVES: the same Teleport component this class already
+// uses for the farm-spawn move (see moveBodiesToFarmSpawn) —
+// Teleport.createExact inside world.execute(). There is no NPC
+// or pathfinding API involved: EntitysRealm's NPCPlugin.spawnNPC
+// (role JSONs, pathfinding sensors) was checked and deliberately
+// NOT used, because wandering by Teleport is the simplest route
+// that reuses a mechanism already proven in this class, and a
+// dummy body is a prop, not an NPC. The wander is deliberately
+// clumsy — a body that blinks to a new spot every few seconds,
+// with no walking animation — because a prop has no walk cycle.
+// That is honest and good enough for testing grabs: the farmer
+// has to chase a moving target instead of standing at a spawn.
 //
 // THREADING — why world.execute() everywhere:
 // Entity changes MUST happen on the world's own thread. This class
@@ -127,6 +158,29 @@ public final class DummySpawner {
 
     // dummy id -> its body, for every dummy that currently has one.
     private final Map<String, Body> bodies = new HashMap<>();
+
+    // dummy id -> where its body was last put (pad, farm spawn, a
+    // wander target, the farmer's side, the coop). This is the
+    // body's LAST KNOWN position, not a live read: a prop's
+    // TransformComponent is only trustworthy on its world thread,
+    // so the world side (WorldBridge) asks here instead — for the
+    // Q-grab range check ("how far is that dummy chicken from
+    // the farmer?") and for the carry glue ("is the carried dummy
+    // still next to the farmer?"). Updated on every spawn and
+    // every move. Forgotten when the body is removed.
+    private final Map<String, Vector3d> bodyPositions = new HashMap<>();
+
+    // dummy id -> seconds left to wait before its next wander
+    // move. While this is above 0 the dummy stands still; when it
+    // hits 0 the dummy picks a new wander target and this is
+    // refilled with 2-5 seconds. Only free dummy ANIMALS wander
+    // (see wanderTick).
+    private final Map<String, Integer> wanderPauses = new HashMap<>();
+
+    // Random numbers for the wander: target direction, distance,
+    // and pause length. One Random for the whole spawner, so the
+    // wander is not re-seeded (and not identical) every tick.
+    private final java.util.Random wanderRandom = new java.util.Random();
 
     // Model asset ids we already warned about, so a bad id logs
     // once instead of once per dummy.
@@ -168,13 +222,21 @@ public final class DummySpawner {
         if (bodies.containsKey(dummyId)) {
             return;
         }
-        String assetId = config.dummyModelAsset == null ? "" : config.dummyModelAsset.trim();
+        // Per-role model (see the header comment): dummy animals
+        // are chickens, dummy farmers are Cactees. The old single
+        // DummyModelAsset key is no longer read here — it is kept
+        // in the config only so old config.json files still load.
+        String configKey = preference == RolePreference.FARMER
+                ? "DummyFarmerModelAsset" : "DummyAnimalModelAsset";
+        String rawAssetId = preference == RolePreference.FARMER
+                ? config.dummyFarmerModelAsset : config.dummyAnimalModelAsset;
+        String assetId = rawAssetId == null ? "" : rawAssetId.trim();
         if (assetId.isEmpty()) {
             if (!warnedNoModel) {
                 warnedNoModel = true;
-                log.accept("Haywire: test dummy " + dummyId + " has no visible body — DummyModelAsset is empty "
-                        + "in config.json. Set it to a real model asset id (for example \"Cactee\") to give "
-                        + "dummies a body. (The Training Dummy is a decoration block, not a model — see "
+                log.accept("Haywire: test dummy " + dummyId + " has no visible body — " + configKey
+                        + " is empty in config.json. Set it to a real model asset id (for example \"Cactee\") "
+                        + "to give dummies a body. (The Training Dummy is a decoration block, not a model — see "
                         + "docs/TESTING.md.)");
             }
             return;
@@ -183,7 +245,7 @@ public final class DummySpawner {
         if (asset == null) {
             if (warnedBadAssets.add(assetId)) {
                 log.accept("Haywire: test dummy " + dummyId + " has no visible body — model asset '" + assetId
-                        + "' does not exist. Check DummyModelAsset in config.json (for example \"Cactee\").");
+                        + "' does not exist. Check " + configKey + " in config.json (for example \"Cactee\").");
             }
             return;
         }
@@ -201,6 +263,8 @@ public final class DummySpawner {
             holder.addComponent(PropComponent.getComponentType(), PropComponent.get());
             Ref<EntityStore> ref = store.addEntity(holder, AddReason.SPAWN);
             bodies.put(dummyId, new Body(ref, world, preference));
+            bodyPositions.put(dummyId, new Vector3d(position));
+            wanderPauses.put(dummyId, 2 + wanderRandom.nextInt(4));
             log.accept("Haywire: test dummy " + dummyId + " now has a visible body (" + assetId
                     + ") at the " + (preference == RolePreference.FARMER ? "farmer" : "animal") + " pad.");
         } catch (RuntimeException error) {
@@ -214,6 +278,8 @@ public final class DummySpawner {
     // is removed (HaywireDummyCommand).
     public void removeDummy(String dummyId) {
         Body body = bodies.remove(dummyId);
+        bodyPositions.remove(dummyId);
+        wanderPauses.remove(dummyId);
         if (body == null) {
             return;
         }
@@ -235,10 +301,14 @@ public final class DummySpawner {
     // reference to come back with on the next start.
     public void clearAll() {
         if (bodies.isEmpty()) {
+            bodyPositions.clear();
+            wanderPauses.clear();
             return;
         }
         Map<String, Body> copy = new HashMap<>(bodies);
         bodies.clear();
+        bodyPositions.clear();
+        wanderPauses.clear();
         for (Body body : copy.values()) {
             body.world().execute(() -> removeNow(body));
         }
@@ -266,6 +336,126 @@ public final class DummySpawner {
     // what killed a real player in the live test on 2026-12-10.
     public static Vector3d moveTarget(GameConfig config, RolePreference role) {
         return config.farmSpawnPosition(role == RolePreference.FARMER);
+    }
+
+    // Where a dummy's body was last put (see bodyPositions), or
+    // null when the dummy has no body. A copy, so callers cannot
+    // move the tracked position by accident. Used by the Q-grab
+    // range check and the carry glue (see WorldBridge.pollPens).
+    public Vector3d bodyPosition(String dummyId) {
+        Vector3d position = bodyPositions.get(dummyId);
+        return position == null ? null : new Vector3d(position);
+    }
+
+    // Move one dummy body to a position, right now (on its world
+    // thread). Used by WorldBridge for the carry glue (a grabbed
+    // dummy travels with the farmer), the pen (a penned dummy goes
+    // to the coop), and the rescue (a rescued dummy goes back to
+    // the farm spawn). The tracked position is updated at once,
+    // so the next Q-grab range check uses the new spot even
+    // before the world thread has run the Teleport.
+    public void moveBodyTo(String dummyId, Vector3d position) {
+        Body body = bodies.get(dummyId);
+        if (body == null || position == null) {
+            return;
+        }
+        Vector3d target = new Vector3d(position);
+        bodyPositions.put(dummyId, new Vector3d(target));
+        World targetWorld = body.world();
+        World namedWorld = WorldBridge.resolveFarmWorld(config, log);
+        if (namedWorld != null) {
+            targetWorld = namedWorld;
+        }
+        moveBodyNow(body, target, targetWorld);
+    }
+
+    // The actual Teleport-component move, on the body's world
+    // thread. Shared by moveBodyTo (above) and
+    // moveBodiesToFarmSpawn (below): same mechanism, same reason
+    // (see the comment on moveBodiesToFarmSpawn — direct
+    // TransformComponent writes never show, only a Teleport
+    // component moves the body visibly).
+    private void moveBodyNow(Body body, Vector3d target, World targetWorld) {
+        World sourceWorld = body.world();
+        sourceWorld.execute(() -> {
+            try {
+                Ref<EntityStore> ref = body.ref();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                if (store == null) {
+                    return;
+                }
+                Teleport teleport;
+                if (targetWorld == sourceWorld) {
+                    teleport = Teleport.createExact(target, new Rotation3f());
+                } else {
+                    teleport = new Teleport(targetWorld, target, new Rotation3f());
+                }
+                store.addComponent(ref, Teleport.getComponentType(), teleport);
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not move a test dummy body: " + error);
+            }
+        });
+    }
+
+    // One second of wandering, for the FREE dummy animals in this
+    // match (passed in by WorldBridge.pollPens — this class does
+    // not know the match state, so the caller decides who is free).
+    // Called once a second, in PLAYING only.
+    //
+    // Each wandering dummy either waits (its pause has not run
+    // out yet) or picks a new target: a random direction and a
+    // random distance (2 to DummyWanderRadius blocks) from the
+    // farm animal spawn, at the spawn's height — then it blinks
+    // there with the Teleport component, and waits 2-5 seconds
+    // before the next move. Dummies whose farm spawn was never
+    // set do not wander (there is no centre to wander around, and
+    // a body must never be sent to the 0, 0, 0 placeholder).
+    // Dummy farmers are never passed in, so they never wander.
+    public void wanderTick(Set<String> freeAnimalDummyIds) {
+        if (freeAnimalDummyIds == null || freeAnimalDummyIds.isEmpty()) {
+            return;
+        }
+        Vector3d spawn = config.farmSpawnPosition(false);
+        if (spawn == null) {
+            return;
+        }
+        double radius = config.dummyWanderRadius;
+        for (String dummyId : freeAnimalDummyIds) {
+            Body body = bodies.get(dummyId);
+            if (body == null || body.role() != RolePreference.ANIMAL) {
+                continue;
+            }
+            int pause = wanderPauses.getOrDefault(dummyId, 0);
+            if (pause > 0) {
+                wanderPauses.put(dummyId, pause - 1);
+                continue;
+            }
+            // A new target: a random angle, a random distance from
+            // 2 blocks out to the wander radius. The Y stays the
+            // spawn's Y — the farm is flat in V1, and a dummy that
+            // wandered up or down would sink or float.
+            double angle = wanderRandom.nextDouble() * Math.PI * 2;
+            double distance = 2 + wanderRandom.nextDouble() * Math.max(0, radius - 2);
+            Vector3d target = new Vector3d(
+                    spawn.x() + Math.cos(angle) * distance,
+                    spawn.y(),
+                    spawn.z() + Math.sin(angle) * distance);
+            bodyPositions.put(dummyId, new Vector3d(target));
+            wanderPauses.put(dummyId, 2 + wanderRandom.nextInt(4));
+            // The target world is the farm world when one is
+            // named (the body lives there after the match-start
+            // move), else the world the body is already in — the
+            // same fallback moveBodyTo uses.
+            World targetWorld = body.world();
+            World namedWorld = WorldBridge.resolveFarmWorld(config, log);
+            if (namedWorld != null) {
+                targetWorld = namedWorld;
+            }
+            moveBodyNow(body, target, targetWorld);
+        }
     }
 
     // Move every dummy body to its farm spawn when the match starts,
@@ -315,36 +505,14 @@ public final class DummySpawner {
             if (namedWorld != null) {
                 targetWorld = namedWorld;
             }
-            World finalTargetWorld = targetWorld;
             Vector3d finalSpawn = new Vector3d(spawn);
-            body.world().execute(() -> {
-                try {
-                    Ref<EntityStore> ref = body.ref();
-                    if (ref == null || !ref.isValid()) {
-                        return;
-                    }
-                    Store<EntityStore> store = ref.getStore();
-                    if (store == null) {
-                        return;
-                    }
-                    // The Teleport component is what makes the
-                    // server actually move the entity and tell the
-                    // clients — see the comment above.
-                    Teleport teleport;
-                    if (finalTargetWorld == body.world()) {
-                        teleport = Teleport.createExact(finalSpawn, new Rotation3f());
-                    } else {
-                        teleport = new Teleport(finalTargetWorld, finalSpawn, new Rotation3f());
-                    }
-                    store.addComponent(ref, Teleport.getComponentType(), teleport);
-                    log.accept("Haywire: moving test dummy " + dummyId + " to the farm spawn ("
-                            + Math.round(finalSpawn.x() * 10.0) / 10.0 + ", "
-                            + Math.round(finalSpawn.y() * 10.0) / 10.0 + ", "
-                            + Math.round(finalSpawn.z() * 10.0) / 10.0 + ") via Teleport.");
-                } catch (RuntimeException error) {
-                    log.accept("Haywire: could not move a test dummy body to the farm spawn: " + error);
-                }
-            });
+            bodyPositions.put(dummyId, new Vector3d(finalSpawn));
+            wanderPauses.put(dummyId, 2 + wanderRandom.nextInt(4));
+            moveBodyNow(body, finalSpawn, targetWorld);
+            log.accept("Haywire: moving test dummy " + dummyId + " to the farm spawn ("
+                    + Math.round(finalSpawn.x() * 10.0) / 10.0 + ", "
+                    + Math.round(finalSpawn.y() * 10.0) / 10.0 + ", "
+                    + Math.round(finalSpawn.z() * 10.0) / 10.0 + ") via Teleport.");
         }
     }
 }
