@@ -14,6 +14,7 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.PenManager;
+import com.shatterpointstudio.haywire.world.SetupItems;
 
 // HaywirePenCommand — the operator-only setup command for the coop.
 // =================================================================
@@ -23,6 +24,7 @@ import com.shatterpointstudio.haywire.game.PenManager;
 // coop is. This command is how you tell it, by standing in the
 // right spot in-game:
 //
+//   /haywirepen gate     — get the hardwood pen gate, place it
 //   /haywirepen set      — put the coop where you stand
 //   /haywirepen where    — show where the coop is now
 //   /haywirepen testpen  — pen one free dummy animal (test only)
@@ -78,7 +80,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
     private final Config<GameConfig> gameConfigFile;
 
     private final RequiredArg<String> actionArg =
-            withRequiredArg("action", "set, where or testpen", ArgTypes.STRING);
+            withRequiredArg("action", "gate, set, where or testpen", ArgTypes.STRING);
     private final DefaultArg<String> dummyArg =
             withDefaultArg("dummy", "dummy animal id to pen (for testpen)", ArgTypes.STRING, "", "");
 
@@ -109,6 +111,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
             return;
         }
         switch (action.toLowerCase()) {
+            case "gate" -> giveGate(context, store, ref);
             case "set" -> setPen(context, playerRef);
             case "where" -> showPen(context);
             case "testpen" -> testPen(context);
@@ -118,12 +121,37 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
 
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire coop (pen) — usage (stand where the coop should be, on open ground):");
+        CommandReplies.reply(context, "  /haywirepen gate  — get the hardwood pen gate in hand, then place it where the coop gate belongs (placing it sets the coop)");
         CommandReplies.reply(context, "  /haywirepen set  — put the coop where you stand");
         CommandReplies.reply(context, "  /haywirepen where  — show where the coop is now, and whether it is set");
         CommandReplies.reply(context, "  /haywirepen testpen  — pen one free dummy animal (TEST ONLY, during a match)");
         CommandReplies.reply(context, "  /haywirepen testpen --dummy=<id>  — pen that dummy animal instead (see /haywiredummy list)");
         CommandReplies.reply(context, "Until the coop is set, the farmer can grab animals but cannot pen them — "
                 + "they stay carried, and the log + chat say the coop is not set yet.");
+    }
+
+    // Give the pen gate (Alayna, 2026-12-11: "make a command
+    // to spawn it in so i can type the command and then place
+    // it"). Looks exactly like the vanilla hardwood gate;
+    // placing it in the lobby sets the coop (SetupPlacementSystem).
+    private void giveGate(CommandContext context,
+                          Store<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> store,
+                          Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> ref) {
+        if (game.getState() != GameState.LOBBY) {
+            CommandReplies.reply(context, "Haywire: the pen gate is setup only — "
+                    + "wait for the match to end, then place it in the lobby.");
+            return;
+        }
+        String given = SetupItems.give(ref, store,
+                SetupItems.PEN_GATE_ITEM, SetupItems.PEN_GATE_VANILLA);
+        if (given == null) {
+            CommandReplies.reply(context, "Haywire: could not give the pen gate — "
+                    + "your hotbar may be full, or the gate item is missing. Free a hotbar slot and try again.");
+            return;
+        }
+        CommandReplies.reply(context, "Haywire: pen gate in hand (" + given + "). "
+                + "Place it where the coop gate belongs — placing it sets the coop position and saves it. "
+                + "Animals will hold F at this gate to rescue.");
     }
 
     private void setPen(CommandContext context, PlayerRef playerRef) {

@@ -14,6 +14,7 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.TaskManager;
+import com.shatterpointstudio.haywire.world.SetupItems;
 
 // HaywireTaskCommand — the operator-only setup command for task stations.
 // ========================================================================
@@ -24,6 +25,7 @@ import com.shatterpointstudio.haywire.game.TaskManager;
 // is how you tell it, by standing in the right spot in-game:
 //
 //   /haywiretask add --name=rusty barn latch   — put a station where you stand
+//   /haywiretask sign                          — get a construction sign, place it
 //   /haywiretask add                           — same, with an automatic name
 //   /haywiretask list                          — show all six station slots
 //   /haywiretask clear                         — remove all stations
@@ -97,7 +99,7 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
     private final Config<GameConfig> gameConfigFile;
 
     private final RequiredArg<String> actionArg =
-            withRequiredArg("action", "add, list, or clear", ArgTypes.STRING);
+            withRequiredArg("action", "sign, add, list, or clear", ArgTypes.STRING);
     private final DefaultArg<String> nameArg =
             withDefaultArg("name", "station name (for add)", ArgTypes.STRING, "", "");
 
@@ -128,6 +130,7 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
             return;
         }
         switch (action.toLowerCase()) {
+            case "sign" -> giveSign(context, store, ref);
             case "add" -> addStation(context, playerRef, world);
             case "list" -> listStations(context);
             case "clear" -> clearStations(context);
@@ -137,12 +140,45 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
 
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire task stations — usage (stand where the station should be, on the farm):");
-        CommandReplies.reply(context, "  /haywiretask add --name=rusty barn latch  — put a station where you stand");
+        CommandReplies.reply(context, "  /haywiretask sign  — get an under-construction sign in hand, then place it where the station belongs (placing it registers the station; repeat for each sign)");
+        CommandReplies.reply(context, "  /haywiretask add --name=rusty_barn_latch  — put a station where you stand (no spaces in the name)");
         CommandReplies.reply(context, "  /haywiretask add  — same, with an automatic name");
         CommandReplies.reply(context, "  /haywiretask list  — show all six station slots");
         CommandReplies.reply(context, "  /haywiretask clear  — remove all stations");
         CommandReplies.reply(context, "Stations are setup only. Add / clear are refused while a match is running — "
                 + "define up to 6 stations before the match, spread across the farm.");
+    }
+
+    // Give a task sign (Alayna, 2026-12-11: "we should also
+    // have a command for the task station construction
+    // signs"). Placing it in the lobby registers the next
+    // station slot (SetupPlacementSystem); run it again for
+    // each sign. Stations added with /haywiretask add instead
+    // get a spawned sign model during matches.
+    private void giveSign(CommandContext context,
+                          Store<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> store,
+                          Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> ref) {
+        if (game.getState() != GameState.LOBBY) {
+            CommandReplies.reply(context, "Haywire: task signs are setup only — "
+                    + "wait for the match to end, then place signs in the lobby.");
+            return;
+        }
+        if (game.getGameConfig().firstEmptyTaskStationSlot() < 0) {
+            CommandReplies.reply(context, "Haywire: all 6 station slots are full — "
+                    + "use /haywiretask clear to start over before placing more signs.");
+            return;
+        }
+        String given = SetupItems.give(ref, store,
+                SetupItems.TASK_SIGN_ITEM, SetupItems.TASK_SIGN_VANILLA);
+        if (given == null) {
+            CommandReplies.reply(context, "Haywire: could not give a task sign — "
+                    + "your hotbar may be full, or the sign item is missing. Free a hotbar slot and try again.");
+            return;
+        }
+        CommandReplies.reply(context, "Haywire: construction sign in hand (" + given + "). "
+                + "Place it where the task station belongs — placing it registers the station and saves it. "
+                + "Run /haywiretask sign again for the next sign ("
+                + game.getGameConfig().definedTaskStationCount() + " defined so far).");
     }
 
     private void addStation(CommandContext context, PlayerRef playerRef, World world) {
@@ -227,7 +263,8 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
                 }
             }
             CommandReplies.reply(context, "  " + slot + ". \"" + config.taskStationName(slot) + "\" at "
-                    + formatPosition(at) + live);
+                    + formatPosition(at)
+                    + (config.taskStationHasSign(slot) ? " (placed sign)" : "") + live);
         }
         CommandReplies.reply(context, "  damage meter: " + game.getTaskManager().completedCount()
                 + "/" + game.getTaskManager().neededCount()
@@ -248,7 +285,8 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
             config.setTaskStation(slot, "", 0.0, 0.0, 0.0);
         }
         gameConfigFile.save();
-        CommandReplies.reply(context, "Haywire: removed " + removed + " task station(s) — all six slots are empty now.");
+        CommandReplies.reply(context, "Haywire: removed " + removed + " task station(s) — all six slots are empty now. "
+                + "Placed sign blocks stay in the world as decoration; break them by hand if you do not want them.");
     }
 
     private static String formatPosition(org.joml.Vector3d position) {

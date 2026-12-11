@@ -1,0 +1,18 @@
+{
+  "$Comment": "Task station sign (Alayna, 2026-12-11): the vanilla under-construction sign via Parent. Only adds the BREAK IT hover prompt and the task Use interaction. Given by /haywiretask sign; placing it in the lobby registers that task station. Final release: custom model per task type.",
+  "Parent": "Furniture_Construction_Sign",
+  "TranslationProperties": {
+    "Name": "server.items.Haywire_TaskSign.name",
+    "Description": "server.items.Haywire_TaskSign.description"
+  },
+  "BlockType": {
+    "InteractionHint": "server.haywire.hint.task",
+    "Interactions": {
+      "Use": {
+        "Interactions": [
+          { "Type": "Haywire_TaskUse" }
+        ]
+      }
+    }
+  }
+}

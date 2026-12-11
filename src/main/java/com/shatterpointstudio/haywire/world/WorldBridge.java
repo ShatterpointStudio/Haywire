@@ -273,6 +273,30 @@ public final class WorldBridge implements MatchListener {
     // "BREAK IT [F]" crosshair prompt Alayna asked for.
     private final StationMarkers stationMarkers;
 
+    // True when CarryRotationSystem (ECS, in-phase) is doing
+    // the carry rotation sync; the 25 ms timer then skips its
+    // own sync. Set by HaywirePlugin; false = timer fallback
+    // (the pre-2026-12-11 behaviour, one tick of lag).
+    private volatile boolean ecsRotationActive;
+
+    public void setEcsRotationActive(boolean active) {
+        this.ecsRotationActive = active;
+    }
+
+    // Task-press dedupe: F is both vanilla Use (on a sign)
+    // and the Haywire_Press input action, so one physical
+    // press can arrive twice. A second task press from the
+    // same player inside this window is the same press.
+    // Legit presses cannot usefully be this fast (a good hit
+    // closes the window; the cycle is seconds long).
+    // Struggle presses are exempt. Pure rule, harness-tested.
+    public static final long TASK_PRESS_DEDUPE_MS = 300;
+    private final Map<String, Long> lastTaskPressMillis = new HashMap<>();
+
+    public static boolean shouldAcceptTaskPress(Long lastPressMillis, long nowMillis) {
+        return lastPressMillis == null || nowMillis - lastPressMillis >= TASK_PRESS_DEDUPE_MS;
+    }
+
     // Player UUID string -> the pad they were standing on last tick
     // (null means "not on a pad"). Remembered so stepping off a pad
     // unqueues the player, and so a player who stays on a pad is not
@@ -438,7 +462,7 @@ public final class WorldBridge implements MatchListener {
         this.config = config;
         this.dummySpawner = dummySpawner;
         this.log = log;
-        this.stationMarkers = new StationMarkers(log);
+        this.stationMarkers = new StationMarkers(config, log);
     }
 
     // Remove station hover-prompt markers (shutdown safety net,
@@ -912,7 +936,9 @@ public final class WorldBridge implements MatchListener {
             playHoldPose(game.getFarmerId());
         }
         if (carriedId != null && carriedId.equals(mountedAnimalId)) {
-            syncCarryRotation();
+            if (!ecsRotationActive) {
+                syncCarryRotation();
+            }
             if (slowerJobsDue && !mountGivenUp) {
                 assertMount();
             }
@@ -1434,7 +1460,24 @@ public final class WorldBridge implements MatchListener {
         return false;
     }
 
+    // F pressed ON a task sign (Use interaction). Same press
+    // as standing at the station; stationIndex is the sign's
+    // station, or -1 when unknown (proximity fallback).
+    public void pressFromStationUse(UUID playerId, int stationIndex) {
+        if (playerId == null) {
+            return;
+        }
+        PlayerRef playerRef = playerRefOf(playerId.toString());
+        if (playerRef != null) {
+            pressForPlayer(playerRef, false, stationIndex);
+        }
+    }
+
     private void pressForPlayer(PlayerRef playerRef, boolean explicitCommand) {
+        pressForPlayer(playerRef, explicitCommand, -1);
+    }
+
+    private void pressForPlayer(PlayerRef playerRef, boolean explicitCommand, int stationIndex) {
         if (playerRef == null) {
             return;
         }
@@ -1444,6 +1487,19 @@ public final class WorldBridge implements MatchListener {
         org.joml.Vector3d position = playerRef.getTransform().getPosition();
         boolean nearStation = position != null
                 && nearAnyStation(position.x(), position.z());
+        // Aiming at a sign from just outside its circle still
+        // counts (Use reach is longer than the station
+        // radius), but not from across the farm.
+        if (!nearStation && stationIndex > 0 && position != null) {
+            TaskManager.StationView signStation =
+                    game.getTaskManager().stationByIndex(stationIndex);
+            if (signStation != null) {
+                double dx = position.x() - signStation.x();
+                double dy = position.y() - signStation.y();
+                double dz = position.z() - signStation.z();
+                nearStation = dx * dx + dy * dy + dz * dz <= 36.0;
+            }
+        }
         if (!shouldHandlePress(game.getState(), inMatch, isFarmer,
                 game.getPenManager().isPenned(playerId),
                 game.getPenManager().isCarried(playerId),
@@ -1463,6 +1519,14 @@ public final class WorldBridge implements MatchListener {
             game.strugglePress(playerId);
             return;
         }
+        // Exactly-once: drop the twin of a press that just
+        // arrived via the other F path (see TASK_PRESS_DEDUPE_MS).
+        long now = System.currentTimeMillis();
+        if (!explicitCommand
+                && !shouldAcceptTaskPress(lastTaskPressMillis.get(playerId), now)) {
+            return;
+        }
+        lastTaskPressMillis.put(playerId, now);
         TaskManager.PressResult result = game.pressTask(playerId);
         // Show the result in chat and on the HUD (see
         // showPressResult, below).
@@ -2025,6 +2089,7 @@ public final class WorldBridge implements MatchListener {
         huds.clear();
         inputActionPressesLogged = 0;
         holdingRescue.clear();
+        lastTaskPressMillis.clear();
         warnedPenUnset = false;
         for (String animalId : animalIds) {
             teleportPlayer(animalId, false);
@@ -2710,42 +2775,78 @@ public final class WorldBridge implements MatchListener {
                         || animalEntity == null || !animalEntity.isValid()) {
                     return;
                 }
-                Store<EntityStore> store = animalEntity.getStore();
-                // The farmer's facing: BODY yaw only, solid in
-                // the arms (see farmerFacingYaw — the head is
-                // not read at all).
-                TransformComponent farmerTransform = store.getComponent(
-                        farmerEntity, TransformComponent.getComponentType());
-                Float farmerYaw = farmerFacingYaw(
-                        farmerTransform == null ? null
-                                : farmerTransform.getRotation().yaw());
-                if (farmerYaw == null) {
-                    return;
-                }
-                Rotation3f wanted = carryRotation(farmerYaw);
-                TransformComponent animalTransform = store.getComponent(
-                        animalEntity, TransformComponent.getComponentType());
-                if (animalTransform != null
-                        && carryRotationNeedsSync(animalTransform.getRotation(), farmerYaw)) {
-                    animalTransform.setRotation(wanted);
-                }
-                // Dummy NPCs only: lock the head too, or the
-                // NPC look controller can still spin the
-                // chicken's head in the farmer's hands. A real
-                // player's head is never touched (see above).
-                if (game.isDummy(animalId)) {
-                    HeadRotation animalHead = store.getComponent(
-                            animalEntity, HeadRotation.getComponentType());
-                    if (animalHead != null
-                            && carryRotationNeedsSync(animalHead.getRotation(), farmerYaw)) {
-                        animalHead.setRotation(wanted);
-                    }
-                }
+                applyCarryRotation(animalEntity.getStore(), farmerEntity, animalEntity, animalId);
             } catch (RuntimeException ignored) {
                 // Next tick tries again; a failed rotation
                 // sync must never break the carry.
             }
         });
+    }
+
+    // ECS entry point (CarryRotationSystem): already on the
+    // world thread, inside the tick, after player input and
+    // before tracker replication — no world.execute hop, so
+    // the chicken yaw sent this tick matches the farmer body
+    // yaw sent this tick. Only Haywire's own mounted pair.
+    public void ecsSyncCarryRotation(Store<EntityStore> store,
+                                     Ref<EntityStore> farmerEntity,
+                                     Ref<EntityStore> animalEntity) {
+        String farmerId = mountedFarmerId;
+        String animalId = mountedAnimalId;
+        if (farmerId == null || animalId == null
+                || game.getState() != GameState.PLAYING
+                || farmerEntity == null || animalEntity == null
+                || !farmerEntity.isValid() || !animalEntity.isValid()) {
+            return;
+        }
+        PlayerRef farmerRef = playerRefOf(farmerId);
+        Ref<EntityStore> wantedFarmer = farmerRef == null ? null : farmerRef.getReference();
+        Ref<EntityStore> wantedAnimal = carriedEntityRef(animalId);
+        if (!sameEntity(wantedFarmer, farmerEntity) || !sameEntity(wantedAnimal, animalEntity)) {
+            return;
+        }
+        applyCarryRotation(store, farmerEntity, animalEntity, animalId);
+    }
+
+    private static boolean sameEntity(Ref<EntityStore> a, Ref<EntityStore> b) {
+        return a != null && b != null && a.getStore() == b.getStore()
+                && a.getIndex() == b.getIndex();
+    }
+
+    // The actual sync, shared by the timer fallback and the
+    // ECS system: farmer BODY yaw only, solid in the arms
+    // (see farmerFacingYaw — the head is not read at all).
+    private void applyCarryRotation(Store<EntityStore> store,
+                                    Ref<EntityStore> farmerEntity,
+                                    Ref<EntityStore> animalEntity,
+                                    String animalId) {
+        TransformComponent farmerTransform = store.getComponent(
+                farmerEntity, TransformComponent.getComponentType());
+        Float farmerYaw = farmerFacingYaw(
+                farmerTransform == null ? null
+                        : farmerTransform.getRotation().yaw());
+        if (farmerYaw == null) {
+            return;
+        }
+        Rotation3f wanted = carryRotation(farmerYaw);
+        TransformComponent animalTransform = store.getComponent(
+                animalEntity, TransformComponent.getComponentType());
+        if (animalTransform != null
+                && carryRotationNeedsSync(animalTransform.getRotation(), farmerYaw)) {
+            animalTransform.setRotation(wanted);
+        }
+        // Dummy NPCs only: lock the head too, or the NPC look
+        // controller can still spin the chicken's head in the
+        // farmer's hands. A real player's head is never
+        // touched (camera and F-struggle stay theirs).
+        if (game.isDummy(animalId)) {
+            HeadRotation animalHead = store.getComponent(
+                    animalEntity, HeadRotation.getComponentType());
+            if (animalHead != null
+                    && carryRotationNeedsSync(animalHead.getRotation(), farmerYaw)) {
+                animalHead.setRotation(wanted);
+            }
+        }
     }
 
     // Put the carried animal on the farmer as a passenger

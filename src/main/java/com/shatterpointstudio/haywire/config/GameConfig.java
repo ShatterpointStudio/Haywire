@@ -243,6 +243,44 @@ public final class GameConfig {
                     (config, value) -> config.taskStation6Z = value,
                     config -> config.taskStation6Z)
             .add()
+            // Did an operator PLACE a construction sign for this
+            // station (/haywiretask sign, then place it)? True
+            // means the sign block is already in the world, so
+            // the match does not spawn a second sign model there.
+            .append(new KeyedCodec<>("TaskStation1HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.taskStation1HasSign = value,
+                    config -> config.taskStation1HasSign)
+            .add()
+            .append(new KeyedCodec<>("TaskStation2HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.taskStation2HasSign = value,
+                    config -> config.taskStation2HasSign)
+            .add()
+            .append(new KeyedCodec<>("TaskStation3HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.taskStation3HasSign = value,
+                    config -> config.taskStation3HasSign)
+            .add()
+            .append(new KeyedCodec<>("TaskStation4HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.taskStation4HasSign = value,
+                    config -> config.taskStation4HasSign)
+            .add()
+            .append(new KeyedCodec<>("TaskStation5HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.taskStation5HasSign = value,
+                    config -> config.taskStation5HasSign)
+            .add()
+            .append(new KeyedCodec<>("TaskStation6HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.taskStation6HasSign = value,
+                    config -> config.taskStation6HasSign)
+            .add()
+            // Which model an active task station shows when no
+            // sign block was placed for it. Default is Haywire's
+            // own model asset pointing at the vanilla under-
+            // construction sign model/texture (Alayna's choice,
+            // 2026-12-11). Final release: a custom model per
+            // task type — swap this id, no code change needed.
+            .append(new KeyedCodec<>("TaskStationModelAsset", Codec.STRING),
+                    (config, value) -> config.taskStationModelAsset = value,
+                    config -> config.taskStationModelAsset)
+            .add()
             .append(new KeyedCodec<>("LobbyPadWorld", Codec.STRING),
                     (config, value) -> config.lobbyPadWorld = value,
                     config -> config.lobbyPadWorld)
@@ -521,6 +559,16 @@ public final class GameConfig {
     public double taskStation6X = 0.0;
     public double taskStation6Y = 0.0;
     public double taskStation6Z = 0.0;
+    public boolean taskStation1HasSign = false;
+    public boolean taskStation2HasSign = false;
+    public boolean taskStation3HasSign = false;
+    public boolean taskStation4HasSign = false;
+    public boolean taskStation5HasSign = false;
+    public boolean taskStation6HasSign = false;
+
+    // Model shown at an active task station with no placed
+    // sign block. See the codec comment above.
+    public String taskStationModelAsset = "Haywire_TaskSign";
 
     // Is there a station in this slot (1-6)? True only when its
     // name is not blank. TaskManager and the setup command both
@@ -570,12 +618,38 @@ public final class GameConfig {
     // backstop. Pass "" as the name to clear a slot.
     public void setTaskStation(int slot, String name, double x, double y, double z) {
         switch (slot) {
-            case 1 -> { taskStation1Name = name; taskStation1X = x; taskStation1Y = y; taskStation1Z = z; }
-            case 2 -> { taskStation2Name = name; taskStation2X = x; taskStation2Y = y; taskStation2Z = z; }
-            case 3 -> { taskStation3Name = name; taskStation3X = x; taskStation3Y = y; taskStation3Z = z; }
-            case 4 -> { taskStation4Name = name; taskStation4X = x; taskStation4Y = y; taskStation4Z = z; }
-            case 5 -> { taskStation5Name = name; taskStation5X = x; taskStation5Y = y; taskStation5Z = z; }
-            case 6 -> { taskStation6Name = name; taskStation6X = x; taskStation6Y = y; taskStation6Z = z; }
+            case 1 -> { taskStation1Name = name; taskStation1X = x; taskStation1Y = y; taskStation1Z = z; taskStation1HasSign = false; }
+            case 2 -> { taskStation2Name = name; taskStation2X = x; taskStation2Y = y; taskStation2Z = z; taskStation2HasSign = false; }
+            case 3 -> { taskStation3Name = name; taskStation3X = x; taskStation3Y = y; taskStation3Z = z; taskStation3HasSign = false; }
+            case 4 -> { taskStation4Name = name; taskStation4X = x; taskStation4Y = y; taskStation4Z = z; taskStation4HasSign = false; }
+            case 5 -> { taskStation5Name = name; taskStation5X = x; taskStation5Y = y; taskStation5Z = z; taskStation5HasSign = false; }
+            case 6 -> { taskStation6Name = name; taskStation6X = x; taskStation6Y = y; taskStation6Z = z; taskStation6HasSign = false; }
+            default -> { /* no such slot — do nothing */ }
+        }
+    }
+
+    // Was a construction sign placed for this slot? See the
+    // HasSign fields above.
+    public boolean taskStationHasSign(int slot) {
+        return switch (slot) {
+            case 1 -> taskStation1HasSign;
+            case 2 -> taskStation2HasSign;
+            case 3 -> taskStation3HasSign;
+            case 4 -> taskStation4HasSign;
+            case 5 -> taskStation5HasSign;
+            case 6 -> taskStation6HasSign;
+            default -> false;
+        };
+    }
+
+    public void setTaskStationHasSign(int slot, boolean hasSign) {
+        switch (slot) {
+            case 1 -> taskStation1HasSign = hasSign;
+            case 2 -> taskStation2HasSign = hasSign;
+            case 3 -> taskStation3HasSign = hasSign;
+            case 4 -> taskStation4HasSign = hasSign;
+            case 5 -> taskStation5HasSign = hasSign;
+            case 6 -> taskStation6HasSign = hasSign;
             default -> { /* no such slot — do nothing */ }
         }
     }

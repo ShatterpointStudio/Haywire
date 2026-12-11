@@ -1,0 +1,142 @@
+package com.shatterpointstudio.haywire.world;
+
+import com.hypixel.hytale.codec.builder.BuilderCodec;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.protocol.InteractionType;
+import com.hypixel.hytale.server.core.entity.InteractionContext;
+import com.hypixel.hytale.server.core.modules.interaction.interaction.CooldownHandler;
+import com.hypixel.hytale.server.core.modules.interaction.interaction.config.SimpleInstantInteraction;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+
+import javax.annotation.Nonnull;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+// HaywireTaskInteraction — using a task sign / pen gate.
+// ========================================================
+// BEGINNER NOTE — what is this file?
+// Task stations are under-construction signs now (Alayna,
+// 2026-12-11), and the pen is a hardwood gate. Aiming at one
+// shows a hover prompt ("BREAK IT [F]" / "HOLD TO RESCUE
+// [F]"), and pressing F (Use) on it runs the interaction
+// below — the same custom-interaction pattern as the
+// farmer's mouse clicks (HaywireClickInteraction).
+//
+// TASK SIGN: Use counts as ONE skill-check press, exactly
+// like pressing F standing at the station. Careful: F is
+// both the vanilla Use key AND the Haywire_Press input
+// action, so one physical press can fire BOTH paths.
+// WorldBridge dedupes task presses per player (a second
+// press within a fraction of a second is the same press),
+// so aiming at the sign can never turn a good hit into a
+// miss. Future task types plug in here: the handler gets
+// the station index, so a different sign model can trigger
+// a different minigame later (final release).
+//
+// PEN GATE: Use deliberately does NOTHING. Rescue is
+// holding F at the coop for 5 seconds (verified live); the
+// hold poll counts it, and a Use tap must not reset or
+// double-count that hold, nor swing the gate open. The
+// gate still shows its rescue hover prompt.
+public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
+
+    // (player, stationIndex or -1 when unknown) — set by
+    // HaywirePlugin. Static because the engine creates
+    // interaction instances itself from the asset JSON.
+    private static volatile BiConsumer<UUID, Integer> taskUseHandler;
+    private static volatile Consumer<String> log = message -> { };
+    private static int taskUsesLogged = 0;
+
+    protected HaywireTaskInteraction() {
+    }
+
+    public static void setHandlers(BiConsumer<UUID, Integer> taskUse, Consumer<String> logger) {
+        taskUseHandler = taskUse;
+        if (logger != null) {
+            log = logger;
+        }
+    }
+
+    // Which station does this Use belong to? The target
+    // entity (a spawned sign model) maps back through
+    // StationMarkers; a placed sign BLOCK has no target
+    // entity, so its block position maps to the nearest
+    // station instead. -1 = unknown, and WorldBridge then
+    // falls back to "station the player is standing at".
+    private int stationIndexOf(InteractionContext context) {
+        Ref<EntityStore> target = context.getTargetEntity();
+        if (target != null && target.isValid()) {
+            int index = StationMarkers.stationIndexForEntity(target);
+            if (index > 0) {
+                return index;
+            }
+        }
+        if (context.getTargetBlock() != null) {
+            return StationMarkers.stationIndexNearBlock(
+                    context.getTargetBlock().x, context.getTargetBlock().y, context.getTargetBlock().z);
+        }
+        return -1;
+    }
+
+    @Override
+    protected void firstRun(@Nonnull InteractionType type, @Nonnull InteractionContext context,
+                            @Nonnull CooldownHandler cooldown) {
+        if (this instanceof PenUse) {
+            // Rescue hold does the work; see the header note.
+            return;
+        }
+        Ref<EntityStore> ref = context.getEntity();
+        if (ref == null || !ref.isValid()) {
+            return;
+        }
+        Store<EntityStore> store = ref.getStore();
+        PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
+        if (playerRef == null || taskUseHandler == null) {
+            return;
+        }
+        UUID playerId = playerRef.getUuid();
+        int stationIndex = stationIndexOf(context);
+        if (taskUsesLogged < 5) {
+            taskUsesLogged++;
+            log.accept("Haywire: task sign Use seen #" + taskUsesLogged + " from "
+                    + playerRef.getUsername() + " (station " + stationIndex + ").");
+        }
+        store.getExternalData().getWorld().execute(() -> {
+            try {
+                taskUseHandler.accept(playerId, stationIndex);
+            } catch (RuntimeException error) {
+                log.accept("Haywire: a task sign Use could not be handled: " + error);
+            }
+        });
+    }
+
+    @Override
+    protected void simulateFirstRun(@Nonnull InteractionType type, @Nonnull InteractionContext context,
+                                    @Nonnull CooldownHandler cooldown) {
+    }
+
+    // F on a task sign: one skill-check press.
+    public static final class TaskUse extends HaywireTaskInteraction {
+        public static final String ID = "Haywire_TaskUse";
+        public static final BuilderCodec<TaskUse> CODEC = BuilderCodec
+                .builder(TaskUse.class, TaskUse::new, SimpleInstantInteraction.CODEC)
+                .build();
+
+        public TaskUse() {
+        }
+    }
+
+    // F on the pen gate: nothing (rescue is the hold).
+    public static final class PenUse extends HaywireTaskInteraction {
+        public static final String ID = "Haywire_PenUse";
+        public static final BuilderCodec<PenUse> CODEC = BuilderCodec
+                .builder(PenUse.class, PenUse::new, SimpleInstantInteraction.CODEC)
+                .build();
+
+        public PenUse() {
+        }
+    }
+}

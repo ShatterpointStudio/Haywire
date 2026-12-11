@@ -1,0 +1,16 @@
+haywire.press.name = Haywire Press
+haywire.press.description = Press the skill-check at a Haywire task station.
+haywire.pickup.name = Haywire Pickup
+haywire.pickup.description = Pick up a Haywire animal (farmer only, stand close to the animal).
+haywire.drop.name = Haywire Drop
+haywire.drop.description = Put down the animal you are carrying (farmer only).
+haywire.hold.name = Haywire Hold
+haywire.hold.description = Hold to rescue a penned Haywire animal at the coop.
+npcRoles.Haywire_Dummy_Chicken.name = Dummy Chicken
+items.Haywire_CarryHands.name = Carry Hands
+items.Haywire_PenGate.name = Haywire Pen Gate
+items.Haywire_PenGate.description = Place where the coop gate belongs. Placing it sets the coop; animals hold F here to rescue.
+items.Haywire_TaskSign.name = Haywire Task Sign
+items.Haywire_TaskSign.description = Place where a task station belongs. Placing it registers that station.
+haywire.hint.task = BREAK IT [{key}]
+haywire.hint.rescue = HOLD TO RESCUE [{key}]

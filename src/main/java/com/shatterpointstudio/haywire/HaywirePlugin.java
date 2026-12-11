@@ -20,7 +20,10 @@ import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.world.DummySpawner;
 import com.shatterpointstudio.haywire.world.HaywireGrabSystem;
 import com.hypixel.hytale.server.core.modules.interaction.interaction.config.Interaction;
+import com.shatterpointstudio.haywire.world.CarryRotationSystem;
 import com.shatterpointstudio.haywire.world.HaywireClickInteraction;
+import com.shatterpointstudio.haywire.world.HaywireTaskInteraction;
+import com.shatterpointstudio.haywire.world.SetupPlacementSystem;
 import com.shatterpointstudio.haywire.world.WorldBridge;
 
 import javax.annotation.Nonnull;
@@ -303,6 +306,42 @@ public class HaywirePlugin extends JavaPlugin {
                 HaywireClickInteraction.Drop.CODEC);
         HaywireClickInteraction.setHandlers(worldBridge::clickGrab, worldBridge::clickDrop, log);
 
+        // Task signs + pen gate: F on a sign is one skill-check
+        // press (deduped against the F input action in
+        // WorldBridge); F on the gate deliberately does nothing
+        // (rescue is the 5-second hold). See HaywireTaskInteraction.
+        getCodecRegistry(Interaction.CODEC).register(
+                HaywireTaskInteraction.TaskUse.ID, HaywireTaskInteraction.TaskUse.class,
+                HaywireTaskInteraction.TaskUse.CODEC);
+        getCodecRegistry(Interaction.CODEC).register(
+                HaywireTaskInteraction.PenUse.ID, HaywireTaskInteraction.PenUse.class,
+                HaywireTaskInteraction.PenUse.CODEC);
+        HaywireTaskInteraction.setHandlers(worldBridge::pressFromStationUse, log);
+
+        // Physical setup: placing a pen gate / task sign
+        // registers the coop / station (lobby only). See
+        // SetupPlacementSystem; commands are /haywirepen gate
+        // and /haywiretask sign.
+        getEntityStoreRegistry().registerSystem(
+                new SetupPlacementSystem(game, gameConfigFile, log));
+
+        // Carry rotation in phase: an ECS system ordered after
+        // player input, before tracker replication, so the
+        // chicken yaw sent each tick matches the farmer body
+        // yaw sent that tick (the 25 ms timer was exactly one
+        // world tick stale — see CarryRotationSystem). If
+        // registration ever fails, the timer sync stays on.
+        try {
+            getEntityStoreRegistry().registerSystem(new CarryRotationSystem(worldBridge));
+            worldBridge.setEcsRotationActive(true);
+            logInfo("Haywire carry rotation: ECS in-phase sync registered "
+                    + "(chicken solid in the farmer's arms, body yaw only).");
+        } catch (RuntimeException error) {
+            worldBridge.setEcsRotationActive(false);
+            logInfo("Haywire carry rotation: ECS sync could not register (" + error
+                    + ") — falling back to the 25 ms timer sync.");
+        }
+
         // Listen for the real press key: the Haywire_Press server
         // input action (F by default). See WorldBridge for the
         // honesty note: the action is declared in the asset pack
@@ -351,7 +390,9 @@ public class HaywirePlugin extends JavaPlugin {
                 + "/haywirespawn set --role=animal / --role=farmer, the coop with /haywirepen set, "
                 + "and the lobby return point with "
                 + "/haywirelobby set (operator only, standing in the lobby — not on a pad). "
-                + "Set task stations with /haywiretask add --name=<name> (operator only, standing on the farm). "
+                + "Set task stations with /haywiretask add --name=<name> (operator only, standing on the farm), "
+                + "or /haywiretask sign to get an under-construction sign and place it. "
+                + "Get the pen gate with /haywirepen gate and place it where the coop gate belongs. "
                 + "Press F at a task station to press the skill-check (rebindable in Settings -> Controls as 'Haywire Press'; "
                 + "/haywirepress is the fallback that always works). "
                 + "As the farmer, left-click near an animal (or press Q) to grab it, "

@@ -79,6 +79,8 @@ the plugin loaded and Hytale will create them from the defaults.
 | `TaskStationRadius` | `task_station_radius` | 2.0 | How far from a station's centre still counts as working on it, in blocks. Clamped to 0.5–10. |
 | `TaskStation1Name` … `TaskStation6Name` | `task_station_1_name` … `task_station_6_name` | "" | Name of the task station in slot 1 … 6. Empty = no station in that slot. Set with `/haywiretask add --name=<name>` (fills the first empty slot). |
 | `TaskStation1X` / `TaskStation1Y` / `TaskStation1Z` … `TaskStation6X` / `TaskStation6Y` / `TaskStation6Z` | `task_station_1_x` / `_y` / `_z` … `task_station_6_x` / `_y` / `_z` | 0 | Position of the task station in slot 1 … 6. Only used when that slot has a name. Set with `/haywiretask add` (standing where the station should be). |
+| `TaskStation1HasSign` … `TaskStation6HasSign` | `task_station_1_has_sign` … `task_station_6_has_sign` | false | True when a construction sign block was placed for that slot (`/haywiretask sign`, then place it), so matches do not spawn a second sign model there. Cleared by `/haywiretask add` / `clear`. |
+| `TaskStationModelAsset` | `task_station_model_asset` | "Haywire_TaskSign" | Model shown at an active station with no placed sign: Haywire's model asset pointing at the vanilla under-construction sign. Final release: custom model per task type — swap this id. |
 | `StruggleHitsToBreakFree` | `struggle_hits_to_break_free` | 4 | Struggle skill-checks in a row to break free. |
 | `PointsPerTask` | `points_per_task` | 50 | Points per finished task. Draft. |
 | `PointsPerEscape` | `points_per_escape` | 100 | Points per escape. Draft. |
@@ -95,8 +97,8 @@ the plugin loaded and Hytale will create them from the defaults.
 | `FarmFarmerSpawnSet` | `farm_farmer_spawn_set` | false | Has the farmer farm spawn been set? False = the farmer is NOT teleported at match start. Set by `/haywirespawn set --role=farmer`. |
 | `LobbyReturnSpawnX` / `LobbyReturnSpawnY` / `LobbyReturnSpawnZ` | `lobby_return_spawn_x` / `_y` / `_z` | 0 | Where players land in the lobby when a match ends. Only used once `LobbyReturnSpawnSet` is true. Set with `/haywirelobby set` — stand in the lobby, NOT on a pad, or players are instantly re-queued when they land. |
 | `LobbyReturnSpawnSet` | `lobby_return_spawn_set` | false | Has the lobby return point been set? False = players are NOT teleported back when a match ends. Set by `/haywirelobby set`. |
-| `PenX` / `PenY` / `PenZ` | `pen_x` / `_y` / `_z` | 0 | Where the chicken coop (pen) is. Only used once `PenSet` is true. Set with `/haywirepen set` (standing where the coop should be). |
-| `PenSet` | `pen_set` | false | Has the coop been set? False = the farmer can grab animals but cannot pen them. Set by `/haywirepen set`. |
+| `PenX` / `PenY` / `PenZ` | `pen_x` / `_y` / `_z` | 0 | Where the chicken coop (pen) is. Only used once `PenSet` is true. Set with `/haywirepen gate` then placing the gate, or `/haywirepen set` (standing where the coop should be). |
+| `PenSet` | `pen_set` | false | Has the coop been set? False = the farmer can grab animals but cannot pen them. Set by placing the pen gate or `/haywirepen set`. |
 | `PenRadius` | `pen_radius` | 2.0 | How far from the coop's centre still counts as "at the pen", in blocks — for penning (farmer carrying an animal walks in) and for rescue holds (a teammate holding F). Clamped to 0.5–10. |
 | `DummyModelAsset` | `dummy_model_asset` | "Cactee" | **Deprecated** — kept only so old config.json files still load. Dummy bodies now use the per-role keys below; this key is no longer read. |
 | `DummyAnimalModelAsset` | `dummy_animal_model_asset` | "Chicken" | Model asset id for a dummy ANIMAL's visible body. Empty = no body. Dummy animals are chickens now (the Chicken model is proven live for player morphs). |

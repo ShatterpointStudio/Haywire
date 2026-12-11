@@ -1,0 +1,18 @@
+{
+  "$Comment": "Pen gate (Alayna, 2026-12-11): perfect copy of the current hardwood gate via Parent, so it looks exactly like the vanilla gate. Only adds the rescue hover prompt and a no-op Use (rescue is holding F for 5 seconds; tapping F must not swing the gate or reset the hold). Given by /haywirepen gate; placing it in the lobby sets the coop.",
+  "Parent": "Wood_Hardwood_Fence_Gate",
+  "TranslationProperties": {
+    "Name": "server.items.Haywire_PenGate.name",
+    "Description": "server.items.Haywire_PenGate.description"
+  },
+  "BlockType": {
+    "InteractionHint": "server.haywire.hint.rescue",
+    "Interactions": {
+      "Use": {
+        "Interactions": [
+          { "Type": "Haywire_PenUse" }
+        ]
+      }
+    }
+  }
+}

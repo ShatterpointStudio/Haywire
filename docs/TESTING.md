@@ -314,23 +314,29 @@ There are TWO ways to press, and they do exactly the same thing:
    description: when the F key is confirmed working live, this
    command can be deleted and nothing else changes.
 
-**Hover prompt at stations (new):** aim your crosshair at the
-centre of an active task station and a vanilla-style prompt
-shows under the crosshair — **"BREAK IT [F]"** — the same kind
-of prompt a door shows ("Press F to close"), with your real
-interact key in the brackets. It is there from the scramble
-(so you can find stations while hiding; pressing F then still
-gets the "tasks are locked" hint) until the station is
-finished or the match ends. Inactive stations (beyond the
-scaling table) and finished stations show no prompt. The
-farmer sees it too. Honest limits: you must aim at the station
-centre (a 1-block-wide invisible marker), not just stand in
-the circle; the bracket key is your vanilla Interact binding,
-so if you rebind Interact and Haywire Press to different keys
-the prompt names the Interact one; and this is live-unverified
-— if no prompt appears when aiming at a station centre, say so
-(the marker has no model, and whether the client targets a
-model-less entity is exactly what the test proves).
+**Task signs you can aim at (new):** each active task station
+now shows an **under-construction sign** (Alayna's choice,
+2026-12-11). Aim your crosshair at the sign and a vanilla-style
+prompt shows under the crosshair — **"BREAK IT [F]"** — with
+your real interact key in the brackets. **Pressing F on the
+sign counts as one skill-check press**, exactly like pressing
+F standing at the station, and exactly once (F is both the
+vanilla Use key and the Haywire Press key, so Haywire drops
+the duplicate). Signs are up from the scramble (find stations
+while hiding; F then still gets the "tasks are locked" hint)
+until the station is finished or the match ends. Inactive
+stations (beyond the scaling table) get no spawned sign, and
+the farmer sees the signs too. Honest limits: the bracket key
+is your vanilla Interact binding, so if you rebind Interact
+and Haywire Press to different keys the prompt names the
+Interact one; a sign you placed yourself (below) stays in the
+world after its station finishes, as decoration, while a
+spawned sign disappears; and this is live-unverified — the
+previous invisible-marker prompt never appeared (nothing to
+aim at), so check the sign itself is visible and the prompt
+shows. The log should say "task signs up at N active
+station(s)" and, for the first few sign presses, "task sign
+Use seen #N".
 
 **What is on screen now (new):**
 - A **damage meter number at the top of the screen** ("Damage
@@ -373,7 +379,8 @@ model-less entity is exactly what the test proves).
 Stations are set up before any match, standing on the farm:
 
 ```
-/haywiretask add --name=rusty barn latch   — put a station where you stand
+/haywiretask sign                          — get a construction sign, then place it
+/haywiretask add --name=rusty_barn_latch   — put a station where you stand (no spaces!)
 /haywiretask add                           — same, with an automatic name
 /haywiretask list                          — show all six station slots
 /haywiretask clear                         — remove all stations
@@ -397,20 +404,28 @@ Stations are set up before any match, standing on the farm:
   topple feed cart, peck coop padlock. ("Scratch under fence" is
   a seventh example from the plan — use it with --name= if you
   want it.) Names must be unique and 40 characters or fewer.
-  One honesty note: whether a name with spaces survives
-  Hytale's parser whole is untested — if the station comes out
-  named just "rusty", the parser split at the space. Use one
-  word or underscores then (for example --name=rusty_latch).
+  Names with spaces do NOT survive the parser (proven live
+  2026-12-10) — use one word or underscores
+  (--name=rusty_barn_latch), or leave the name off.
 - Setting a station saves it into `config.json` straight away
   (and records which world the farm is in), so it survives a
   restart. You can also type a name and numbers into `config.json`
   by hand — see `TaskStation1Name` / `TaskStation1X/Y/Z` (up to 6)
   and `TaskStationRadius` in docs/CONFIG.md. An empty name ("")
   means "no station in this slot".
-- Marker-based station setup (placing a physical item to set a
-  station, instead of this command) is a later piece — for now
-  stations are set with `/haywiretask`, which is a setup command,
-  not a gameplay command.
+- **Placing signs yourself (new):** `/haywiretask sign` puts an
+  under-construction sign in your hand. Place it where the
+  station belongs — placing it registers that station (next
+  free slot, automatic name), saves it, and says so in chat.
+  Run the command again for each sign, up to 6. Placed signs
+  are the station signs during matches (no second sign spawns
+  there) and stay in the world between matches. Placing a sign
+  while a match runs is refused. `/haywiretask clear` removes
+  the station registrations but NOT placed sign blocks — break
+  those by hand if you do not want them. Stations added with
+  `/haywiretask add` instead get a spawned sign model during
+  matches. Note: placing a vanilla construction sign in the
+  lobby also registers a station (chat says so every time).
 
 ## Pens, rescue and struggle
 
@@ -483,7 +498,19 @@ farmer wins on the spot.
   remove a slight lag while turning and Alayna reported it
   much worse live ("doesnt even match the player rotation
   anymore", 2026-12-11), so this is a deliberate revert to
-  the body-direction version she liked, slight lag and all.) That sync now runs 40 times a second
+  the body-direction version she liked, slight lag and all.
+  The lag's cause was then found: the 25 ms timer write was
+  consumed before the world tick, so the chicken was always
+  exactly one world tick (~33 ms) behind the farmer's body
+  yaw. The sync now runs inside the tick, after player input
+  and before the tracker sends updates, so chicken and farmer
+  yaw go out in the same tick. The log should say "carry
+  rotation: ECS in-phase sync registered" — if it instead says
+  it fell back to the timer, the old slight lag is back.
+  Compare: turn slowly, then fast, standing and walking,
+  first and third person. The chicken should stay solid in
+  your arms and track your body with no visible trailing;
+  looking around (head only) must NOT swivel it.) That sync used to run 40 times a second
   instead of 20, and the hold pose is re-played every few
   seconds instead of every second (each re-play restarts the
   looping arm clip, which hitched the farmer's arms) — both
@@ -544,6 +571,7 @@ farmer wins on the spot.
 The coop is set up before any match, standing on the farm:
 
 ```
+/haywirepen gate     — get the hardwood pen gate, then place it
 /haywirepen set      — put the coop where you stand
 /haywirepen where    — show where the coop is now, and whether it is set
 /haywirepen testpen  — pen one free dummy animal (TEST ONLY, during a match)
@@ -556,6 +584,17 @@ The coop is set up before any match, standing on the farm:
   not set yet. Nobody is ever penned at the 0, 0, 0 placeholder.
 - The coop's circle is 2 blocks across by default (`PenRadius` in
   config.json) — the same size as a pad or a task station.
+- **Placing the gate yourself (new):** `/haywirepen gate` puts a
+  hardwood gate in your hand (looks exactly like the vanilla
+  one). Place it where the coop gate belongs — placing it sets
+  the coop position to the gate block and saves it, and chat
+  confirms. Aiming at the gate shows **"HOLD TO RESCUE [F]"**;
+  rescue is still holding F at the gate for 5 seconds (tapping
+  F does nothing and does not swing the gate). `/haywirepen
+  set` still works and overrides the gate position if you use
+  it after. Placing a gate while a match runs is refused.
+  Note: placing a vanilla hardwood gate in the lobby also sets
+  the coop (chat says so every time).
 - **`testpen` exists because a solo tester cannot otherwise get a
   dummy penned:** a dummy farmer never grabs, so no dummy is ever
   carried into the coop, so there is never anyone to rescue — and
@@ -700,16 +739,16 @@ than guessed.
 6. Set up the task stations (do this before any match, or there
    is nothing to do tasks on): go to the farm, stand where a
    station should be — spread them across the farm, not all in
-   one place — and run `/haywiretask add --name=rusty barn latch`,
-   then move to the next spot and run `/haywiretask add
-   --name=chew through hay rope`, and so on until you have 6.
-   (You can leave the name off and get an automatic one.) Check
+   one place — and run `/haywiretask sign`, place the sign, then
+   repeat until you have 6 (or stand at each spot and run
+   `/haywiretask add`, which gets an automatic name). Check
    with `/haywiretask list` — it should show 6 defined stations.
    With 3–4 animals only the first 4 are live in a match; the
    other 2 are spares for bigger lobbies.
    Set the coop too (do this before any match, or the farmer can
-   grab but never pen): stand where the coop should be on the
-   farm and run `/haywirepen set`. Check with `/haywirepen
+   grab but never pen): run `/haywirepen gate` and place the
+   gate where the coop gate belongs (or stand there and run
+   `/haywirepen set`). Check with `/haywirepen
    where` — it should say SET. If it is not set, a grabbed
    animal stays carried, and the log + chat say so.
 7. In-game, run `/haywiredummy add --role=animal --count=3` and then

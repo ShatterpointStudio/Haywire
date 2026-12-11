@@ -1,0 +1,14 @@
+{
+  "$Comment": "Task station sign model (Alayna, 2026-12-11): the vanilla under-construction sign model/texture, referenced not copied. Final release gets custom models per task type; swap config TaskStationModelAsset to change this. HitBox is generous so the sign is easy to aim at for the BREAK IT prompt.",
+  "Model": "Blocks/Hypixel/In_Construction/Construction_Sign.blockymodel",
+  "Texture": "Blocks/Hypixel/In_Construction/Construction_Sign_Texture.png",
+  "EyeHeight": 1.0,
+  "CrouchOffset": 0,
+  "HitBox": {
+    "Min": { "X": -0.5, "Y": 0, "Z": -0.5 },
+    "Max": { "X": 0.5, "Y": 1.6, "Z": 0.5 }
+  },
+  "MinScale": 1.0,
+  "MaxScale": 1.0,
+  "Icon": "Icons/ItemsGenerated/Furniture_InConstruction_Sign.png"
+}

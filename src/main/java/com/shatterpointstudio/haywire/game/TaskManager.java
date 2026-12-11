@@ -167,13 +167,23 @@ public final class TaskManager {
                               int completed, int needed) {
     }
 
+    // What kind of task a station runs. V1 has exactly one:
+    // the timed press. Final release (Alayna, 2026-12-11):
+    // different task types, each with its own custom model,
+    // and interacting with the model triggers that type's
+    // minigame. Adding a type = a new value here + its press
+    // handling + its model id; station scaling does not change.
+    public enum TaskType {
+        TIMED_PRESS
+    }
+
     // What WorldBridge needs to know about a station to draw it in
     // chat and to check positions: its slot, its name, whether it
     // is live this match, whether it is finished, and its hits.
     // x / y / z are the station's position on the farm.
     public record StationView(int index, String name, double x, double y, double z,
                               boolean active, boolean completed, int hits, int hitsNeeded,
-                              boolean windowOpen) {
+                              boolean windowOpen, TaskType type, boolean hasSign) {
     }
 
     // One station's live state. name / x / y / z come from the
@@ -318,7 +328,8 @@ public final class TaskManager {
         for (Station station : stations) {
             views.add(new StationView(station.index, station.name, station.x, station.y, station.z,
                     station.active, station.completed, station.hits,
-                    config.taskHitsToComplete, station.windowOpen));
+                    config.taskHitsToComplete, station.windowOpen,
+                    TaskType.TIMED_PRESS, config.taskStationHasSign(station.index)));
         }
         return views;
     }
@@ -331,7 +342,8 @@ public final class TaskManager {
             if (station.index == index) {
                 return new StationView(station.index, station.name, station.x, station.y, station.z,
                         station.active, station.completed, station.hits,
-                        config.taskHitsToComplete, station.windowOpen);
+                        config.taskHitsToComplete, station.windowOpen,
+                        TaskType.TIMED_PRESS, config.taskStationHasSign(station.index));
             }
         }
         return null;
