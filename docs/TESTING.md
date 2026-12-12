@@ -581,8 +581,11 @@ farmer wins on the spot.
   themselves, and dummy chickens **run out through the gate** on
   their own movement. Nobody teleports on rescue. A free animal
   standing at the pen while someone is penned sees **"HOLD TO
-  RESCUE [F]"** on the HUD, and at a task sign **"BREAK IT [F]"**
-  — animals get these proximity prompts because a morphed chicken
+  RESCUE [F]"** on the HUD (within `PenGatePromptRadius`, 1.5
+  blocks by default), and at a task sign **"BREAK IT [F]"** —
+  in the scramble too, so stations can be found before the
+  farmer is released. Animals get these proximity prompts
+  because a morphed chicken
   in locked third person cannot reliably aim at the block hover
   prompt the farmer sees. The holders see "rescuing... 2/5
   seconds" in chat while they hold. Letting go resets the hold
@@ -613,8 +616,23 @@ The coop is set up before any match, standing on the farm:
   Until the coop is set, the farmer can grab animals but cannot
   pen them: they stay carried, and the log + chat say the coop is
   not set yet. Nobody is ever penned at the 0, 0, 0 placeholder.
-- The coop's circle is 2 blocks across by default (`PenRadius` in
-  config.json) — the same size as a pad or a task station.
+- The coop's pen-arrival circle is 2 blocks by default
+  (`PenRadius` in config.json). The gate rescue prompt/hold
+  radius is a little lower: 1.5 blocks (`PenGatePromptRadius`).
+- **Retest (2026-12-11 fix):** as a free animal, stand at a
+  task sign in the scramble and again in PLAYING — "BREAK IT
+  [F]" must show both times (PRESS NOW! replaces it while its
+  window is open). Pen a dummy with `/haywirepen testpen` and
+  by carrying one in as farmer: both times the chicken must
+  sit clearly behind the gate inside the pen, not in the gate
+  block; the log says "placed behind the pen gate at (...)".
+  Rescue: the gate must visibly open (swing, or rotate open
+  along the fence if the gate copy has no door states — the
+  log says which), the dummy flees out, and the gate closes
+  again after about 4 seconds. In the lobby, break blocks
+  near the animal pad: exactly the aimed block should break;
+  the log's first 20 "block-break diagnostic" lines near the
+  pad show target/player/item if anything else breaks.
 - **Placing the gate yourself (new):** `/haywirepen gate` puts a
   hardwood gate in your hand (looks exactly like the vanilla
   one). Place it where the coop gate belongs — placing it sets

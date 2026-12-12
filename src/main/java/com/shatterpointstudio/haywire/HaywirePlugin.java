@@ -18,6 +18,7 @@ import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.world.DummySpawner;
+import com.shatterpointstudio.haywire.world.BreakBlockDiagnosticSystem;
 import com.shatterpointstudio.haywire.world.HaywireGrabSystem;
 import com.hypixel.hytale.server.core.modules.interaction.interaction.config.Interaction;
 import com.shatterpointstudio.haywire.world.CarryRotationSystem;
@@ -333,6 +334,12 @@ public class HaywirePlugin extends JavaPlugin {
         // and /haywiretask sign.
         getEntityStoreRegistry().registerSystem(
                 new SetupPlacementSystem(game, gameConfigFile, log));
+
+        // Capped block-break diagnostic near the animal pad
+        // (Alayna, 2026-12-11: random blocks breaking there).
+        // Observe-only; see BreakBlockDiagnosticSystem.
+        getEntityStoreRegistry().registerSystem(
+                new BreakBlockDiagnosticSystem(game, log));
 
         // Carry rotation in phase: an ECS system ordered after
         // player input, before tracker replication, so the

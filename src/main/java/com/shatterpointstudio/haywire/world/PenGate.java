@@ -2,6 +2,8 @@ package com.shatterpointstudio.haywire.world;
 
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
+import com.hypixel.hytale.server.core.asset.type.blocktype.config.Rotation;
+import com.hypixel.hytale.server.core.asset.type.blocktype.config.RotationTuple;
 import com.hypixel.hytale.server.core.modules.interaction.DoorBlockUtils;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.chunk.BlockOperations;
@@ -52,6 +54,15 @@ public final class PenGate {
 
     private final Consumer<String> log;
     private boolean diagnosticLogged;
+    // Fallback open state: when the gate copy has no door
+    // states to swing (live, 2026-12-11: animation did not
+    // play), the gate block is rotated 90 degrees in its cell
+    // so it visibly stands open along the fence line, and
+    // rotated back on close. Original id/rotation are kept
+    // here so close restores the exact placed gate.
+    private boolean fallbackOpen;
+    private String fallbackBlockId;
+    private int fallbackRotationIndex;
 
     public PenGate(Consumer<String> log) {
         this.log = log;
@@ -69,7 +80,7 @@ public final class PenGate {
     }
 
     private void setOpen(World world, GameConfig config, boolean open) {
-        if (world == null || config == null || !config.hasPenGateDirection()) {
+        if (world == null || config == null || !config.isPenSet()) {
             // No placed gate (coop set by standing there, or a
             // gate placed before facing was captured): nothing
             // to swing. Animals are still freed by the game —
@@ -122,6 +133,11 @@ public final class PenGate {
                             : current.getState().getStateNames())
                     + ", current state='" + current.getCurrentInteractionState() + "'.");
         }
+        if (!open && fallbackOpen) {
+            restoreFallbackGate(chunks, section, blockX, blockY, blockZ);
+            log.accept("Haywire: pen gate closed (fallback rotation restored).");
+            return;
+        }
         DoorBlockUtils.DoorState from =
                 DoorBlockUtils.DoorState.fromBlockState(current.getCurrentInteractionState());
         if (open && from != DoorBlockUtils.DoorState.CLOSED) {
@@ -136,20 +152,72 @@ public final class PenGate {
         String stateName = DoorBlockUtils.getInteractionState(from, target);
         BlockOperations.setBlockInteractionState(
                 chunks, section, blockX, blockY, blockZ, current, stateName, false);
-        if (open) {
-            // Swing blocked (something in the way)? The engine's
-            // own door control retries the opposite swing.
-            BlockType after = blockTypeAt(chunks, section, blockX, blockY, blockZ);
-            if (after != null && DoorBlockUtils.DoorState.fromBlockState(
-                    after.getCurrentInteractionState()) == DoorBlockUtils.DoorState.CLOSED) {
-                String opposite = DoorBlockUtils.getInteractionState(
-                        DoorBlockUtils.DoorState.CLOSED,
-                        DoorBlockUtils.getOppositeDoorState(target));
-                BlockOperations.setBlockInteractionState(
-                        chunks, section, blockX, blockY, blockZ, after, opposite, false);
-            }
+        BlockType after = blockTypeAt(chunks, section, blockX, blockY, blockZ);
+        boolean stillClosed = after == null || DoorBlockUtils.DoorState.fromBlockState(
+                after.getCurrentInteractionState()) == DoorBlockUtils.DoorState.CLOSED;
+        if (open && stillClosed) {
+            // Opposite swing, as the engine's door control does.
+            String opposite = DoorBlockUtils.getInteractionState(
+                    DoorBlockUtils.DoorState.CLOSED,
+                    DoorBlockUtils.getOppositeDoorState(target));
+            BlockType base = after == null ? current : after;
+            BlockOperations.setBlockInteractionState(
+                    chunks, section, blockX, blockY, blockZ, base, opposite, false);
+            after = blockTypeAt(chunks, section, blockX, blockY, blockZ);
+            stillClosed = after == null || DoorBlockUtils.DoorState.fromBlockState(
+                    after.getCurrentInteractionState()) == DoorBlockUtils.DoorState.CLOSED;
+        }
+        if (open && stillClosed) {
+            // No door states on this gate copy (the live
+            // failure): rotate the gate block 90 degrees in
+            // its cell so it visibly stands open. Close
+            // restores the exact original rotation below.
+            rotateGateFallback(chunks, section, blockX, blockY, blockZ,
+                    after == null ? current : after);
+            log.accept("Haywire: pen gate opened (fallback: rotated open, "
+                    + "no door states on this gate block).");
+            return;
         }
         log.accept("Haywire: pen gate " + (open ? "opened" : "closed") + ".");
+    }
+
+    // Rotate the gate block a quarter turn in its cell.
+    private void rotateGateFallback(ChunkStore chunks, Ref<ChunkStore> section,
+                                    int blockX, int blockY, int blockZ, BlockType current) {
+        BlockSection cells = chunks.getStore().getComponent(section, BlockSection.getComponentType());
+        int rotationIndex = cells == null ? 0 : cells.getRotationIndex(blockX, blockY, blockZ);
+        RotationTuple rotation = RotationTuple.get(rotationIndex);
+        int openYaw = (rotation.yaw().getDegrees() + 90) % 360;
+        int openRotation = RotationTuple.index(
+                Rotation.ofDegrees(openYaw), rotation.pitch(), rotation.roll());
+        int index = BlockType.getAssetMap().getIndex(current.getId());
+        if (index < 0) {
+            return;
+        }
+        fallbackBlockId = current.getId();
+        fallbackRotationIndex = rotationIndex;
+        fallbackOpen = true;
+        BlockOperations.setBlock(chunks, section, blockX, blockY, blockZ,
+                index, current, openRotation, 0, 0);
+    }
+
+    // Put the fallback-opened gate back exactly as placed.
+    private void restoreFallbackGate(ChunkStore chunks, Ref<ChunkStore> section,
+                                     int blockX, int blockY, int blockZ) {
+        String blockId = fallbackBlockId;
+        int rotationIndex = fallbackRotationIndex;
+        fallbackOpen = false;
+        fallbackBlockId = null;
+        if (blockId == null) {
+            return;
+        }
+        int index = BlockType.getAssetMap().getIndex(blockId);
+        BlockType type = index < 0 ? null : BlockType.getAssetMap().getAsset(index);
+        if (type == null) {
+            return;
+        }
+        BlockOperations.setBlock(chunks, section, blockX, blockY, blockZ,
+                index, type, rotationIndex, 0, 0);
     }
 
     // Is this block our gate (or a state variant of it)? The

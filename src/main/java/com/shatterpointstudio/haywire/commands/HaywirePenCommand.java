@@ -186,7 +186,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         GameConfig config = game.getGameConfig();
         CommandReplies.reply(context, "Haywire coop: " + formatPosition(config.penX, config.penY, config.penZ)
                 + (config.penSet ? " — SET" : " — NOT SET (the farmer can grab but cannot pen)")
-                + " (radius " + config.penRadius + " blocks).");
+                + " (pen-arrival radius " + config.penRadius + " blocks, gate prompt/rescue radius " + config.penGatePromptRadius + " blocks).");
         CommandReplies.reply(context, "  lobby state: " + game.getState()
                 + ". Set the coop with /haywirepen set, standing on open ground where the coop should be.");
         if (config.hasPenGateDirection()) {

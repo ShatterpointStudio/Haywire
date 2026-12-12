@@ -431,6 +431,10 @@ public final class GameConfig {
                     (config, value) -> config.penInteriorOffset = value,
                     config -> config.penInteriorOffset)
             .add()
+            .append(new KeyedCodec<>("PenGatePromptRadius", Codec.DOUBLE),
+                    (config, value) -> config.penGatePromptRadius = value,
+                    config -> config.penGatePromptRadius)
+            .add()
             .append(new KeyedCodec<>("PenGateOpenSeconds", Codec.INTEGER),
                     (config, value) -> config.penGateOpenSeconds = value,
                     config -> config.penGateOpenSeconds)
@@ -948,6 +952,12 @@ public final class GameConfig {
     public int penInteriorSide = 0;
     public boolean penHasGateBlock = false;
     public double penInteriorOffset = 1.5;
+    // Rescue prompt/hold radius at the gate. Alayna asked for
+    // this a little lower than the 2.0 pen-arrival radius, so
+    // the prompt only appears when really at the gate. A new
+    // key, so her saved config (which has no such key yet)
+    // picks up 1.5 instead of keeping the old 2.0.
+    public double penGatePromptRadius = 1.5;
     public int penGateOpenSeconds = 4;
 
     // Do we know which way the pen interior is? Only when a
@@ -982,22 +992,43 @@ public final class GameConfig {
     // spot. Without a known gate direction this is just the
     // coop point (the old behaviour). Null when unset.
     public Vector3d penInteriorPosition(int spreadIndex) {
+        return penInteriorPosition(spreadIndex, null);
+    }
+
+    // Interior point, with an approach position (where the
+    // farmer/operator came from) as a fallback direction when
+    // the gate facing was never captured (legacy gate): the
+    // interior is then opposite the approach, so a penned
+    // chicken still lands BEHIND the gate instead of inside
+    // its block (Alayna, 2026-12-11). Effective offset is at
+    // least 2 blocks so a saved 1.5 cannot leave a chicken
+    // clipping the gate/fence line.
+    public Vector3d penInteriorPosition(int spreadIndex, Vector3d approachPosition) {
         Vector3d gate = penPosition();
         if (gate == null) {
             return null;
         }
         Vector3d direction = penInteriorDirection();
-        if (direction == null) {
-            return gate;
+        if (direction == null && approachPosition != null) {
+            double dx = gate.x() - approachPosition.x();
+            double dz = gate.z() - approachPosition.z();
+            double length = Math.sqrt(dx * dx + dz * dz);
+            if (length > 0.5) {
+                direction = new Vector3d(dx / length, 0.0, dz / length);
+            }
         }
+        if (direction == null) {
+            direction = new Vector3d(0.0, 0.0, 1.0);
+        }
+        double offset = Math.max(penInteriorOffset, 2.0);
         double spread = spreadOffset(spreadIndex);
         // Sideways = perpendicular to the interior direction.
         double sideX = -direction.z();
         double sideZ = direction.x();
         return new Vector3d(
-                gate.x() + direction.x() * penInteriorOffset + sideX * spread,
+                gate.x() + direction.x() * offset + sideX * spread,
                 gate.y(),
-                gate.z() + direction.z() * penInteriorOffset + sideZ * spread);
+                gate.z() + direction.z() * offset + sideZ * spread);
     }
 
     // A point OUTSIDE the pen, in front of the gate — where a
@@ -1189,6 +1220,12 @@ public final class GameConfig {
         }
         if (penRadius > 10) {
             penRadius = 10;
+        }
+        if (penGatePromptRadius < 0.5) {
+            penGatePromptRadius = 0.5;
+        }
+        if (penGatePromptRadius > 10) {
+            penGatePromptRadius = 10;
         }
         if (penInteriorOffset < 0.75) {
             penInteriorOffset = 0.75;

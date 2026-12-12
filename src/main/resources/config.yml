@@ -307,8 +307,15 @@ pen_interior_side: 0
 pen_has_gate_block: false
 
 # How far behind the gate penned animals sit, in blocks.
-# Default: 1.5 (clamped to 0.75-4)
+# Default: 1.5 (clamped to 0.75-4; at least 2 is always used
+# so a chicken never clips the gate block)
 pen_interior_offset: 1.5
+
+# Rescue prompt/hold radius at the pen gate, in blocks.
+# A little lower than pen_radius, so the prompt only shows
+# when really at the gate.
+# Default: 1.5 (clamped to 0.5-10)
+pen_gate_prompt_radius: 1.5
 
 # How long the pen gate stays open after a rescue, in seconds,
 # before it swings shut again.

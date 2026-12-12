@@ -426,6 +426,9 @@ public final class WorldBridge implements MatchListener {
     private String previousPrimaryClick = null;
     private String previousSecondaryClick = null;
     private boolean clickComponentAdded = false;
+    // Players already checked this lobby session for a stale
+    // Haywire farmer-click override (see clearStaleFarmerClicks).
+    private final Set<String> staleClicksChecked = new HashSet<>();
 
     // Which real players are wearing pen effects right now
     // (carry freeze, carry slow, struggle slow, farmer speed),
@@ -557,6 +560,13 @@ public final class WorldBridge implements MatchListener {
             }
             String playerId = playerRef.getUuid().toString();
             seenOnline.add(playerId);
+            // A farmer-click override must never leak into the
+            // lobby: it replaces Primary (block breaking), so a
+            // stale one left by a crash/relog would stop normal
+            // breaking around the pads (Alayna, 2026-12-11).
+            if (staleClicksChecked.add(playerId)) {
+                clearStaleFarmerClicks(playerRef);
+            }
             World playerWorld = universe.getWorld(playerRef.getWorldUuid());
             if (playerWorld == null || !playerWorld.getName().equals(lobbyWorld.getName())) {
                 // Not in the lobby world: if they were queued from a
@@ -652,9 +662,16 @@ public final class WorldBridge implements MatchListener {
     // position is not checked here at all. Dummies have no
     // PlayerRef, so they never appear in this poll either.
     public void pollStations() {
-        if (game.getState() != GameState.PLAYING) {
+        // SCRAMBLE too, for the proximity prompt only: signs go
+        // up at scramble so animals can find stations, and
+        // Alayna saw the gate prompt but not the task prompt —
+        // this poll returning during SCRAMBLE was why. Workers
+        // / skill-check windows still only run in PLAYING.
+        if (game.getState() != GameState.PLAYING
+                && game.getState() != GameState.SCRAMBLE) {
             return;
         }
+        boolean playing = game.getState() == GameState.PLAYING;
         Universe universe = Universe.get();
         if (universe == null) {
             return;
@@ -673,6 +690,9 @@ public final class WorldBridge implements MatchListener {
             }
         }
         for (PlayerRef playerRef : universe.getPlayers()) {
+            if (!playing) {
+                break;
+            }
             if (playerRef == null) {
                 continue;
             }
@@ -751,15 +771,28 @@ public final class WorldBridge implements MatchListener {
             if (!game.getAnimalIds().contains(playerId) || game.isDummy(playerId)) {
                 continue;
             }
+            World playerWorld = universe.getWorld(playerRef.getWorldUuid());
+            if (farmWorld != null && (playerWorld == null
+                    || !playerWorld.getName().equals(farmWorld.getName()))) {
+                if (!"rescue".equals(proximityPrompts.get(playerId))) {
+                    hideProximityPrompt(playerRef, "task");
+                }
+                continue;
+            }
             org.joml.Vector3d position = playerRef.getTransform().getPosition();
-            Integer stationNow = stationAt(position.x(), position.z());
+            // Prompt radius is a block wider than the work
+            // circle, so approaching the sign shows the prompt
+            // before the animal is exactly on the station point.
+            Integer stationNow = stationAt(position.x(), position.z(),
+                    config.taskStationRadius + 1.0);
             TaskManager.StationView view = stationNow == null ? null
                     : game.getTaskManager().stationByIndex(stationNow);
             boolean free = game.getPenManager().stateOf(playerId)
                     == PenManager.AnimalState.FREE;
             if (view != null && free && !view.completed() && !view.windowOpen()) {
                 showProximityPrompt(playerRef, "task", "BREAK IT [F]",
-                        view.name() + " — press F when PRESS NOW! shows");
+                        playing ? view.name() + " — press F when PRESS NOW! shows"
+                                : view.name() + " — tasks unlock when the farmer is released");
             } else if (!"rescue".equals(proximityPrompts.get(playerId))) {
                 hideProximityPrompt(playerRef, "task");
             }
@@ -778,7 +811,10 @@ public final class WorldBridge implements MatchListener {
     // reason (zones should never overlap, but if they do, the
     // answer must not flip randomly).
     private Integer stationAt(double x, double z) {
-        double radius = config.taskStationRadius;
+        return stationAt(x, z, config.taskStationRadius);
+    }
+
+    private Integer stationAt(double x, double z, double radius) {
         for (TaskManager.StationView station : game.getTaskManager().stations()) {
             if (!station.active()) {
                 continue;
@@ -891,7 +927,7 @@ public final class WorldBridge implements MatchListener {
                     }
                     org.joml.Vector3d holderPosition = holderRef.getTransform().getPosition();
                     if (PadZone.contains(holderPosition.x(), holderPosition.z(),
-                            penPosition.x(), penPosition.z(), config.penRadius)) {
+                            penPosition.x(), penPosition.z(), config.penGatePromptRadius)) {
                         holders.add(holderId);
                     }
                 } catch (IllegalArgumentException notAUuid) {
@@ -934,7 +970,7 @@ public final class WorldBridge implements MatchListener {
                 }
                 org.joml.Vector3d animalPosition = animalRef.getTransform().getPosition();
                 boolean atPen = PadZone.contains(animalPosition.x(), animalPosition.z(),
-                        penPosition.x(), penPosition.z(), config.penRadius);
+                        penPosition.x(), penPosition.z(), config.penGatePromptRadius);
                 boolean free = penManager.stateOf(animalId) == PenManager.AnimalState.FREE;
                 if (atPen && free && penManager.pennedCount() > 0) {
                     showProximityPrompt(animalRef, "rescue", "HOLD TO RESCUE [F]",
@@ -951,14 +987,25 @@ public final class WorldBridge implements MatchListener {
         // the gate is shut: during a rescue release nobody is
         // penned any more, so this never fights the run-out.
         if (config.hasPenGateDirection() && gateCloseCountdown < 0) {
+            int pennedIndex = 0;
             for (String animalId : game.getAnimalIds()) {
-                if (game.isDummy(animalId)
-                        || penManager.stateOf(animalId) != PenManager.AnimalState.PENNED) {
+                if (penManager.stateOf(animalId) != PenManager.AnimalState.PENNED) {
+                    continue;
+                }
+                org.joml.Vector3d interior = config.penInteriorPosition(pennedIndex++);
+                if (game.isDummy(animalId)) {
+                    // A penned dummy must sit behind the gate,
+                    // never stuck in its block: if its body is
+                    // in/at the gate plane, put it back inside.
+                    org.joml.Vector3d bodyPosition = dummySpawner.bodyPosition(animalId);
+                    if (interior != null && bodyPosition != null
+                            && config.signedPenDistance(bodyPosition) < 0.75) {
+                        dummySpawner.moveBodyTo(animalId, interior);
+                    }
                     continue;
                 }
                 org.joml.Vector3d animalPosition = playerPosition(animalId);
                 if (animalPosition != null && config.signedPenDistance(animalPosition) < -0.5) {
-                    org.joml.Vector3d interior = config.penInteriorPosition(0);
                     if (interior != null) {
                         teleportPlayerTo(animalId, interior);
                         sendToPlayer(animalId, "Haywire: the pen gate is shut — "
@@ -1296,10 +1343,27 @@ public final class WorldBridge implements MatchListener {
                                 + event.pennedCount() + "/" + event.animalCount() + " animals penned.");
                         // Inside the pen, BEHIND the gate — never
                         // inside the gate model (Alayna,
-                        // 2026-12-11). Spread sideways so several
-                        // penned animals do not stack in one spot.
-                        org.joml.Vector3d interior =
-                                config.penInteriorPosition(event.pennedCount() - 1);
+                        // 2026-12-11). ORDER MATTERS: unmount
+                        // FIRST, then move. The old order queued
+                        // the interior teleport while the chicken
+                        // was still mounted on the farmer, and a
+                        // Teleport on a mounted entity is undone
+                        // by mount removal — the chicken ended
+                        // up stuck in the gate block. Drop and
+                        // break-free already unmounted first.
+                        org.joml.Vector3d approach = playerPosition(event.farmerId());
+                        if (approach == null) {
+                            approach = dummySpawner.bodyPosition(event.farmerId());
+                        }
+                        org.joml.Vector3d interior = config.penInteriorPosition(
+                                event.pennedCount() - 1, approach);
+                        removeCarryEffects(event.farmerId(), event.animalId());
+                        if (interior != null) {
+                            log.accept("Haywire: penned " + event.animalId()
+                                    + " placed behind the pen gate at ("
+                                    + interior.x() + ", " + interior.y() + ", "
+                                    + interior.z() + ").");
+                        }
                         if (game.isDummy(event.animalId())) {
                             dummySpawner.setBodyState(event.animalId(), DummySpawner.STATE_HELD);
                             if (interior != null) {
@@ -1308,22 +1372,14 @@ public final class WorldBridge implements MatchListener {
                         } else {
                             sendToPlayer(event.animalId(), "Haywire: you are penned in the coop — "
                                     + "wait for a teammate to rescue you (they hold F at the coop for 5 seconds)!");
-                            // The farmer triggered the pen from the
-                            // coop circle, which may be outside or
-                            // astride the gate: if the animal is
-                            // not clearly inside, place them in
-                            // the pen interior once (after the
-                            // unmount in removeCarryEffects below
-                            // is queued — same ordering rule as
-                            // placeDummyAtFarmer).
                             org.joml.Vector3d animalPosition = playerPosition(event.animalId());
-                            if (interior != null && config.hasPenGateDirection()
+                            if (interior != null
                                     && (animalPosition == null
+                                            || !config.hasPenGateDirection()
                                             || config.signedPenDistance(animalPosition) < 0.75)) {
                                 teleportPlayerTo(event.animalId(), interior);
                             }
                         }
-                        removeCarryEffects(event.farmerId(), event.animalId());
                     }
                     case BROKE_FREE -> {
                         // 4 struggle hits in a row: the animal is
@@ -2298,6 +2354,7 @@ public final class WorldBridge implements MatchListener {
         gateCloseDeferrals = 0;
         escapingDummies.clear();
         proximityPrompts.clear();
+        staleClicksChecked.clear();
         // The coop starts shut, whatever state the gate was
         // left in last match.
         penGate.close(stationMarkerWorld(farmerId), config);
@@ -3366,6 +3423,62 @@ public final class WorldBridge implements MatchListener {
         });
     }
 
+    // Clear a STALE Haywire farmer-click override in the lobby.
+    // The override replaces Primary, which is also block
+    // breaking; it is restored at match end, but a crash or
+    // relog mid-match can leave it saved on the player, and
+    // then lobby clicks grab instead of breaking normally
+    // (Alayna, 2026-12-11: breaking blocks around the chicken
+    // pad behaved strangely). Only Haywire's own ids are
+    // removed — anything else is left exactly as found.
+    private void clearStaleFarmerClicks(PlayerRef playerRef) {
+        if (playerRef == null || playerRef.getUuid().toString().equals(clickFarmerId)) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                Interactions interactions = store.getComponent(ref, Interactions.getComponentType());
+                if (interactions == null) {
+                    return;
+                }
+                boolean cleared = false;
+                if (HaywireClickInteraction.Grab.ID.equals(
+                        interactions.getInteractionId(InteractionType.Primary))) {
+                    interactions.removeInteractionId(InteractionType.Primary);
+                    cleared = true;
+                }
+                if (HaywireClickInteraction.Drop.ID.equals(
+                        interactions.getInteractionId(InteractionType.Secondary))) {
+                    interactions.removeInteractionId(InteractionType.Secondary);
+                    cleared = true;
+                }
+                if (cleared) {
+                    if (interactions.isEmpty()) {
+                        store.tryRemoveComponent(ref, Interactions.getComponentType());
+                    }
+                    log.accept("Haywire: cleared a stale farmer-click override from "
+                            + playerRef.getUsername() + " in the lobby — "
+                            + "normal block breaking restored.");
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: clearing stale farmer clicks failed: " + error);
+            }
+        });
+    }
+
     // Put the farmer's clicks back exactly as they were.
     private void restoreFarmerClicks() {
         String farmerId = clickFarmerId;
@@ -3825,6 +3938,7 @@ public final class WorldBridge implements MatchListener {
         gateCloseCountdown = -1;
         escapingDummies.clear();
         proximityPrompts.clear();
+        staleClicksChecked.clear();
         penGate.close(stationMarkerWorld(farmerId), config);
         dummySpawner.clearAll();
         stationMarkers.clearAll();
