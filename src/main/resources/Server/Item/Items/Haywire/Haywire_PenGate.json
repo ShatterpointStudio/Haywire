@@ -10,9 +10,12 @@
     "Interactions": {
       "Use": {
         "Interactions": [
-          { "Type": "Haywire_PenUse" }
+          {
+            "Type": "Haywire_PenUse"
+          }
         ]
       }
-    }
+    },
+    "InteractionHitboxType": "Haywire_Prompt"
   }
 }

@@ -409,6 +409,32 @@ public final class GameConfig {
                     (config, value) -> config.penRadius = value,
                     config -> config.penRadius)
             .add()
+            // The pen GATE (placed with /haywirepen gate): which
+            // way it faces, which side is the coop interior, and
+            // how far behind the gate penned animals sit. See
+            // the fields below. Old config.json files without
+            // these keys load as "no gate known" — penning then
+            // behaves exactly as before (at the coop point).
+            .append(new KeyedCodec<>("PenGateYawDegrees", Codec.INTEGER),
+                    (config, value) -> config.penGateYawDegrees = value,
+                    config -> config.penGateYawDegrees)
+            .add()
+            .append(new KeyedCodec<>("PenInteriorSide", Codec.INTEGER),
+                    (config, value) -> config.penInteriorSide = value,
+                    config -> config.penInteriorSide)
+            .add()
+            .append(new KeyedCodec<>("PenHasGateBlock", Codec.BOOLEAN),
+                    (config, value) -> config.penHasGateBlock = value,
+                    config -> config.penHasGateBlock)
+            .add()
+            .append(new KeyedCodec<>("PenInteriorOffset", Codec.DOUBLE),
+                    (config, value) -> config.penInteriorOffset = value,
+                    config -> config.penInteriorOffset)
+            .add()
+            .append(new KeyedCodec<>("PenGateOpenSeconds", Codec.INTEGER),
+                    (config, value) -> config.penGateOpenSeconds = value,
+                    config -> config.penGateOpenSeconds)
+            .add()
             // Which model a test dummy's visible body uses, per
             // role. Dummy animals are chickens now (the Chicken
             // model id is proven live for player morphs), dummy
@@ -896,6 +922,120 @@ public final class GameConfig {
     // task station). Clamped to 0.5-10 below.
     public double penRadius = 2.0;
 
+    // THE PEN GATE (Alayna, 2026-12-11: a penned chicken was
+    // put "directly inside the gate model", and on rescue it
+    // teleported — she wants the gate to open and the chickens
+    // to run out). When the gate is placed (/haywirepen gate),
+    // the coop point above is the GATE BLOCK centre, so penned
+    // animals must sit BEHIND it, inside the pen. These fields
+    // remember how:
+    //   penGateYawDegrees — the placed gate's yaw (0/90/180/270),
+    //     -1 = unknown (gate placed before this existed, or the
+    //     coop was set with /haywirepen set instead).
+    //   penInteriorSide — +1 or -1: which side of the gate is
+    //     the coop interior, captured at placement as the side
+    //     OPPOSITE where the placer stood (you place a gate from
+    //     outside the coop). 0 = unknown. /haywirepen flip swaps
+    //     it if a gate was placed from inside.
+    //   penHasGateBlock — true only when the coop was set by
+    //     placing a gate block, so gate open/close only ever
+    //     touches a real gate cell.
+    //   penInteriorOffset — how far behind the gate penned
+    //     animals sit, in blocks. Default 1.5, clamped 0.75-4.
+    //   penGateOpenSeconds — how long the gate stays open after
+    //     a rescue. Default 4, clamped 1-15.
+    public int penGateYawDegrees = -1;
+    public int penInteriorSide = 0;
+    public boolean penHasGateBlock = false;
+    public double penInteriorOffset = 1.5;
+    public int penGateOpenSeconds = 4;
+
+    // Do we know which way the pen interior is? Only when a
+    // gate was placed (yaw + side captured). Without it, penned
+    // animals go to the coop point itself, as before.
+    public boolean hasPenGateDirection() {
+        return penSet && penHasGateBlock && penGateYawDegrees >= 0 && penInteriorSide != 0;
+    }
+
+    // Unit vector pointing from the gate INTO the coop, or
+    // null when the direction is unknown. The gate's front
+    // vector is (sin(yaw), 0, cos(yaw)) — the same convention
+    // the engine's DoorBlockUtils.isInFrontOfDoor uses
+    // (verified in the 0.8.1 JAR) — and penInteriorSide says
+    // whether the interior is along it or against it. Yaw is a
+    // multiple of 90 degrees, so this is axis-aligned; snap
+    // the tiny floating-point leftovers to exact 0 / ±1.
+    public Vector3d penInteriorDirection() {
+        if (!hasPenGateDirection()) {
+            return null;
+        }
+        double yawRadians = Math.toRadians(penGateYawDegrees);
+        double x = Math.sin(yawRadians) * penInteriorSide;
+        double z = Math.cos(yawRadians) * penInteriorSide;
+        return new Vector3d(Math.round(x), 0.0, Math.round(z));
+    }
+
+    // Where a penned animal sits: behind the gate, inside the
+    // pen — never inside the gate model. spreadIndex spreads
+    // several penned animals sideways along the fence line
+    // (0, +0.7, -0.7, +1.4, ...) so they do not stack in one
+    // spot. Without a known gate direction this is just the
+    // coop point (the old behaviour). Null when unset.
+    public Vector3d penInteriorPosition(int spreadIndex) {
+        Vector3d gate = penPosition();
+        if (gate == null) {
+            return null;
+        }
+        Vector3d direction = penInteriorDirection();
+        if (direction == null) {
+            return gate;
+        }
+        double spread = spreadOffset(spreadIndex);
+        // Sideways = perpendicular to the interior direction.
+        double sideX = -direction.z();
+        double sideZ = direction.x();
+        return new Vector3d(
+                gate.x() + direction.x() * penInteriorOffset + sideX * spread,
+                gate.y(),
+                gate.z() + direction.z() * penInteriorOffset + sideZ * spread);
+    }
+
+    // A point OUTSIDE the pen, in front of the gate — where a
+    // rescued dummy chicken runs to. Null without a gate.
+    public Vector3d penExteriorPosition(double distance) {
+        Vector3d gate = penPosition();
+        Vector3d direction = penInteriorDirection();
+        if (gate == null || direction == null) {
+            return null;
+        }
+        return new Vector3d(
+                gate.x() - direction.x() * distance,
+                gate.y(),
+                gate.z() - direction.z() * distance);
+    }
+
+    // Signed distance of a position from the gate plane:
+    // positive = inside the pen, negative = outside, 0 = in
+    // the gate itself. NaN when the direction is unknown.
+    public double signedPenDistance(Vector3d position) {
+        Vector3d gate = penPosition();
+        Vector3d direction = penInteriorDirection();
+        if (gate == null || direction == null || position == null) {
+            return Double.NaN;
+        }
+        return (position.x() - gate.x()) * direction.x()
+                + (position.z() - gate.z()) * direction.z();
+    }
+
+    // Sideways spread for the nth penned animal (see above).
+    static double spreadOffset(int spreadIndex) {
+        if (spreadIndex <= 0) {
+            return 0.0;
+        }
+        double step = ((spreadIndex + 1) / 2) * 0.7;
+        return spreadIndex % 2 == 1 ? step : -step;
+    }
+
     // How many task stations the map should have for this many animals.
     // This is the scaling table from the plan, in code form, so the
     // task system (a later piece) and the match-start log can ask for
@@ -1049,6 +1189,27 @@ public final class GameConfig {
         }
         if (penRadius > 10) {
             penRadius = 10;
+        }
+        if (penInteriorOffset < 0.75) {
+            penInteriorOffset = 0.75;
+        }
+        if (penInteriorOffset > 4) {
+            penInteriorOffset = 4;
+        }
+        if (penGateOpenSeconds < 1) {
+            penGateOpenSeconds = 1;
+        }
+        if (penGateOpenSeconds > 15) {
+            penGateOpenSeconds = 15;
+        }
+        // Gate yaw/side are captured at placement, not typed by
+        // hand: keep them to the values placement can produce.
+        if (penGateYawDegrees < -1 || penGateYawDegrees > 270
+                || (penGateYawDegrees >= 0 && penGateYawDegrees % 90 != 0)) {
+            penGateYawDegrees = -1;
+        }
+        if (penInteriorSide < -1 || penInteriorSide > 1) {
+            penInteriorSide = 0;
         }
         if (dummyWanderRadius < 2) {
             dummyWanderRadius = 2;

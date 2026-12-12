@@ -134,7 +134,19 @@ public final class HaywireHud extends CustomUIHud {
     // only 2 seconds, so this must go out fast — it is sent the
     // moment the window opens (see WorldBridge.sendWindowPrompt).
     void showPressPrompt(String stationName, int hits, int hitsNeeded) {
-        String detail = stationName + " — " + hits + "/" + hitsNeeded + " hits";
+        showPrompt("PRESS NOW!", stationName + " — " + hits + "/" + hitsNeeded + " hits");
+    }
+
+    // Show an interact prompt in the same element: "BREAK IT
+    // [F]" at a task sign, "HOLD TO RESCUE [F]" at the pen
+    // gate (Alayna, 2026-12-11: the farmer saw the block hover
+    // prompt but the chickens did not — a morphed chicken in
+    // locked third person cannot reliably aim its crosshair
+    // ray at a thin sign/gate hitbox, so animals get this
+    // proximity prompt on the HUD instead, driven by the
+    // station/pen polls in WorldBridge). Only sends on change.
+    void showPrompt(String title, String detail) {
+        String shown = title + "|" + detail;
         UICommandBuilder commands = new UICommandBuilder();
         boolean changed = false;
         if (!promptShown) {
@@ -142,11 +154,11 @@ public final class HaywireHud extends CustomUIHud {
             commands.set("#HaywirePressGroup.Visible", true);
             changed = true;
         }
-        if (!Objects.equals(detail, promptDetailShown)) {
-            promptDetailShown = detail;
+        if (!Objects.equals(shown, promptDetailShown)) {
+            promptDetailShown = shown;
             // Same crash fix as showDamage (see there): plain
             // Strings for label Text, never Message.raw.
-            commands.set("#HaywirePressLabel.Text", "PRESS NOW!");
+            commands.set("#HaywirePressLabel.Text", title);
             commands.set("#HaywirePressDetail.Text", detail);
             changed = true;
         }

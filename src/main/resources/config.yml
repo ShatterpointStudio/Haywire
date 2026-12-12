@@ -293,3 +293,24 @@ pen_set: false
 # rescue holds (a teammate holding F at the coop).
 # Default: 2.0 (same size as a pad / task station)
 pen_radius: 2.0
+
+# The pen GATE, captured when you place it with /haywirepen gate:
+# which way it faces, which side is the coop interior (the side
+# opposite where you stood to place it — /haywirepen flip swaps
+# it), and whether a gate block was placed at all. Penned animals
+# sit BEHIND the gate, inside the pen, never inside the gate
+# model. An old config.json without these keys loads as "no gate
+# known" — re-place the gate once to capture them.
+# Default: -1 / 0 / false
+pen_gate_yaw_degrees: -1
+pen_interior_side: 0
+pen_has_gate_block: false
+
+# How far behind the gate penned animals sit, in blocks.
+# Default: 1.5 (clamped to 0.75-4)
+pen_interior_offset: 1.5
+
+# How long the pen gate stays open after a rescue, in seconds,
+# before it swings shut again.
+# Default: 4 (clamped to 1-15)
+pen_gate_open_seconds: 4

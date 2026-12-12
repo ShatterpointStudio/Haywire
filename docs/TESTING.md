@@ -558,11 +558,14 @@ farmer wins on the spot.
   rebindable — the same drop, kept as a fallback). The animal
   is free again, where they stand.
 - **Pen.** The farmer walks a carried animal into the coop, and
-  penning is **automatic on arrival** — no extra key. The coop
-  holds as many animals as you want (unlimited). The farmer banks
-  **+100 points** per pen, immediately. A penned animal cannot do
-  tasks — pressing F while penned says so in chat — and waits for
-  a rescue.
+  penning is **automatic on arrival** — no extra key. The penned
+  animal ends up **inside the pen, behind the gate** (never
+  inside the gate model), spread sideways if several are penned.
+  The coop holds as many animals as you want (unlimited). The
+  farmer banks **+100 points** per pen, immediately. A penned
+  animal cannot do tasks — pressing F while penned says so in
+  chat — and waits for a rescue. If a penned player walks or
+  jumps out while the gate is shut, they are put back inside.
 - **Struggle.** A carried animal gets a skill-check, on the same
   clock as the task stations: 3 seconds idle, then a 2-second
   **STRUGGLE!** window (chat + the same on-screen "PRESS NOW!"
@@ -573,7 +576,15 @@ farmer wins on the spot.
   farmer further (see Carry, above).
 - **Rescue.** A teammate stands at the coop and **holds F for 5
   seconds** (`RescueHoldSeconds`) to free EVERY penned animal at
-  once — the pen opens. The holders see "rescuing... 2/5
+  once — **the gate block swings open** (for `PenGateOpenSeconds`,
+  4 by default, then it shuts again), real players run out
+  themselves, and dummy chickens **run out through the gate** on
+  their own movement. Nobody teleports on rescue. A free animal
+  standing at the pen while someone is penned sees **"HOLD TO
+  RESCUE [F]"** on the HUD, and at a task sign **"BREAK IT [F]"**
+  — animals get these proximity prompts because a morphed chicken
+  in locked third person cannot reliably aim at the block hover
+  prompt the farmer sees. The holders see "rescuing... 2/5
   seconds" in chat while they hold. Letting go resets the hold
   to 0. Only FREE animals can rescue: the farmer holding F at the
   coop does nothing, and neither does a carried or penned animal.
@@ -593,6 +604,7 @@ The coop is set up before any match, standing on the farm:
 /haywirepen gate     — get the hardwood pen gate, then place it
 /haywirepen set      — put the coop where you stand
 /haywirepen where    — show where the coop is now, and whether it is set
+/haywirepen flip     — swap which side of the gate is the coop interior
 /haywirepen testpen  — pen one free dummy animal (TEST ONLY, during a match)
 ```
 
@@ -607,11 +619,18 @@ The coop is set up before any match, standing on the farm:
   hardwood gate in your hand (looks exactly like the vanilla
   one). Place it where the coop gate belongs — placing it sets
   the coop position to the gate block and saves it, and chat
-  confirms. Aiming at the gate shows **"HOLD TO RESCUE [F]"**;
-  rescue is still holding F at the gate for 5 seconds (tapping
-  F does nothing and does not swing the gate). `/haywirepen
-  set` still works and overrides the gate position if you use
-  it after. Placing a gate while a match runs is refused.
+  confirms. Place it **from outside the coop**: the interior is
+  taken as the side behind the gate from where you stood, so
+  penned animals sit in the pen and the gate opens on rescue. If
+  they end up on the wrong side, run `/haywirepen flip`. Aiming
+  at the gate shows **"HOLD TO RESCUE [F]"**; rescue is still
+  holding F at the gate for 5 seconds (tapping F does nothing
+  and does not swing the gate — only a finished rescue opens
+  it). `/haywirepen set` still works and overrides the gate
+  position if you use it after (penned animals then go to that
+  spot itself and no gate opens). Placing a gate while a match
+  runs is refused. **Gate placed before this build? Re-place it
+  once** so its facing/interior side are captured.
   Note: placing a vanilla hardwood gate in the lobby also sets
   the coop (chat says so every time).
 - **`testpen` exists because a solo tester cannot otherwise get a

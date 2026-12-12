@@ -201,6 +201,12 @@ public final class DummySpawner {
     public static final String STATE_IDLE = "Idle";
     public static final String STATE_WANDER = "Wander";
     public static final String STATE_HELD = "Held";
+    // Escape: run to the leash point (set just outside the pen
+    // gate on rescue), then WorldBridge puts the leash back on
+    // the farm spawn and returns the dummy to Wander. Engine
+    // movement the whole way — never a teleport (Alayna,
+    // 2026-12-11: freed chickens run away from the pen).
+    public static final String STATE_ESCAPE = "Escape";
 
     private final GameConfig config;
     private final Consumer<String> log;
@@ -387,6 +393,35 @@ public final class DummySpawner {
                 }
             } catch (RuntimeException error) {
                 log.accept("Haywire: could not set dummy " + dummyId + " to state " + state + ": " + error);
+            }
+        });
+    }
+
+    // Point an NPC dummy's leash somewhere new (the Wander /
+    // Escape states walk around the leash point). Used on
+    // rescue: leash just outside the gate, Escape state, and
+    // the chicken runs out through the open gate itself.
+    public void setLeashPoint(String dummyId, Vector3d point) {
+        Body body = bodies.get(dummyId);
+        if (body == null || !body.npc() || point == null) {
+            return;
+        }
+        Vector3d target = new Vector3d(point);
+        World world = body.ref() != null && body.ref().isValid()
+                ? body.ref().getStore().getExternalData().getWorld() : body.world();
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = body.ref();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                NPCComponent npc = ref.getStore().getComponent(
+                        ref, NPCComponent.getComponentType());
+                if (npc != null) {
+                    npc.setLeashPoint(new Vector3d(target));
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not move dummy " + dummyId + "'s leash point: " + error);
             }
         });
     }

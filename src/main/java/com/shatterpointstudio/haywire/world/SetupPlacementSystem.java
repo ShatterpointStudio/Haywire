@@ -102,14 +102,31 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                 config.penY = y;
                 config.penZ = z;
                 config.penSet = true;
+                config.penHasGateBlock = true;
+                // Which way the gate faces, and which side is
+                // the coop interior (Alayna, 2026-12-11: penned
+                // chickens sat inside the gate model — they
+                // belong BEHIND it). The interior is taken as
+                // the side OPPOSITE where the placer stood:
+                // you place a coop gate from outside the coop.
+                // /haywirepen flip swaps it if that was wrong.
+                int yawDegrees = event.getRotation() == null ? -1
+                        : event.getRotation().yaw().getDegrees();
+                config.penGateYawDegrees = yawDegrees;
+                config.penInteriorSide = interiorSideFor(yawDegrees, x, z,
+                        player == null ? null : player.getTransform().getPosition());
                 config.farmWorld = world.getName();
                 gameConfigFile.save();
                 tell(player, "Haywire: pen gate placed — coop set to (" + x + ", " + y + ", " + z
-                        + ") and saved. Animals hold F at this gate to rescue; "
+                        + ") and saved. The coop interior is behind the gate from where you stood; "
+                        + "penned animals will sit there, and the gate opens on rescue. "
+                        + "If the interior is on the wrong side, run /haywirepen flip. "
+                        + "Animals hold F at this gate to rescue; "
                         + "the farmer pens by carrying an animal into its circle.");
                 log.accept("Haywire: pen gate placed by "
                         + (player == null ? "?" : player.getUsername())
-                        + " — coop set to (" + x + ", " + y + ", " + z + ").");
+                        + " — coop set to (" + x + ", " + y + ", " + z + "), gate yaw "
+                        + yawDegrees + ", interior side " + config.penInteriorSide + ".");
                 return;
             }
             int slot = config.firstEmptyTaskStationSlot();
@@ -141,6 +158,27 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
         } catch (RuntimeException error) {
             log.accept("Haywire: registering a placed setup piece failed: " + error);
         }
+    }
+
+    // Which side of the gate is the coop interior, as the
+    // sign GameConfig.penInteriorSide stores: the interior
+    // direction is side * (sin(yaw), cos(yaw)) — the engine's
+    // door-front convention (DoorBlockUtils.isInFrontOfDoor,
+    // verified in the 0.8.1 JAR) — and the interior is the
+    // side opposite the placer. Pure maths, harness-tested.
+    // Unknown yaw or no placer position: 0 (unknown), and
+    // penning falls back to the coop point itself.
+    public static int interiorSideFor(int yawDegrees, double gateX, double gateZ,
+                               org.joml.Vector3d placerPosition) {
+        if (yawDegrees < 0 || placerPosition == null) {
+            return 0;
+        }
+        double yawRadians = Math.toRadians(yawDegrees);
+        double frontX = Math.sin(yawRadians);
+        double frontZ = Math.cos(yawRadians);
+        double placerDotFront = (placerPosition.x() - gateX) * frontX
+                + (placerPosition.z() - gateZ) * frontZ;
+        return placerDotFront > 0 ? -1 : 1;
     }
 
     private static void tell(PlayerRef player, String text) {

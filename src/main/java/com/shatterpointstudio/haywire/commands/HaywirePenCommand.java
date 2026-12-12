@@ -80,7 +80,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
     private final Config<GameConfig> gameConfigFile;
 
     private final RequiredArg<String> actionArg =
-            withRequiredArg("action", "gate, set, where or testpen", ArgTypes.STRING);
+            withRequiredArg("action", "gate, set, where, flip or testpen", ArgTypes.STRING);
     private final DefaultArg<String> dummyArg =
             withDefaultArg("dummy", "dummy animal id to pen (for testpen)", ArgTypes.STRING, "", "");
 
@@ -114,6 +114,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
             case "gate" -> giveGate(context, store, ref);
             case "set" -> setPen(context, playerRef);
             case "where" -> showPen(context);
+            case "flip" -> flipPen(context);
             case "testpen" -> testPen(context);
             default -> sendUsage(context);
         }
@@ -124,6 +125,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         CommandReplies.reply(context, "  /haywirepen gate  — get the hardwood pen gate in hand, then place it where the coop gate belongs (placing it sets the coop)");
         CommandReplies.reply(context, "  /haywirepen set  — put the coop where you stand");
         CommandReplies.reply(context, "  /haywirepen where  — show where the coop is now, and whether it is set");
+        CommandReplies.reply(context, "  /haywirepen flip  — swap which side of the placed gate is the coop interior (if penned animals end up on the wrong side)");
         CommandReplies.reply(context, "  /haywirepen testpen  — pen one free dummy animal (TEST ONLY, during a match)");
         CommandReplies.reply(context, "  /haywirepen testpen --dummy=<id>  — pen that dummy animal instead (see /haywiredummy list)");
         CommandReplies.reply(context, "Until the coop is set, the farmer can grab animals but cannot pen them — "
@@ -166,6 +168,13 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         config.penY = position.y();
         config.penZ = position.z();
         config.penSet = true;
+        // Standing-spot coop: no gate block, no known interior
+        // direction — penned animals go to this spot itself and
+        // no gate opens on rescue. Place a gate instead for
+        // the behind-the-gate pen + opening gate.
+        config.penHasGateBlock = false;
+        config.penGateYawDegrees = -1;
+        config.penInteriorSide = 0;
         // Save in the background — see HaywireSpawnCommand for why
         // there is no .join() here.
         gameConfigFile.save();
@@ -180,6 +189,35 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
                 + " (radius " + config.penRadius + " blocks).");
         CommandReplies.reply(context, "  lobby state: " + game.getState()
                 + ". Set the coop with /haywirepen set, standing on open ground where the coop should be.");
+        if (config.hasPenGateDirection()) {
+            org.joml.Vector3d interior = config.penInteriorPosition(0);
+            CommandReplies.reply(context, "  pen gate: placed, yaw " + config.penGateYawDegrees
+                    + " — penned animals sit inside at " + formatPosition(interior)
+                    + ", and the gate opens for " + config.penGateOpenSeconds
+                    + "s on rescue. Wrong side? /haywirepen flip.");
+        } else if (config.penSet) {
+            CommandReplies.reply(context, "  pen gate: no placed gate known — penned animals go to the coop point "
+                    + "itself and no gate opens. Place one with /haywirepen gate in the lobby.");
+        }
+    }
+
+    // Swap which side of the placed gate is the coop interior.
+    // Placement assumes the gate was placed from OUTSIDE the
+    // coop; if Alayna placed it from inside, penned animals
+    // would sit on the wrong side — this fixes it without
+    // re-placing the gate.
+    private void flipPen(CommandContext context) {
+        GameConfig config = game.getGameConfig();
+        if (!config.penHasGateBlock || config.penInteriorSide == 0) {
+            CommandReplies.reply(context, "Haywire: no placed pen gate to flip — "
+                    + "place one first with /haywirepen gate in the lobby.");
+            return;
+        }
+        config.penInteriorSide = -config.penInteriorSide;
+        gameConfigFile.save();
+        org.joml.Vector3d interior = config.penInteriorPosition(0);
+        CommandReplies.reply(context, "Haywire: pen interior flipped — penned animals will now sit at "
+                + (interior == null ? "the coop point" : formatPosition(interior)) + ", saved.");
     }
 
     private void testPen(CommandContext context) {
