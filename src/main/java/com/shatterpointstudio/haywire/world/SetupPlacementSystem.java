@@ -34,8 +34,8 @@ import java.util.function.Consumer;
 //
 //   pen gate placed  -> coop position = gate block centre
 //   task sign placed -> next free station slot, flavour
-//                       name, HasSign = true (so no second
-//                       sign model spawns there in a match)
+//                       name, HasSign = true (so no temporary
+//                       sign block is placed there in a match)
 //
 // Setup only: placing either piece while a match runs is
 // refused (placement cancelled, chat explains) — moving the

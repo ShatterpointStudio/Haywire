@@ -1,7 +1,6 @@
 {
-  "$Comment": "Task station sign model (Alayna, 2026-12-11): the vanilla under-construction sign model/texture, referenced not copied. Final release gets custom models per task type; swap config TaskStationModelAsset to change this. HitBox is generous so the sign is easy to aim at for the BREAK IT prompt.",
-  "Model": "Blocks/Hypixel/In_Construction/Construction_Sign.blockymodel",
-  "Texture": "Blocks/Hypixel/In_Construction/Construction_Sign_Texture.png",
+  "$Comment": "UNUSED since the 2026-12-11 asset-validation fix, and kept VALID on purpose: the previous version pointed Model/Texture at Blocks/Hypixel/In_Construction/... and Icon at Icons/ItemsGenerated/..., which model-asset validation rejects (Model/Texture must be under Characters/, NPC/, Items/ or VFX/; Icon under Icons/ModelsGenerated/ or Icons/Models/) — that shut the server down. Task stations now use the real under-construction sign BLOCK (StationMarkers places it temporarily during matches), so no model asset is needed. This file only remains because Haywire's snapshot pushes cannot delete files from GitHub; Parent Chicken keeps it valid, and it is safe to delete in the GitHub UI.",
+  "Parent": "Chicken",
   "EyeHeight": 1.0,
   "CrouchOffset": 0,
   "HitBox": {
@@ -9,6 +8,5 @@
     "Max": { "X": 0.5, "Y": 1.6, "Z": 0.5 }
   },
   "MinScale": 1.0,
-  "MaxScale": 1.0,
-  "Icon": "Icons/ItemsGenerated/Furniture_InConstruction_Sign.png"
+  "MaxScale": 1.0
 }

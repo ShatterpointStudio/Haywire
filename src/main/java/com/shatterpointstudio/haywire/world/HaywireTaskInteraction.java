@@ -33,7 +33,7 @@ import java.util.function.Consumer;
 // press within a fraction of a second is the same press),
 // so aiming at the sign can never turn a good hit into a
 // miss. Future task types plug in here: the handler gets
-// the station index, so a different sign model can trigger
+// the station index, so a different station sign can trigger
 // a different minigame later (final release).
 //
 // PEN GATE: Use deliberately does NOTHING. Rescue is
@@ -60,20 +60,13 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
         }
     }
 
-    // Which station does this Use belong to? The target
-    // entity (a spawned sign model) maps back through
-    // StationMarkers; a placed sign BLOCK has no target
-    // entity, so its block position maps to the nearest
-    // station instead. -1 = unknown, and WorldBridge then
-    // falls back to "station the player is standing at".
+    // Which station does this Use belong to? Task signs are
+    // BLOCKS (placed by Alayna, or temporary ones placed by
+    // StationMarkers for the match), so the target block
+    // position maps to the nearest station. -1 = unknown, and
+    // WorldBridge then falls back to "station the player is
+    // standing at".
     private int stationIndexOf(InteractionContext context) {
-        Ref<EntityStore> target = context.getTargetEntity();
-        if (target != null && target.isValid()) {
-            int index = StationMarkers.stationIndexForEntity(target);
-            if (index > 0) {
-                return index;
-            }
-        }
         if (context.getTargetBlock() != null) {
             return StationMarkers.stationIndexNearBlock(
                     context.getTargetBlock().x, context.getTargetBlock().y, context.getTargetBlock().z);

@@ -246,7 +246,7 @@ public final class GameConfig {
             // Did an operator PLACE a construction sign for this
             // station (/haywiretask sign, then place it)? True
             // means the sign block is already in the world, so
-            // the match does not spawn a second sign model there.
+            // the match does not place a temporary sign there.
             .append(new KeyedCodec<>("TaskStation1HasSign", Codec.BOOLEAN),
                     (config, value) -> config.taskStation1HasSign = value,
                     config -> config.taskStation1HasSign)
@@ -271,12 +271,14 @@ public final class GameConfig {
                     (config, value) -> config.taskStation6HasSign = value,
                     config -> config.taskStation6HasSign)
             .add()
-            // Which model an active task station shows when no
-            // sign block was placed for it. Default is Haywire's
-            // own model asset pointing at the vanilla under-
-            // construction sign model/texture (Alayna's choice,
-            // 2026-12-11). Final release: a custom model per
-            // task type — swap this id, no code change needed.
+            // UNUSED since the 2026-12-11 asset-validation fix:
+            // stations with no placed sign get a temporary
+            // under-construction sign BLOCK (StationMarkers),
+            // because a model asset may not reference the
+            // sign's Blocks/ model/texture files — that shut
+            // the server down. Kept so old config.json files
+            // still load; final-release custom models per task
+            // type may use it again.
             .append(new KeyedCodec<>("TaskStationModelAsset", Codec.STRING),
                     (config, value) -> config.taskStationModelAsset = value,
                     config -> config.taskStationModelAsset)
@@ -566,9 +568,9 @@ public final class GameConfig {
     public boolean taskStation5HasSign = false;
     public boolean taskStation6HasSign = false;
 
-    // Model shown at an active task station with no placed
-    // sign block. See the codec comment above.
-    public String taskStationModelAsset = "Haywire_TaskSign";
+    // Unused (see the codec comment above). Empty by default;
+    // a saved "Haywire_TaskSign" value is ignored.
+    public String taskStationModelAsset = "";
 
     // Is there a station in this slot (1-6)? True only when its
     // name is not blank. TaskManager and the setup command both

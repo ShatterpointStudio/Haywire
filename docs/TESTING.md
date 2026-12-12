@@ -3,6 +3,18 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
+## First: the server must boot and stay up
+
+After replacing the jar, start the server and check the log before
+anything else: Haywire loads, `carry rotation: ECS in-phase sync
+registered` appears, and there is **no** `Failed to validate asset`,
+no `Asset pack ShatterpointStudio:Haywire failed to load`, and no
+`Asset validation FAILED` shutdown. (That shutdown happened on
+2026-12-11: a task-sign *model* asset referenced the sign's `Blocks/`
+files, which model assets may not do. Stations now use the real
+sign block.) If the server shuts itself down, send the log — do not
+try to test around it.
+
 ## What a dummy is
 
 A dummy is a **test-only stand-in in the lobby queue**. It is not an
@@ -325,18 +337,24 @@ vanilla Use key and the Haywire Press key, so Haywire drops
 the duplicate). Signs are up from the scramble (find stations
 while hiding; F then still gets the "tasks are locked" hint)
 until the station is finished or the match ends. Inactive
-stations (beyond the scaling table) get no spawned sign, and
+stations (beyond the scaling table) get no temporary sign, and
 the farmer sees the signs too. Honest limits: the bracket key
 is your vanilla Interact binding, so if you rebind Interact
 and Haywire Press to different keys the prompt names the
 Interact one; a sign you placed yourself (below) stays in the
 world after its station finishes, as decoration, while a
-spawned sign disappears; and this is live-unverified — the
-previous invisible-marker prompt never appeared (nothing to
-aim at), so check the sign itself is visible and the prompt
-shows. The log should say "task signs up at N active
-station(s)" and, for the first few sign presses, "task sign
-Use seen #N".
+temporary sign block is removed; a temporary sign is only
+placed into an empty spot — if a station spot already holds
+another block, nothing is overwritten, the log says so, and
+that station has no sign (it still works by standing there);
+and this is live-unverified — the previous invisible-marker
+prompt never appeared (nothing to aim at), and the sign
+*model* version failed asset validation and shut the server
+down (2026-12-11: model assets may not reference the sign's
+`Blocks/` files), so stations now use the real sign block.
+Check the sign itself is visible and the prompt shows. The
+log should say "task signs going up at N active station(s)"
+and, for the first few sign presses, "task sign Use seen #N".
 
 **What is on screen now (new):**
 - A **damage meter number at the top of the screen** ("Damage
@@ -423,8 +441,9 @@ Stations are set up before any match, standing on the farm:
   while a match runs is refused. `/haywiretask clear` removes
   the station registrations but NOT placed sign blocks — break
   those by hand if you do not want them. Stations added with
-  `/haywiretask add` instead get a spawned sign model during
-  matches. Note: placing a vanilla construction sign in the
+  `/haywiretask add` instead get a temporary sign block during
+  matches (placed at scramble, removed when the station
+  finishes or the match ends; only into an empty spot). Note: placing a vanilla construction sign in the
   lobby also registers a station (chat says so every time).
 
 ## Pens, rescue and struggle

@@ -268,8 +268,8 @@ public final class WorldBridge implements MatchListener {
     private final DummySpawner dummySpawner;
     private final Consumer<String> log;
 
-    // Hover-prompt markers at active task stations (see
-    // StationMarkers): invisible entities carrying the vanilla
+    // Temporary under-construction sign BLOCKS at active task
+    // stations (see StationMarkers), carrying the vanilla
     // "BREAK IT [F]" crosshair prompt Alayna asked for.
     private final StationMarkers stationMarkers;
 
@@ -462,10 +462,10 @@ public final class WorldBridge implements MatchListener {
         this.config = config;
         this.dummySpawner = dummySpawner;
         this.log = log;
-        this.stationMarkers = new StationMarkers(config, log);
+        this.stationMarkers = new StationMarkers(log);
     }
 
-    // Remove station hover-prompt markers (shutdown safety net,
+    // Remove temporary station sign blocks (shutdown safety net,
     // alongside dummy bodies — see HaywirePlugin.shutdown).
     public void clearStationMarkers() {
         stationMarkers.clearAll();

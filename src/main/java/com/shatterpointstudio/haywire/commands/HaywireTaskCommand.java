@@ -154,7 +154,7 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
     // signs"). Placing it in the lobby registers the next
     // station slot (SetupPlacementSystem); run it again for
     // each sign. Stations added with /haywiretask add instead
-    // get a spawned sign model during matches.
+    // get a temporary sign block during matches.
     private void giveSign(CommandContext context,
                           Store<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> store,
                           Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> ref) {
