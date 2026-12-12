@@ -53,6 +53,15 @@ public final class AimMath {
     public static final double CHICKEN_HALF_WIDTH = 0.32;
     public static final double CHICKEN_HALF_HEIGHT = 0.42;
     public static final double CHICKEN_CENTRE_HEIGHT = 0.4;
+    // Hover tolerance around a block's real interaction
+    // hitbox (sign/gate prompt): the server ray starts at
+    // the head, the client crosshair at the third-person
+    // camera, so the two rays diverge by a few centimetres
+    // at prompt range. Without this the gate prompt only
+    // fired in the very middle of the block (live,
+    // 2026-12-12); with it the whole hitbox prompts, like
+    // vanilla. NOT applied to the chicken grab box (perfect).
+    public static final double HOVER_TOLERANCE = 0.12;
 
     private AimMath() {
     }

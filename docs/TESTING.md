@@ -15,7 +15,39 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: unlocked prime revert + whole-hitbox prompt (2026-12-12)
+
+Fresh reboot, boot-check as above. No gate re-place needed.
+The polish round's LOCKED camera prime broke block outlines
+again (only visible when starting in third person), and the
+gate prompt only fired in the very middle of the block. Both
+reverted/fixed; grab and penned untouched.
+
+1. **Outlines from first person:** start in FIRST person, do
+   NOT press V. Queue as animal + dummies, `/haywireskip`.
+   Log order: "primed into third person (unlocked, before
+   teleport)" -> teleport ~1s later -> "is now a chicken" +
+   "locked for the match" ~0.5s after that. Far from spawn,
+   block outline/break/place track the chicken N/S/E/W.
+2. **Camera hand-back:** end the match (`/haywireskip` in
+   PLAYING). You should be back in FIRST person in the lobby.
+   Honest tradeoff: the server cannot read your pre-game
+   view, and the locked prime that could restore it breaks
+   targeting — so if you queued in third person you will end
+   in first and press V. Targeting correctness wins.
+3. **Whole-hitbox prompt:** in a match, slide the cursor
+   across the whole pen gate (edges, posts, top/bottom) and
+   a task sign. Prompt shows anywhere on the hitbox outline,
+   like vanilla — not only the very middle — and disappears
+   off it. Open gate panel too. One prompt only.
+4. **Regression:** regular hardwood gate/sign still just
+   building (no message, pen unchanged), gate opening
+   flawless, grab perfect, penned half-block perfect,
+   right-click task + PRESS NOW, rescue stays open until
+   penned, second match clean, farmer view never changes.
+
 ## Retest: hover-hitbox prompts, regular gates, camera restore, polish (2026-12-12)
+(Superseded for camera: locked prime broke outlines; see section above.)
 
 Fresh reboot, boot-check as above. No gate re-place needed.
 

@@ -894,11 +894,18 @@ public final class WorldBridge implements MatchListener {
     // asset -> get(rotationIndex).getDetailBoxes()). Returns
     // the hit distance, -1 for a clean miss on a real hitbox,
     // or null when there is no readable block/hitbox there
-    // (caller falls back to its model box). A 0.01 tolerance
-    // stops edge flicker; the server ray starts at the head
-    // while the client crosshair is camera-based in third
-    // person, so exact-to-the-pixel is not achievable — this
-    // is the actual hitbox, not a proximity radius.
+    // (caller falls back to its model box).
+    // WHOLE hitbox (Alayna, 2026-12-12: gate prompt only
+    // showed in the very middle of the block): the detail
+    // boxes alone are the slats/posts with gaps between
+    // them, and the server ray starts at the head while the
+    // client crosshair is camera-based in third person, so
+    // detail-only raycasting prompts only near the middle.
+    // Vanilla prompts over the whole hitbox outline, so we
+    // raycast the hitbox's BOUNDING box (the union extent:
+    // full panel + posts) as well as every detail box, each
+    // grown by AimMath.HOVER_TOLERANCE for the head/camera
+    // parallax. Still the actual hitbox, not a radius.
     private Double hoverHitboxHit(World world, int blockX, int blockY, int blockZ,
                                   double ox, double oy, double oz,
                                   org.joml.Vector3d look, double range) {
@@ -934,13 +941,20 @@ public final class WorldBridge implements MatchListener {
             BlockBoundingBoxes.RotatedVariantBoxes rotated =
                     boxes.get(cells.getRotationIndex(blockX, blockY, blockZ));
             Box[] detail = rotated == null ? null : rotated.getDetailBoxes();
-            if (detail == null || detail.length == 0) {
-                Box bounding = rotated == null ? null : rotated.getBoundingBox();
-                if (bounding == null) {
-                    return null;
-                }
-                detail = new Box[]{bounding};
+            Box bounding = rotated == null ? null : rotated.getBoundingBox();
+            if ((detail == null || detail.length == 0) && bounding == null) {
+                return null;
             }
+            // Bounding union first (whole panel/post extent),
+            // then the detail boxes themselves.
+            java.util.List<Box> all = new java.util.ArrayList<>();
+            if (bounding != null) {
+                all.add(bounding);
+            }
+            if (detail != null) {
+                java.util.Collections.addAll(all, detail);
+            }
+            detail = all.toArray(new Box[0]);
             double best = -1;
             for (Box box : detail) {
                 if (box == null || box.min == null || box.max == null) {
@@ -951,9 +965,9 @@ public final class WorldBridge implements MatchListener {
                         blockX + (box.min.x() + box.max.x()) / 2.0,
                         blockY + (box.min.y() + box.max.y()) / 2.0,
                         blockZ + (box.min.z() + box.max.z()) / 2.0,
-                        (box.max.x() - box.min.x()) / 2.0 + 0.01,
-                        (box.max.y() - box.min.y()) / 2.0 + 0.01,
-                        (box.max.z() - box.min.z()) / 2.0 + 0.01,
+                        (box.max.x() - box.min.x()) / 2.0 + AimMath.HOVER_TOLERANCE,
+                        (box.max.y() - box.min.y()) / 2.0 + AimMath.HOVER_TOLERANCE,
+                        (box.max.z() - box.min.z()) / 2.0 + AimMath.HOVER_TOLERANCE,
                         range);
                 if (hit >= 0 && (best < 0 || hit < best)) {
                     best = hit;
@@ -2680,16 +2694,23 @@ public final class WorldBridge implements MatchListener {
         // was identical — the only difference was the client
         // already being in third person before queueing.
         // So mimic her V press: prime every real animal into
-        // LOCKED third person HERE, in the lobby, let the
-        // client settle briefly, and only then teleport.
-        // POLISH (Alayna, 2026-12-12: the old 1s + 1s + 0.5s
-        // staircase felt clunky): the whole transition is now
-        // prime -> 400ms -> teleport everyone together ->
-        // 500ms -> morph + clicks. No post-morph camera step
-        // at all (already locked), role title covers the
-        // settle, and everyone arrives at once instead of the
-        // farmer vanishing a second before the animals. The
-        // farmer's camera is never touched.
+        // UNLOCKED third person HERE, in the lobby, let the
+        // client settle, and only then teleport; the lock
+        // lands after the morph, when the view is already
+        // third person and does not change. That exact
+        // sequence is the one proven live (2026-12-12: block
+        // breaking aligned with the chicken, gate flawless).
+        // A LOCKED prime (tried for camera restore in the
+        // polish round) broke it again the same day: outlines
+        // only appeared when the round was started in third
+        // person. The First->Third transition must happen
+        // UNLOCKED, like a V press — never lock the prime.
+        // Timings keep the proven 1s prime settle before the
+        // teleport; morph + lock + clicks follow 500ms after
+        // arrival (that step is after the teleport has
+        // landed and the view no longer changes, so it does
+        // not need the old extra second). The farmer's
+        // camera is never touched.
         List<String> morphIds = List.copyOf(animalIds);
         for (String animalId : morphIds) {
             PlayerRef animalRef = playerRefOf(animalId);
@@ -2704,18 +2725,18 @@ public final class WorldBridge implements MatchListener {
         // This runs even if a farm spawn was never set and the
         // teleport above was refused — the morph is about what the
         // player LOOKS like, not where they stand.
-        // Teleport everyone together 400ms after the prime,
-        // morph 500ms after that. If the prime packet failed,
-        // morphAnimal still retries the lock after the morph
-        // so the player at least sees their chicken. The far
-        // break/place guard + diagnostic stay as the labelled
-        // bandage until this locked-prime sequence is proven
-        // live from first person (no V).
+        // Teleport everyone together 1s after the prime (the
+        // proven settle), morph + lock 500ms after that. If
+        // the prime packet failed, morphAnimal still applies
+        // the lock after the morph so the player at least
+        // sees their chicken. The far break/place guard +
+        // diagnostic stay as the labelled bandage until this
+        // sequence is re-proven live from first person.
         String scrambleFarmerId = farmerId;
-        log.accept("Haywire: scramble transition — camera prime now, "
-                + "teleport +400ms, morph +900ms.");
+        log.accept("Haywire: scramble transition — unlocked camera prime now, "
+                + "teleport +1000ms, morph + lock +1500ms.");
         java.util.concurrent.CompletableFuture.delayedExecutor(
-                400, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                1000, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
             if (game.getState() == GameState.SCRAMBLE
                     || game.getState() == GameState.PLAYING) {
                 teleportPlayer(scrambleFarmerId, true);
@@ -2727,7 +2748,7 @@ public final class WorldBridge implements MatchListener {
             }
         });
         java.util.concurrent.CompletableFuture.delayedExecutor(
-                900, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                1500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
             if (game.getState() == GameState.SCRAMBLE
                     || game.getState() == GameState.PLAYING) {
                 for (String animalId : morphIds) {
@@ -3022,16 +3043,14 @@ public final class WorldBridge implements MatchListener {
                 }
                 if (effects.addEffect(ref, effect, store)) {
                     morphTracker.markMorphed(playerId);
-                    // Camera was locked in the lobby before
-                    // the teleport; this delayed call is only
-                    // a retry if that packet failed (tracker
-                    // makes it a no-op normally).
                     log.accept("Haywire: " + playerRef.getUsername() + " is now a chicken.");
-                    // Camera was locked in the lobby prime; this
-                    // is only a retry if that packet failed
-                    // (tracker makes it a no-op normally). No
-                    // extra delay — the old +500ms step was part
-                    // of the clunky staircase Alayna flagged.
+                    // Lock NOW, after the morph: the unlocked
+                    // lobby prime already put the client in
+                    // third person before the teleport, so this
+                    // lock changes no view — it only stops V
+                    // from leaving third person mid-match.
+                    // Locking the prime itself broke vanilla
+                    // targeting (live, 2026-12-12).
                     forceThirdPersonCamera(playerRef, playerId);
                 } else {
                     log.accept("Haywire: could not morph " + playerRef.getUsername()
@@ -4286,13 +4305,18 @@ public final class WorldBridge implements MatchListener {
     //     camera view (GameModeTypeState.apply in the JAR), and
     //     EntitysRealm sends camera packets the same way
     //     (its camera shake), so the send pattern is proven.
-    //   - RESET (at match end and on shutdown): Custom, locked
-    //     = false, settings = null. Byte-for-byte vanilla
-    //     CameraManager.resetCamera(). It clears the server
-    //     lock overlay and returns to the client's underlying
-    //     view — which is the pre-game view ONLY because the
-    //     prime is locked (the old unlocked prime overwrote
-    //     that underlying view to third, live 2026-12-12).
+    //   - RESET (at match end and on shutdown): FirstPerson,
+    //     locked = false. The unlocked prime overwrites the
+    //     client's underlying view to third, so vanilla's
+    //     Custom reset would leave players in third person
+    //     (live, 2026-12-12). The server cannot read the
+    //     client's pre-game view (no packet carries it), and
+    //     a locked prime — the only true overlay/restore —
+    //     breaks vanilla targeting, so targeting wins: we
+    //     explicitly hand back first person, the default
+    //     most players start in. A player who queued in
+    //     third person ends in first and presses V. Honest
+    //     tradeoff, documented in TESTING.md.
     // WHAT IT DOES NOT DO: no distance tuning — the default
     // third-person framing is used, and the camera can clip
     // through walls by default (a later piece could send a
@@ -4314,23 +4338,19 @@ public final class WorldBridge implements MatchListener {
     // online (morphAnimal does that). Safe to call twice — the
     // second call is a no-op once the tracker says they are
     // already locked.
-    // Prime one animal into LOCKED third person in the lobby,
-    // before the farm teleport — the server mimic of Alayna
-    // pressing V before stepping on the pad (the working
-    // configuration, 2026-12-12), using the vanilla gamemode
-    // lock/reset pairing. The previous UNLOCKED prime fixed
-    // targeting but overwrote the client's underlying view,
-    // so after the match players stayed in third person
-    // (live, 2026-12-12). Locked prime overlays the player's
-    // own view; the Custom/unlocked reset at match end hands
-    // that pre-game view back (first stays first, third
-    // stays third). The server cannot read the client's view
-    // (no packet carries it), so this pairing is the only
-    // true restore. Risk, live-testable: if the First->Third
-    // transition under lock anchors targeting wherever it
-    // happens, block outlines will anchor at the lobby pad —
-    // the settle-before-teleport is what the V-press evidence
-    // says matters.
+    // Prime one animal into UNLOCKED third person in the
+    // lobby, before the farm teleport — the server mimic of
+    // Alayna pressing V before stepping on the pad. This is
+    // the configuration proven live 2026-12-12 (block
+    // breaking aligned with the chicken). Do NOT lock this
+    // prime: the polish round tried a locked prime for
+    // camera restore and outlines vanished again unless the
+    // round was started in third person (live, same day).
+    // The lock lands after the morph instead, when the view
+    // is already third person and does not change. Cost of
+    // the unlocked prime: it overwrites the client's
+    // underlying view, so match-end reset explicitly sends
+    // first person (see resetThirdPersonCamera).
     private void primeThirdPersonCamera(PlayerRef playerRef, String playerId) {
         if (!CameraTracker.shouldForce(playerId, false, game.isDummy(playerId))) {
             return;
@@ -4340,10 +4360,10 @@ public final class WorldBridge implements MatchListener {
         }
         try {
             playerRef.getPacketHandler().writeNoCache(
-                    new SetServerCamera(ClientCameraView.ThirdPerson, true, null));
-            cameraTracker.markLocked(playerId);
+                    new SetServerCamera(ClientCameraView.ThirdPerson, false, null));
+            cameraTracker.markPrimed(playerId);
             log.accept("Haywire: " + playerRef.getUsername()
-                    + " primed into third person (locked, before teleport).");
+                    + " primed into third person (unlocked, before teleport).");
         } catch (RuntimeException error) {
             log.accept("Haywire: could not prime the camera for " + playerRef.getUsername()
                     + " — the post-morph lock will still apply: " + error);
@@ -4383,10 +4403,17 @@ public final class WorldBridge implements MatchListener {
             return;
         }
         try {
+            // Explicit first person, not vanilla's Custom
+            // reset: the unlocked prime overwrote the
+            // underlying view to third, so Custom would
+            // leave the player in third person in the lobby
+            // (live, 2026-12-12). First person is the
+            // default view; third-person players press V.
             playerRef.getPacketHandler().writeNoCache(
-                    new SetServerCamera(ClientCameraView.Custom, false, null));
+                    new SetServerCamera(ClientCameraView.FirstPerson, false, null));
             cameraTracker.markUnlocked(playerId);
-            log.accept("Haywire: " + playerRef.getUsername() + "'s camera is back to normal.");
+            log.accept("Haywire: " + playerRef.getUsername()
+                    + "'s camera is back to first person (press V for third).");
         } catch (RuntimeException error) {
             // The reset failed, so the lock MIGHT still be on —
             // keep the tracker entry, so match end and shutdown
