@@ -6,7 +6,7 @@
     "Description": "server.items.Haywire_TaskSign.description"
   },
   "BlockType": {
-    "InteractionHint": "server.haywire.hint.task",
+    "InteractionHint": "server.haywire.hint.none",
     "Interactions": {
       "Use": {
         "Interactions": [

@@ -302,6 +302,10 @@ public final class WorldBridge implements MatchListener {
     // Right-click dedupe: the farmer's entity Secondary and the
     // sign's block Secondary can both fire for one click.
     private final Map<String, Long> lastActivateMillis = new HashMap<>();
+    // Capped grab diagnostic (live 2026-12-11: prompt showed
+    // but Q/left-click intermittently failed). First attempts
+    // log cached aim, entity vs PlayerRef position, and hit.
+    private int grabAttemptsLogged = 0;
 
     // True when CarryRotationSystem (ECS, in-phase) is doing
     // the carry rotation sync; the 25 ms timer then skips its
@@ -435,6 +439,17 @@ public final class WorldBridge implements MatchListener {
     // Players already checked this lobby session for a stale
     // Haywire farmer-click override (see clearStaleFarmerClicks).
     private final Set<String> staleClicksChecked = new HashSet<>();
+    // Animal right-click override: real animal -> previous
+    // Secondary interaction id (null value = none), and
+    // whether Haywire added the Interactions component.
+    // Right-click is the held-item/entity Secondary, not a
+    // block interaction like F/Use: an empty-handed morphed
+    // chicken's click never reached the sign's BlockType
+    // Secondary (live 2026-12-11, no log at all), so animals
+    // get an entity Secondary = Haywire_TaskActivate for the
+    // match, exactly like the farmer's click overrides.
+    private final Map<String, String> animalPreviousSecondary = new HashMap<>();
+    private final Set<String> animalClickComponentAdded = new HashSet<>();
 
     // Which real players are wearing pen effects right now
     // (carry freeze, carry slow, struggle slow, farmer speed),
@@ -1961,11 +1976,57 @@ public final class WorldBridge implements MatchListener {
         if (universe == null) {
             return;
         }
-        org.joml.Vector3d farmerPosition = farmerRef.getTransform().getPosition();
-        double[] look = AimMath.lookDirection(
-                farmerRef.getHeadRotation().pitch(), farmerRef.getHeadRotation().yaw());
+        World world = universe.getWorld(farmerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        // Prompt and grab MUST agree (live bug 2026-12-11:
+        // "Left-click to grab" prompt showed, Q and left-click
+        // intermittently failed at 0-3 blocks, still or
+        // walking). They used different position sources:
+        // prompt = live entity TransformComponent +
+        // HeadRotation.getDirection() on the world thread;
+        // grab = PlayerRef.getTransform() copy +
+        // pitch/yaw maths, off-thread. Now grab runs on the
+        // world thread with the prompt's exact sources, and
+        // the aim poll's cached animal (the one the prompt is
+        // showing for) wins when it is still free and in
+        // range — if the prompt shows, the grab works.
+        world.execute(() -> {
+            try {
+                pickupLookedAtOnWorld(farmerRef, farmerId);
+            } catch (RuntimeException error) {
+                log.accept("Haywire: grab check failed: " + error);
+            }
+        });
+    }
+
+    private void pickupLookedAtOnWorld(PlayerRef farmerRef, String farmerId) {
+        if (game.getState() != GameState.PLAYING || !farmerId.equals(game.getFarmerId())
+                || game.getPenManager().isCarrying()) {
+            return;
+        }
+        Ref<EntityStore> ref = farmerRef.getReference();
+        Store<EntityStore> store = ref != null && ref.isValid() ? ref.getStore() : null;
+        TransformComponent transform = store == null ? null
+                : store.getComponent(ref, TransformComponent.getComponentType());
+        HeadRotation head = store == null ? null
+                : store.getComponent(ref, HeadRotation.getComponentType());
+        org.joml.Vector3d refPosition = farmerRef.getTransform().getPosition();
+        org.joml.Vector3d feet = transform == null ? refPosition : transform.getPosition();
+        org.joml.Vector3d look;
+        if (head != null) {
+            look = head.getDirection();
+        } else {
+            double[] fallback = AimMath.lookDirection(
+                    farmerRef.getHeadRotation().pitch(), farmerRef.getHeadRotation().yaw());
+            look = new org.joml.Vector3d(fallback[0], fallback[1], fallback[2]);
+        }
+        String cached = aimingAnimal.get(farmerId);
         String lookedAtId = null;
         double bestHit = Double.MAX_VALUE;
+        String nearestId = null;
+        double nearestDistance = Double.MAX_VALUE;
         for (String animalId : game.getAnimalIds()) {
             if (game.getPenManager().stateOf(animalId) != PenManager.AnimalState.FREE) {
                 continue;
@@ -1975,15 +2036,43 @@ public final class WorldBridge implements MatchListener {
             if (animalPosition == null) {
                 continue;
             }
+            double dx = animalPosition.x() - feet.x();
+            double dz = animalPosition.z() - feet.z();
+            double distance = Math.sqrt(dx * dx + dz * dz);
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearestId = animalId;
+            }
             double hit = AimMath.rayBoxHit(
-                    farmerPosition.x(), farmerPosition.y() + 1.62, farmerPosition.z(),
-                    look[0], look[1], look[2],
+                    feet.x(), feet.y() + 1.62, feet.z(),
+                    look.x(), look.y(), look.z(),
                     animalPosition.x(), animalPosition.y() + 0.45, animalPosition.z(),
                     0.6, 0.6, 0.6, config.farmerGrabRange + 0.6);
             if (hit >= 0 && hit < bestHit) {
                 bestHit = hit;
                 lookedAtId = animalId;
             }
+            // Cached prompt target: same box/range the prompt
+            // used, still free — trust it even if this fresh
+            // ray narrowly misses (head moved a fraction
+            // between poll and click).
+            double facing = distance < 0.01 ? 1.0
+                    : (look.x() * dx + look.z() * dz) / distance;
+            if (animalId.equals(cached) && distance <= config.farmerGrabRange + 0.6
+                    && facing > 0.3) {
+                lookedAtId = animalId;
+                bestHit = Math.min(bestHit, distance);
+            }
+        }
+        if (grabAttemptsLogged < 20) {
+            grabAttemptsLogged++;
+            log.accept("Haywire grab diagnostic #" + grabAttemptsLogged
+                    + ": cached=" + cached + ", lookedAt=" + lookedAtId
+                    + ", nearest=" + nearestId + " at "
+                    + String.format("%.2f", nearestDistance) + " blocks"
+                    + ", farmer entity (" + String.format("%.2f, %.2f, %.2f", feet.x(), feet.y(), feet.z()) + ")"
+                    + ", PlayerRef (" + String.format("%.2f, %.2f, %.2f", refPosition.x(), refPosition.y(), refPosition.z()) + ")"
+                    + ", look (" + String.format("%.2f, %.2f, %.2f", look.x(), look.y(), look.z()) + ").");
         }
         if (lookedAtId == null) {
             sendChat(farmerRef, "Haywire: look directly at a chicken to grab it (within "
@@ -2448,9 +2537,28 @@ public final class WorldBridge implements MatchListener {
         // This runs even if a farm spawn was never set and the
         // teleport above was refused — the morph is about what the
         // player LOOKS like, not where they stand.
-        for (String animalId : animalIds) {
-            morphAnimal(animalId);
-        }
+        // Morph + camera lock are DELAYED ~1s after the farm
+        // teleport (Alayna's pad-anchored block-breaking,
+        // 2026-12-11): queueing teleport, ModelChange and the
+        // locked third-person packet back-to-back let the
+        // client rebuild its interaction anchor at the
+        // pre-teleport pad position — facing updated, origin
+        // stuck on the pad. Letting the teleport land first
+        // is the root-cause fix attempt; the far break/place
+        // guard + diagnostic stay as the labelled bandage
+        // until a live test proves it.
+        List<String> morphIds = List.copyOf(animalIds);
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                1, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
+            if (game.getState() == GameState.SCRAMBLE
+                    || game.getState() == GameState.PLAYING) {
+                for (String animalId : morphIds) {
+                    if (game.getAnimalIds().contains(animalId)) {
+                        morphAnimal(animalId);
+                    }
+                }
+            }
+        });
         // Farmer speed: the farmer walks 15% faster than the
         // animals for the whole match (see applyFarmerSpeed).
         // Applied at scramble, removed at match end — the
@@ -2459,6 +2567,9 @@ public final class WorldBridge implements MatchListener {
         // Mouse clicks for the match: left-click grabs,
         // right-click drops (see setFarmerClicks).
         setFarmerClicks(farmerId);
+        for (String animalId : animalIds) {
+            setAnimalClicks(animalId);
+        }
         dummySpawner.moveBodiesToFarmSpawn();
         // Hover prompts at the active stations, so animals can
         // find them during the scramble (pressing F there gets
@@ -3536,6 +3647,8 @@ public final class WorldBridge implements MatchListener {
                     cleared = true;
                 }
                 if (HaywireClickInteraction.Drop.ID.equals(
+                        interactions.getInteractionId(InteractionType.Secondary))
+                        || HaywireTaskInteraction.TaskActivate.ID.equals(
                         interactions.getInteractionId(InteractionType.Secondary))) {
                     interactions.removeInteractionId(InteractionType.Secondary);
                     cleared = true;
@@ -3604,6 +3717,100 @@ public final class WorldBridge implements MatchListener {
                 log.accept("Haywire: restoring farmer mouse clicks failed: " + error);
             }
         });
+    }
+
+
+    // Animal right-click: entity Secondary override so a
+    // morphed chicken's right-click reaches Haywire at all
+    // (see field note). Handler falls back to the aim cache
+    // for the station, and activation dedupes, so the sign's
+    // inline Secondary firing too cannot double-start.
+    private void setAnimalClicks(String animalId) {
+        if (animalId == null || game.isDummy(animalId)) {
+            return;
+        }
+        PlayerRef animalRef = playerRefOf(animalId);
+        Universe universe = Universe.get();
+        if (animalRef == null || universe == null) {
+            return;
+        }
+        World world = universe.getWorld(animalRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = animalRef.getReference();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                Interactions interactions = store.getComponent(ref, Interactions.getComponentType());
+                if (interactions == null) {
+                    interactions = new Interactions();
+                    store.putComponent(ref, Interactions.getComponentType(), interactions);
+                    animalClickComponentAdded.add(animalId);
+                }
+                String secondary = interactions.getInteractionId(InteractionType.Secondary);
+                animalPreviousSecondary.put(animalId,
+                        HaywireTaskInteraction.TaskActivate.ID.equals(secondary) ? null : secondary);
+                interactions.setInteractionId(InteractionType.Secondary,
+                        HaywireTaskInteraction.TaskActivate.ID);
+                log.accept("Haywire: animal right-click set for " + animalRef.getUsername()
+                        + " — right-click a task sign to start working it.");
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not set animal right-click (" + error + ").");
+            }
+        });
+    }
+
+    private void restoreAnimalClicks() {
+        if (animalPreviousSecondary.isEmpty()) {
+            return;
+        }
+        Map<String, String> previous = new HashMap<>(animalPreviousSecondary);
+        Set<String> added = new HashSet<>(animalClickComponentAdded);
+        animalPreviousSecondary.clear();
+        animalClickComponentAdded.clear();
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        for (Map.Entry<String, String> entry : previous.entrySet()) {
+            PlayerRef animalRef = playerRefOf(entry.getKey());
+            if (animalRef == null) {
+                continue;
+            }
+            World world = universe.getWorld(animalRef.getWorldUuid());
+            if (world == null) {
+                continue;
+            }
+            String secondary = entry.getValue();
+            boolean wasAdded = added.contains(entry.getKey());
+            world.execute(() -> {
+                try {
+                    Ref<EntityStore> ref = animalRef.getReference();
+                    if (ref == null || !ref.isValid()) {
+                        return;
+                    }
+                    Store<EntityStore> store = ref.getStore();
+                    Interactions interactions = store.getComponent(ref, Interactions.getComponentType());
+                    if (interactions == null) {
+                        return;
+                    }
+                    if (secondary == null) {
+                        interactions.removeInteractionId(InteractionType.Secondary);
+                    } else {
+                        interactions.setInteractionId(InteractionType.Secondary, secondary);
+                    }
+                    if (wasAdded && interactions.isEmpty()) {
+                        store.tryRemoveComponent(ref, Interactions.getComponentType());
+                    }
+                } catch (RuntimeException error) {
+                    log.accept("Haywire: restoring animal right-click failed: " + error);
+                }
+            });
+        }
     }
 
     private void removeCarryEffects(String farmerId, String animalId) {
@@ -3858,6 +4065,7 @@ public final class WorldBridge implements MatchListener {
         // the match-end / shutdown safety net).
         unmountCarry(mountedAnimalId);
         restoreFarmerClicks();
+        restoreAnimalClicks();
     }
 
     // CAMERA — locking a chicken's view into third person.
@@ -4024,6 +4232,7 @@ public final class WorldBridge implements MatchListener {
         // anyone, including the farmer's base speed.
         releaseAllCarryEffects();
         restoreFarmerClicks();
+        restoreAnimalClicks();
         // Unmorph FIRST, before anyone is sent back to the lobby:
         // the animals go back to being human while they are still
         // on the farm, so nobody can ever arrive in the lobby as
@@ -4052,11 +4261,18 @@ public final class WorldBridge implements MatchListener {
             players.addAll(animalIds);
         }
         for (String playerId : players) {
-            // The HUD goes away with the match, before the player
-            // is sent back to the lobby.
             hideHud(playerId);
-            returnPlayerToLobby(playerId);
         }
+        // Return teleport delayed ~1s after unmorph/camera
+        // reset — mirror of the scramble ordering fix above,
+        // so the client never rebuilds its anchor mid-change.
+        Set<String> returning = new LinkedHashSet<>(players);
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                1, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
+            for (String playerId : returning) {
+                returnPlayerToLobby(playerId);
+            }
+        });
         huds.clear();
     }
 

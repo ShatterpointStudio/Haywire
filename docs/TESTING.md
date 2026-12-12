@@ -15,6 +15,46 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: right-click/coop/grab/block-origin fixes (2026-12-11 late round)
+
+Fresh server reboot first (the block-breaking bug returned after a
+reboot, so test from a cold start). Boot-check as above, then:
+
+1. **Coop set:** `/haywirepen where` and `/haywirepen` help should
+   both say the coop is SET at your gate (a placed gate now counts
+   even if the saved flag was lost). If NOT SET, re-place the gate
+   or `/haywirepen set` at it, then check again.
+2. **One prompt only:** in a match as chicken, point at a task
+   sign — only the bottom prompt ("Right-click to start: ...")
+   shows, no middle "RIGHT-CLICK TO BREAK IT". Same at the gate:
+   only "Hold F to rescue".
+3. **Right-click starts the task:** right-click the sign while
+   pointing at it. Chat confirms you started, log shows
+   "task sign right-click seen #1". PRESS NOW appears mid-screen;
+   F in the window scores. Leave/come back: progress stays.
+4. **Grab = prompt:** as farmer, whenever "Left-click to grab"
+   shows, left-click AND Q should both grab (still or walking
+   dummy, 0-3 blocks). Log "grab attempt" lines show what the
+   server saw if one fails — send them.
+5. **Penning:** carry a chicken to the gate — it pens right
+   inside, gate shuts behind it. Rescue: gate opens and stays
+   open, walk through both ways.
+6. **Block-breaking/placing origin (the pad bug):** morph +
+   camera now land ~1 second AFTER the farm teleport (you may
+   briefly be human at the farm spawn — that delay is the fix
+   being tested), and the lobby return is similarly delayed
+   after unmorphing. as chicken in
+   a match, FAR from the animal pad, break and place blocks
+   facing north, south, east, west in turn. Blocks should break/
+   place where you point, every time. Then repeat NEAR the pad.
+   If anything breaks offset near the pad, it should be cancelled
+   and logged "block-break CANCELLED (too far)" with entity/ref
+   positions — send those log lines; they show whether the server
+   thinks you are standing on the pad. In the lobby, building is
+   untouched.
+7. **Regression:** F doors, carry height/pose/rotation, second
+   match clean, right-click in lobby normal after match ends.
+
 ## Retest: DbD stations, aim prompts, gate, grab (2026-12-11 round)
 
 Build/replace the jar, boot-check as above, then in order. Solo

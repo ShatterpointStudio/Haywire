@@ -19,6 +19,7 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.world.DummySpawner;
 import com.shatterpointstudio.haywire.world.BreakBlockDiagnosticSystem;
+import com.shatterpointstudio.haywire.world.PlaceBlockDiagnosticSystem;
 import com.shatterpointstudio.haywire.world.HaywireGrabSystem;
 import com.hypixel.hytale.server.core.modules.interaction.interaction.config.Interaction;
 import com.shatterpointstudio.haywire.world.CarryRotationSystem;
@@ -195,16 +196,16 @@ public class HaywirePlugin extends JavaPlugin {
         gameConfig = gameConfigFile.load().join();
         chickenConfig = chickenConfigFile.load().join();
         farmerConfig = farmerConfigFile.load().join();
-        gameConfigFile.save().join();
-        chickenConfigFile.save().join();
-        farmerConfigFile.save().join();
-
-        // Clamp the loaded numbers into sane ranges, in case someone
-        // typed a silly value into a JSON file. See GameConfig for
-        // what "sane" means for each number.
+        // Clamp (and self-heal, e.g. a placed pen gate whose
+        // PenSet flag was lost) BEFORE saving, so the healed
+        // state is what lands on disk — saving first used to
+        // cement a partial config across restarts.
         gameConfig.clampToSaneRanges();
         chickenConfig.clampToSaneRanges();
         farmerConfig.clampToSaneRanges();
+        gameConfigFile.save().join();
+        chickenConfigFile.save().join();
+        farmerConfigFile.save().join();
 
         logInfo("Haywire config loaded from " + getDataDirectory()
                 + " — timer " + gameConfig.timerMinutes + " min, min " + gameConfig.minAnimals
@@ -348,6 +349,8 @@ public class HaywirePlugin extends JavaPlugin {
         // match is untouched. See BreakBlockDiagnosticSystem.
         getEntityStoreRegistry().registerSystem(
                 new BreakBlockDiagnosticSystem(game, log));
+        getEntityStoreRegistry().registerSystem(
+                new PlaceBlockDiagnosticSystem(game, log));
 
         // Carry rotation in phase: an ECS system ordered after
         // player input, before tracker replication, so the
@@ -575,7 +578,17 @@ public class HaywirePlugin extends JavaPlugin {
             worldBridge.releaseAllCarryEffects();
             worldBridge.clearStationMarkers();
         }
-        logInfo("Haywire shutting down — ticks stopped, dummy bodies removed, morphs stripped, cameras reset, carry effects released, hold pose stopped, nothing to save yet.");
+        // Save configs on shutdown and WAIT: setup saves are
+        // async, and a restart racing one lost a placed pen
+        // gate's PenSet flag live (2026-12-11).
+        try {
+            if (gameConfigFile != null) gameConfigFile.save().join();
+            if (chickenConfigFile != null) chickenConfigFile.save().join();
+            if (farmerConfigFile != null) farmerConfigFile.save().join();
+        } catch (RuntimeException error) {
+            logInfo("Haywire: saving config on shutdown failed: " + error);
+        }
+        logInfo("Haywire shutting down — ticks stopped, dummy bodies removed, morphs stripped, cameras reset, carry effects released, hold pose stopped, config saved.");
     }
 
     // Getters, so later pieces (pad detection, tasks, pens) can reach

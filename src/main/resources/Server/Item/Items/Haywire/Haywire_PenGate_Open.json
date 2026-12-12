@@ -6,8 +6,8 @@
     "Description": "server.items.Haywire_PenGate.description"
   },
   "BlockType": {
+    "InteractionHint": "server.haywire.hint.none",
     "Material": "Empty",
-    "InteractionHint": "server.haywire.hint.rescue",
     "Interactions": {
       "Use": {
         "Interactions": [

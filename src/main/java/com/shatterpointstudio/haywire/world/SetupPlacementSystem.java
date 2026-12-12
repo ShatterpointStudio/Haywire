@@ -116,7 +116,11 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                 config.penInteriorSide = interiorSideFor(yawDegrees, x, z,
                         player == null ? null : player.getTransform().getPosition());
                 config.farmWorld = world.getName();
-                gameConfigFile.save();
+                gameConfigFile.save().whenComplete((ignored, error) -> {
+                    if (error != null) {
+                        log.accept("Haywire: saving placed setup piece failed: " + error);
+                    }
+                });
                 tell(player, "Haywire: pen gate placed — coop set to (" + x + ", " + y + ", " + z
                         + ") and saved. The coop interior is behind the gate from where you stood; "
                         + "penned animals will sit there, and the gate opens on rescue. "
@@ -147,7 +151,11 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
             config.setTaskStation(slot, name, x, y, z);
             config.setTaskStationHasSign(slot, true);
             config.farmWorld = world.getName();
-            gameConfigFile.save();
+            gameConfigFile.save().whenComplete((ignored, error) -> {
+                    if (error != null) {
+                        log.accept("Haywire: saving placed setup piece failed: " + error);
+                    }
+                });
             tell(player, "Haywire: task sign placed — station " + slot + " \"" + name
                     + "\" registered at (" + x + ", " + y + ", " + z + ") and saved. "
                     + config.definedTaskStationCount() + " station(s) defined. "

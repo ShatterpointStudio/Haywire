@@ -94,7 +94,9 @@ public final class AimMath {
     // (verified in the 0.8.1 JAR bytecode):
     //   x = -cos(pitch) * sin(yaw)
     //   y =  sin(pitch)
-    //   z =  cos(pitch) * cos(yaw)
+    //   z = -cos(pitch) * cos(yaw)  (yaw 0 faces -z; the
+    //   engine negates z — a +z here mirrored the grab ray
+    //   behind the farmer, live bug 2026-12-11)
     // WorldBridge prefers the engine's own getDirection() when
     // it has the component; this is the harness-tested fallback
     // and the documented convention.
@@ -103,7 +105,7 @@ public final class AimMath {
         return new double[]{
                 -cosPitch * Math.sin(yaw),
                 Math.sin(pitch),
-                cosPitch * Math.cos(yaw)
+                -cosPitch * Math.cos(yaw)
         };
     }
 

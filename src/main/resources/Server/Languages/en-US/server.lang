@@ -12,5 +12,4 @@ items.Haywire_PenGate.name = Haywire Pen Gate
 items.Haywire_PenGate.description = Place where the coop gate belongs. Placing it sets the coop; animals hold F here to rescue.
 items.Haywire_TaskSign.name = Haywire Task Sign
 items.Haywire_TaskSign.description = Place where a task station belongs. Placing it registers that station.
-haywire.hint.task = RIGHT-CLICK TO BREAK IT
-haywire.hint.rescue = HOLD TO RESCUE [{key}]
+haywire.hint.none = ​

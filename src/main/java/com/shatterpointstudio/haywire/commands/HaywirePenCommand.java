@@ -128,8 +128,20 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         CommandReplies.reply(context, "  /haywirepen flip  — swap which side of the placed gate is the coop interior (if penned animals end up on the wrong side)");
         CommandReplies.reply(context, "  /haywirepen testpen  — pen one free dummy animal (TEST ONLY, during a match)");
         CommandReplies.reply(context, "  /haywirepen testpen --dummy=<id>  — pen that dummy animal instead (see /haywiredummy list)");
-        CommandReplies.reply(context, "Until the coop is set, the farmer can grab animals but cannot pen them — "
-                + "they stay carried, and the log + chat say the coop is not set yet.");
+        // Status-aware footer: the old static "until the coop
+        // is set..." line read as a live failure even after
+        // Alayna had placed the gate and got confirmation
+        // (2026-12-11). Say what is true right now.
+        GameConfig config = game.getGameConfig();
+        if (config.penSet) {
+            CommandReplies.reply(context, "Coop is SET at "
+                    + formatPosition(config.penX, config.penY, config.penZ)
+                    + " — the farmer can pen animals there.");
+        } else {
+            CommandReplies.reply(context, "Coop is NOT SET yet — until it is set, the farmer can grab "
+                    + "animals but cannot pen them. Place a gate with /haywirepen gate, "
+                    + "or stand at the coop and run /haywirepen set.");
+        }
     }
 
     // Give the pen gate (Alayna, 2026-12-11: "make a command

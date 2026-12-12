@@ -56,6 +56,7 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
     private static volatile BiConsumer<UUID, Integer> taskActivateHandler;
     private static volatile Consumer<String> log = message -> { };
     private static int taskUsesLogged = 0;
+    private static int taskActivatesLogged = 0;
 
     protected HaywireTaskInteraction() {
     }
@@ -107,10 +108,14 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
         if (handler == null) {
             return;
         }
-        if (taskUsesLogged < 5) {
-            taskUsesLogged++;
+        // Separate capped counters: five F/Use presses must
+        // never hide whether right-click activation fired
+        // (live, 2026-12-11: Use reached #5, right-click was
+        // silent, and a shared counter would have hidden it).
+        if (activate ? taskActivatesLogged < 10 : taskUsesLogged < 5) {
+            int seen = activate ? ++taskActivatesLogged : ++taskUsesLogged;
             log.accept("Haywire: task sign " + (activate ? "right-click" : "Use")
-                    + " seen #" + taskUsesLogged + " from "
+                    + " seen #" + seen + " from "
                     + playerRef.getUsername() + " (station " + stationIndex + ").");
         }
         store.getExternalData().getWorld().execute(() -> {

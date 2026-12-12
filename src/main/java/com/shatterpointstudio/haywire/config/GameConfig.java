@@ -966,14 +966,19 @@ public final class GameConfig {
 
     // Is the coop set yet? True only when an operator has set it.
     public boolean isPenSet() {
-        return penSet;
+        // Self-heal (live 2026-12-11): gate placed + confirmed
+        // + where showed location, yet penning said not set.
+        // A placed gate block at real coordinates is proof
+        // the coop was set, even if the PenSet flag was lost
+        // across a restart (async save racing shutdown).
+        return penSet || (penHasGateBlock && (penX != 0.0 || penY != 0.0 || penZ != 0.0));
     }
 
     // Where the coop is, or null if it has not been set yet.
     // Callers must check for null — a null means "do not pen",
     // never "pen at 0, 0, 0".
     public Vector3d penPosition() {
-        if (!penSet) {
+        if (!isPenSet()) {
             return null;
         }
         return new Vector3d(penX, penY, penZ);
@@ -1027,7 +1032,7 @@ public final class GameConfig {
     // gate was placed (yaw + side captured). Without it, penned
     // animals go to the coop point itself, as before.
     public boolean hasPenGateDirection() {
-        return penSet && penHasGateBlock && penGateYawDegrees >= 0 && penInteriorSide != 0;
+        return isPenSet() && penHasGateBlock && penGateYawDegrees >= 0 && penInteriorSide != 0;
     }
 
     // Unit vector pointing from the gate INTO the coop, or
@@ -1193,6 +1198,9 @@ public final class GameConfig {
     }
 
     public void clampToSaneRanges() {
+        if (!penSet && penHasGateBlock && (penX != 0.0 || penY != 0.0 || penZ != 0.0)) {
+            penSet = true;
+        }
         if (timerMinutes < 1) {
             timerMinutes = 1;
         }
