@@ -69,7 +69,7 @@ public class HaywirePressCommand extends AbstractPlayerCommand {
         // is its description, shown in Hytale's help. It says TEST
         // right in the description, so nobody mistakes it for the
         // real interact input.
-        super("haywirepress", "Haywire TEST: press the skill-check at the task station you are standing at (any player).");
+        super("haywirepress", "Haywire TEST: press the skill-check at the task station you are working (right-click a sign first).");
         this.worldBridge = worldBridge;
         // Open to everyone: any animal must be able to press.
         // The game gates the press itself (see the class comment).

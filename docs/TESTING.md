@@ -15,6 +15,56 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: DbD stations, aim prompts, gate, grab (2026-12-11 round)
+
+Build/replace the jar, boot-check as above, then in order. Solo
+setup: you as animal + `/haywiredummy add --role=animal --count=2`
++ `/haywiredummy add --role=farmer --count=1` (or farmer tests:
+you as farmer + 3 dummy animals). `/haywireskip` past countdown
+and scramble.
+
+1. **Aim-only prompt (third person chicken):** walk near a task
+   sign but do NOT point at it — no prompt. Point your crosshair
+   at the sign — "Right-click to start: <station name> (0/3 hits)"
+   appears below the crosshair. Look away — it disappears.
+2. **Right-click start + PRESS NOW on screen:** right-click the
+   sign. Chat confirms you started. Within ~3s "PRESS NOW!" shows
+   mid-screen (damage meter stays at top, aim prompt stays) —
+   press F in the window: good hit 1/3. Let one window pass
+   unpressed: prompt hides, no penalty.
+3. **Leave and resume:** walk away mid-progress — chat says
+   progress stays. Come back, aim, prompt shows (1/3); right-click
+   resumes. Finish it: +50, damage meter updates on screen.
+4. **Farmer messes it up:** as farmer, get a station to 1-2 hits
+   (animal test first, or accept the dummy-farmer limit), walk
+   away, then as farmer aim at the sign — prompt offers
+   right-click to mess it up. Right-click: -1 hit, animals are
+   told, immediate second right-click is refused (10s cooldown).
+   While an animal is working it, farmer right-click is refused.
+5. **Two workers:** needs a second real player — both right-click
+   the same sign, each gets their own PRESS NOW windows, hits are
+   shared; a third animal is told the station is full.
+6. **Gate stays open + walk through:** pen a dummy, rescue it
+   (aim at gate, hold F 5s — prompt only while pointing at the
+   gate). Gate stands open rotated; walk through it both ways;
+   it does NOT auto-close. Pen another chicken: gate closes
+   behind it, exact gate restored.
+7. **Penned right inside + wander:** penned chicken is set down
+   just inside the gate (~1 block), dummy wanders the pen, real
+   penned player can walk around the pen but not out the shut gate.
+8. **Farmer grab by looking:** as farmer, stand near a chicken
+   but look away — left-click/Q refuses with "look directly at a
+   chicken". Point at the chicken — prompt "Left-click to grab";
+   left-click grabs. Right-click while carrying still drops;
+   right-click a sign while not carrying messes it up.
+9. **Block-breaking:** as chicken in a match, face the ground and
+   try to break: near blocks break normally; far offset breaks
+   are cancelled and logged "block-break CANCELLED (offset)".
+   In the lobby (setup), building/breaking is untouched.
+10. **Regression checks:** F on doors still silent/works; carry
+    height/hold pose/rotation unchanged; second match starts
+    clean (gate shut, stations reset).
+
 ## What a dummy is
 
 A dummy is a **test-only stand-in in the lobby queue**. It is not an

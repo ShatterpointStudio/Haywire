@@ -207,6 +207,10 @@ public final class DummySpawner {
     // movement the whole way — never a teleport (Alayna,
     // 2026-12-11: freed chickens run away from the pen).
     public static final String STATE_ESCAPE = "Escape";
+    // Penned: wander slowly around the leash point just inside
+    // the pen gate (Alayna, 2026-12-11: penned chickens freely
+    // wander the pen while trapped, not stuck in one spot).
+    public static final String STATE_PENNED = "Penned";
 
     private final GameConfig config;
     private final Consumer<String> log;

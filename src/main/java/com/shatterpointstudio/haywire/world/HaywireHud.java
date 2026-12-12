@@ -75,17 +75,28 @@ public final class HaywireHud extends CustomUIHud {
     // container first, then each element appended into the root.
     private static final String CONTAINER = "Haywire/HaywireHud.ui";
     private static final String ROOT = "#HaywireRoot";
+    // Three INDEPENDENT groups (damage / PRESS NOW / aim
+    // prompt), like the EntitysRealm TrialHud's separate
+    // element groups: updating or hiding one can never hide
+    // another. The old build shared one group between the
+    // proximity prompt and PRESS NOW, so the once-a-second
+    // prompt poll hid PRESS NOW almost as soon as it showed
+    // (Alayna, 2026-12-11: PRESS NOW only in chat, all
+    // on-screen text disappears).
     private static final String[] ELEMENTS = {
             "Haywire/HaywireDamage.ui",
-            "Haywire/HaywirePress.ui"
+            "Haywire/HaywirePress.ui",
+            "Haywire/HaywireAim.ui"
     };
 
     // What the HUD last showed, so only changes are sent (the
     // EntitysRealm TrialHud does the same). -1 / null means
     // "nothing shown yet".
     private String damageShown;
-    private boolean promptShown;
-    private String promptDetailShown;
+    private boolean pressShown;
+    private String pressDetailShown;
+    private boolean aimShown;
+    private String aimTextShown;
 
     // Creates one player's HUD. WorldBridge adds it with
     // HudManager.addCustomHud — this constructor alone does not
@@ -129,35 +140,30 @@ public final class HaywireHud extends CustomUIHud {
     }
 
     // Show the skill-check prompt: "PRESS NOW!" plus which
-    // station and how many good hits it has. Called when a window
-    // opens at a station the player is working on. The window is
-    // only 2 seconds, so this must go out fast — it is sent the
-    // moment the window opens (see WorldBridge.sendWindowPrompt).
+    // station and how many good hits it has. Its own group:
+    // nothing else may hide it.
     void showPressPrompt(String stationName, int hits, int hitsNeeded) {
-        showPrompt("PRESS NOW!", stationName + " — " + hits + "/" + hitsNeeded + " hits");
+        showPress("PRESS NOW!", stationName + " — " + hits + "/" + hitsNeeded + " hits");
     }
 
-    // Show an interact prompt in the same element: "BREAK IT
-    // [F]" at a task sign, "HOLD TO RESCUE [F]" at the pen
-    // gate (Alayna, 2026-12-11: the farmer saw the block hover
-    // prompt but the chickens did not — a morphed chicken in
-    // locked third person cannot reliably aim its crosshair
-    // ray at a thin sign/gate hitbox, so animals get this
-    // proximity prompt on the HUD instead, driven by the
-    // station/pen polls in WorldBridge). Only sends on change.
-    void showPrompt(String title, String detail) {
+    // Struggle variant of the same centre prompt.
+    void showStrugglePrompt(int hits, int hitsNeeded) {
+        showPress("STRUGGLE!", "Press F in the window — " + hits + "/" + hitsNeeded + " in a row to break free");
+    }
+
+    private void showPress(String title, String detail) {
         String shown = title + "|" + detail;
         UICommandBuilder commands = new UICommandBuilder();
         boolean changed = false;
-        if (!promptShown) {
-            promptShown = true;
+        if (!pressShown) {
+            pressShown = true;
             commands.set("#HaywirePressGroup.Visible", true);
             changed = true;
         }
-        if (!Objects.equals(shown, promptDetailShown)) {
-            promptDetailShown = shown;
-            // Same crash fix as showDamage (see there): plain
-            // Strings for label Text, never Message.raw.
+        if (!Objects.equals(shown, pressDetailShown)) {
+            pressDetailShown = shown;
+            // Plain Strings for label Text, never Message.raw
+            // (client crash fix, 2026-12-10/11).
             commands.set("#HaywirePressLabel.Text", title);
             commands.set("#HaywirePressDetail.Text", detail);
             changed = true;
@@ -167,16 +173,47 @@ public final class HaywireHud extends CustomUIHud {
         }
     }
 
-    // Hide the skill-check prompt. Called when the window closes
-    // (pressed or not) or the player walks away from the station.
-    // A hidden prompt sends nothing twice.
+    // Hide ONLY the PRESS NOW / struggle prompt.
     void hidePressPrompt() {
-        if (!promptShown) {
+        if (!pressShown) {
             return;
         }
-        promptShown = false;
+        pressShown = false;
+        pressDetailShown = null;
         UICommandBuilder commands = new UICommandBuilder();
         commands.set("#HaywirePressGroup.Visible", false);
+        update(false, commands);
+    }
+
+    // Show the aim prompt (pointing at a sign/gate/chicken).
+    // Separate group below the crosshair: it can never hide
+    // PRESS NOW or the damage meter, and they cannot hide it.
+    void showAimPrompt(String text) {
+        UICommandBuilder commands = new UICommandBuilder();
+        boolean changed = false;
+        if (!aimShown) {
+            aimShown = true;
+            commands.set("#HaywireAimGroup.Visible", true);
+            changed = true;
+        }
+        if (!Objects.equals(text, aimTextShown)) {
+            aimTextShown = text;
+            commands.set("#HaywireAimLabel.Text", text);
+            changed = true;
+        }
+        if (changed) {
+            update(false, commands);
+        }
+    }
+
+    void hideAimPrompt() {
+        if (!aimShown) {
+            return;
+        }
+        aimShown = false;
+        aimTextShown = null;
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireAimGroup.Visible", false);
         update(false, commands);
     }
 }

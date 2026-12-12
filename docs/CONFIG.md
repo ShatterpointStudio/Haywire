@@ -76,7 +76,14 @@ the plugin loaded and Hytale will create them from the defaults.
 | `TaskStations7To8Animals` | `task_stations_7_to_8_animals` | 6 | Stations on the map for 7–8 animals. |
 | `TasksNeeded7To8Animals` | `tasks_needed_7_to_8_animals` | 5 | Tasks to complete for 7–8 animals. |
 | `TaskHitsToComplete` | `task_hits_to_complete` | 3 | Good timed hits to finish one task. Draft. |
-| `TaskStationRadius` | `task_station_radius` | 2.0 | How far from a station's centre still counts as working on it, in blocks. Clamped to 0.5–10. |
+| `TaskStationRadius` | `task_station_radius` | 2.0 | Work circle: right-click a sign inside this distance to start; walking beyond it (+0.75) ends work, progress stays. Clamped to 0.5–10. |
+| `TaskMaxWorkers` | `task_max_workers` | 2 | Animals that may work one station at once (DbD-style). Clamped to 1–4. |
+| `TaskFarmerRegressHits` | `task_farmer_regress_hits` | 1 | Hits the farmer knocks off a station per right-click while nobody works it. |
+| `TaskFarmerRegressCooldownSeconds` | `task_farmer_regress_cooldown_seconds` | 10 | Per-station cooldown between farmer mess-ups. Clamped to 0–120. |
+| `AimPromptRange` | `aim_prompt_range` | 4.5 | Aim-only prompts: max distance to a sign/gate you point at. Clamped to 2–8. |
+| `RescueRange` | `rescue_range` | 3.5 | Aim at the gate + hold F within this distance to rescue. Clamped to 1.5–6. |
+| `FarmerGrabRange` | `farmer_grab_range` | 3.0 | Farmer must look directly at a chicken within this distance to grab. Clamped to 1–6. |
+| `MaxBlockBreakReach` | `max_block_break_reach` | 5.0 | During a match, breaks landing farther than this from the player are cancelled (offset-break guard). Setup outside a match untouched. Clamped to 3–8. |
 | `TaskStation1Name` … `TaskStation6Name` | `task_station_1_name` … `task_station_6_name` | "" | Name of the task station in slot 1 … 6. Empty = no station in that slot. Set with `/haywiretask add --name=<name>` (fills the first empty slot). |
 | `TaskStation1X` / `TaskStation1Y` / `TaskStation1Z` … `TaskStation6X` / `TaskStation6Y` / `TaskStation6Z` | `task_station_1_x` / `_y` / `_z` … `task_station_6_x` / `_y` / `_z` | 0 | Position of the task station in slot 1 … 6. Only used when that slot has a name. Set with `/haywiretask add` (standing where the station should be). |
 | `TaskStation1HasSign` … `TaskStation6HasSign` | `task_station_1_has_sign` … `task_station_6_has_sign` | false | True when a construction sign block was placed for that slot (`/haywiretask sign`, then place it), so matches do not place a temporary sign block there. Cleared by `/haywiretask add` / `clear`. |
@@ -100,10 +107,10 @@ the plugin loaded and Hytale will create them from the defaults.
 | `PenX` / `PenY` / `PenZ` | `pen_x` / `_y` / `_z` | 0 | Where the chicken coop (pen) is. Only used once `PenSet` is true. Set with `/haywirepen gate` then placing the gate, or `/haywirepen set` (standing where the coop should be). |
 | `PenSet` | `pen_set` | false | Has the coop been set? False = the farmer can grab animals but cannot pen them. Set by placing the pen gate or `/haywirepen set`. |
 | `PenRadius` | `pen_radius` | 2.0 | How far from the coop's centre counts as pen arrival (farmer carrying an animal walks in), in blocks. Clamped to 0.5–10. |
-| `PenGatePromptRadius` | `pen_gate_prompt_radius` | 1.5 | Rescue prompt/hold radius at the pen gate, in blocks — a little lower than `PenRadius`, so "HOLD TO RESCUE [F]" only shows when really at the gate. Clamped to 0.5–10. |
+| `PenGatePromptRadius` | `pen_gate_prompt_radius` | 1.5 | **Legacy, unused** since aim-only prompts (see `RescueRange`). Kept so old files load. |
 | `PenGateYawDegrees` / `PenInteriorSide` / `PenHasGateBlock` | `pen_gate_yaw_degrees` / `pen_interior_side` / `pen_has_gate_block` | -1 / 0 / false | The placed pen gate's facing and which side is the coop interior, captured when you place the gate (interior = opposite where you stood; `/haywirepen flip` swaps it). Old configs load as "no gate known" — re-place the gate once. |
-| `PenInteriorOffset` | `pen_interior_offset` | 1.5 | How far behind the gate penned animals sit, in blocks — inside the pen, never inside the gate model. Clamped to 0.75–4, with at least 2 always used. |
-| `PenGateOpenSeconds` | `pen_gate_open_seconds` | 4 | How long the gate stays open after a rescue before swinging shut. Clamped to 1–15. |
+| `PenInteriorOffset` | `pen_interior_offset` | 1.0 | How far behind the gate penned animals are set down — right after the gate, as if dropped in the cage. Clamped to 0.75–1.25 (effective 0.85–1.15); an old saved 1.5 is pulled into range. |
+| `PenGateOpenSeconds` | `pen_gate_open_seconds` | 4 | **Legacy, unused**: the gate now stays open (walk-through) until a new chicken is penned. Kept so old files load. |
 | `DummyModelAsset` | `dummy_model_asset` | "Cactee" | **Deprecated** — kept only so old config.json files still load. Dummy bodies now use the per-role keys below; this key is no longer read. |
 | `DummyAnimalModelAsset` | `dummy_animal_model_asset` | "Chicken" | Model asset id for a dummy ANIMAL's visible body. Empty = no body. Dummy animals are chickens now (the Chicken model is proven live for player morphs). |
 | `DummyFarmerModelAsset` | `dummy_farmer_model_asset` | "Cactee" | Model asset id for a dummy FARMER's visible body. Empty = no body. The farmer dummy must never look like a chicken. |
@@ -123,7 +130,7 @@ the plugin loaded and Hytale will create them from the defaults.
 | `CarrySpeedMultiplier` | `carry_speed_multiplier` | 0.75 | Farmer speed while carrying an animal. |
 | `CarryMountHeight` | `carry_mount_height` | 0.58 | How high above the farmer's feet a carried animal rides, in blocks. Lowered from 1.2 to 0.72, then to 0.58, after live testing (too high in first person). Clamped to 0–2. A value already saved in `farmer.json` wins over this default — edit it there to change the height. |
 | `CarryMountForwardDistance` | `carry_mount_forward_distance` | 0.45 | How far in front of the farmer a carried animal rides, in blocks (positive distance). Brought in from 0.7 after live testing. Clamped to 0–2. |
-| `RepairSeconds` | `repair_seconds` | 20 | Farmer repair time. **Post-V1 feature** — changing it does nothing yet. |
+| `RepairSeconds` | `repair_seconds` | 20 | Farmer repair time. **Unused**: farmer station regress is instant right-click (see `TaskFarmerRegressHits`); a timed repair may return later. |
 
 ## Safety nets
 

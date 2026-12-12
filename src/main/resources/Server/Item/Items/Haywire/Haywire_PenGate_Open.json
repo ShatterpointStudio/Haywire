@@ -1,0 +1,22 @@
+{
+  "$Comment": "Open pen gate (Alayna, 2026-12-11): exact hardwood gate copy like Haywire_PenGate, but Material Empty so players freely walk through while it stands open (rotated 90 degrees by PenGate). Swapped in on rescue, swapped back to the exact saved gate when a new chicken is penned / match ends. Never given to players.",
+  "Parent": "Wood_Hardwood_Fence_Gate",
+  "TranslationProperties": {
+    "Name": "server.items.Haywire_PenGate.name",
+    "Description": "server.items.Haywire_PenGate.description"
+  },
+  "BlockType": {
+    "Material": "Empty",
+    "InteractionHint": "server.haywire.hint.rescue",
+    "Interactions": {
+      "Use": {
+        "Interactions": [
+          {
+            "Type": "Haywire_PenUse"
+          }
+        ]
+      }
+    },
+    "InteractionHitboxType": "Haywire_Prompt"
+  }
+}

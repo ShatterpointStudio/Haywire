@@ -67,6 +67,20 @@ public record TaskEvent(Kind kind, int stationIndex, String stationName,
         return new TaskEvent(Kind.WINDOW_CLOSED, stationIndex, stationName, "", completed, needed, 0);
     }
 
+    // Per-worker windows (DbD-style stations, 2026-12-11): each
+    // animal working a station gets their OWN skill-check
+    // windows, so the event names the one animal it is for.
+    // hits is the station's shared progress right now.
+    public static TaskEvent windowOpened(int stationIndex, String stationName,
+                                         String playerId, int completed, int needed, int hits) {
+        return new TaskEvent(Kind.WINDOW_OPENED, stationIndex, stationName, playerId, completed, needed, hits);
+    }
+
+    public static TaskEvent windowClosed(int stationIndex, String stationName,
+                                         String playerId, int completed, int needed, int hits) {
+        return new TaskEvent(Kind.WINDOW_CLOSED, stationIndex, stationName, playerId, completed, needed, hits);
+    }
+
     public static TaskEvent stationCompleted(int stationIndex, String stationName,
                                              String playerId, int completed, int needed, int hits) {
         return new TaskEvent(Kind.STATION_COMPLETED, stationIndex, stationName, playerId, completed, needed, hits);

@@ -500,6 +500,83 @@ public class HaywireGame {
         return taskManager.press(playerId);
     }
 
+    // An animal right-clicked a station sign to START working
+    // it (DbD-style, Alayna 2026-12-11). Same one-gate rule as
+    // pressTask: state, role and dummy checks live here, the
+    // station rules live in TaskManager.
+    public synchronized TaskManager.StartResult startTaskWork(String playerId, int stationIndex) {
+        TaskManager.StationView view = taskManager.stationByIndex(stationIndex);
+        String name = view == null ? "" : view.name();
+        int hits = view == null ? 0 : view.hits();
+        if (playerId == null) {
+            return new TaskManager.StartResult(TaskManager.StartOutcome.NOT_IN_MATCH,
+                    stationIndex, name, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        if (isDummy(playerId)) {
+            return new TaskManager.StartResult(TaskManager.StartOutcome.DUMMY,
+                    stationIndex, name, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        if (playerId.equals(farmerId)) {
+            return new TaskManager.StartResult(TaskManager.StartOutcome.FARMER,
+                    stationIndex, name, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        if (!animalIds.contains(playerId)) {
+            return new TaskManager.StartResult(TaskManager.StartOutcome.NOT_IN_MATCH,
+                    stationIndex, name, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        if (state != GameState.PLAYING) {
+            return new TaskManager.StartResult(TaskManager.StartOutcome.NOT_PLAYING,
+                    stationIndex, name, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        if (penManager.isPenned(playerId)) {
+            return new TaskManager.StartResult(TaskManager.StartOutcome.PENNED,
+                    stationIndex, name, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        if (penManager.isCarried(playerId)) {
+            return new TaskManager.StartResult(TaskManager.StartOutcome.CARRIED,
+                    stationIndex, name, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        return taskManager.startWork(playerId, stationIndex);
+    }
+
+    // The farmer right-clicked a station to mess it up while
+    // nobody is working it (Alayna, 2026-12-11). One gate,
+    // like everything else.
+    public synchronized TaskManager.RegressResult regressTask(String playerId, int stationIndex) {
+        TaskManager.StationView view = taskManager.stationByIndex(stationIndex);
+        String name = view == null ? "" : view.name();
+        int hits = view == null ? 0 : view.hits();
+        if (playerId == null || !animalIds.contains(playerId) && !playerId.equals(farmerId)) {
+            return new TaskManager.RegressResult(TaskManager.RegressOutcome.NOT_IN_MATCH,
+                    stationIndex, name, hits, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        if (isDummy(playerId)) {
+            return new TaskManager.RegressResult(TaskManager.RegressOutcome.DUMMY,
+                    stationIndex, name, hits, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        if (!playerId.equals(farmerId)) {
+            return new TaskManager.RegressResult(TaskManager.RegressOutcome.NOT_FARMER,
+                    stationIndex, name, hits, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        if (state != GameState.PLAYING) {
+            return new TaskManager.RegressResult(TaskManager.RegressOutcome.NOT_PLAYING,
+                    stationIndex, name, hits, hits, gameConfig.taskHitsToComplete, 0);
+        }
+        TaskManager.RegressResult result = taskManager.regress(stationIndex);
+        if (result.outcome() == TaskManager.RegressOutcome.REGRESSED) {
+            log.accept("Haywire tasks: the farmer messed up station " + stationIndex
+                    + " \"" + result.stationName() + "\" (" + result.hitsBefore()
+                    + " -> " + result.hitsAfter() + " hits).");
+        }
+        return result;
+    }
+
+    // Stop working whatever station this player was on (walked
+    // away, grabbed, penned). Progress stays. Returns slot/-1.
+    public synchronized int stopTaskWork(String playerId) {
+        return taskManager.stopWork(playerId);
+    }
+
     // PENS / GRAB / CARRY / STRUGGLE / RESCUE — the farmer's half
     // of the game (see PenManager for the rules). Every method
     // below is the ONE gate for its action: it checks the match
@@ -539,6 +616,7 @@ public class HaywireGame {
         if (result.outcome() != PenManager.GrabOutcome.OK) {
             return false;
         }
+        taskManager.stopWork(animalId);
         log.accept("Haywire pens: the farmer grabbed " + animalId + ".");
         emitPenEvents(List.of(new PenManager.PenEvent(PenManager.PenEventKind.GRABBED,
                 animalId, farmerId, List.of(), 0, gameConfig.struggleHitsToBreakFree,
@@ -582,6 +660,7 @@ public class HaywireGame {
         if (penned == null) {
             return false;
         }
+        taskManager.stopWork(penned);
         if (!isDummy(farmerId)) {
             taskManager.bankPoints(farmerId, gameConfig.pointsPerPen);
         }
@@ -652,6 +731,7 @@ public class HaywireGame {
         if (!penManager.forcePen(animalId)) {
             return false;
         }
+        taskManager.stopWork(animalId);
         log.accept("Haywire pens: " + animalId + " was penned by the operator test action (TEST). "
                 + penManager.pennedCount() + "/" + penManager.animalCount() + " animals penned.");
         emitPenEvents(List.of(new PenManager.PenEvent(PenManager.PenEventKind.PENNED,

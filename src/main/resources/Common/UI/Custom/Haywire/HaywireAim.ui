@@ -1,0 +1,29 @@
+// The aim prompt, below the crosshair area: shown ONLY while
+// the player is pointing at the thing they can interact with
+// (task sign, pen gate, chicken to grab). Alayna, 2026-12-11:
+// "all activatable prompts should only happen when pointing at
+// the thing". The server checks the look ray itself (see
+// WorldBridge aim poll), so this works in locked third person
+// where the vanilla block hover prompt does not reach a
+// morphed chicken. This group is SEPARATE from the PRESS NOW
+// group on purpose: the old shared group meant the proximity
+// prompt poll hid PRESS NOW within a second of it showing.
+
+Group #HaywireAimGroup {
+  Anchor: (Bottom: 170, Width: 520, Height: 30);
+  LayoutMode: Top;
+  Visible: false;
+
+  // Every Label MUST have an Anchor (client crash fix,
+  // 2026-12-10/11 — see HaywireDamage.ui).
+  Label #HaywireAimLabel {
+    Anchor: (Height: 30);
+    Style: (
+      FontSize: 18,
+      TextColor: #ffffff,
+      RenderBold: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+}

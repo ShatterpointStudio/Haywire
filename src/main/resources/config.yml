@@ -55,9 +55,40 @@ lobby_countdown_full_seconds: 10
 # Draft: may be revisited if it feels bad in game.
 task_hits_to_complete: 3
 
-# How far from a task station's centre a player can stand and still count as working on it, in blocks.
-# Default: 2.0 (the same as a lobby pad, so a station is a 4-block-wide circle)
+# Work circle for a task station, in blocks: right-click the sign
+# inside this distance to start working (DbD-style); walking beyond
+# it ends work but progress stays on the station.
+# Default: 2.0
 task_station_radius: 2.0
+
+# How many animals may work one station at the same time.
+# Default: 2 (a third animal is told the station is full)
+task_max_workers: 2
+
+# Farmer messing a station up while nobody works it: hits removed
+# per right-click, and the per-station cooldown in seconds.
+# Default: 1 hit, 10 seconds
+task_farmer_regress_hits: 1
+task_farmer_regress_cooldown_seconds: 10
+
+# Aim-only prompts: how far away a sign/gate can be and still show
+# its prompt when you point at it, in blocks. Works in third person.
+# Default: 4.5
+aim_prompt_range: 4.5
+
+# Rescue: aim at the gate and hold F within this distance, in blocks.
+# Default: 3.5
+rescue_range: 3.5
+
+# Farmer grab: look directly at a chicken within this distance.
+# Default: 3.0
+farmer_grab_range: 3.0
+
+# Block-break guard: during a match, a break landing farther than
+# this from the player (blocks) is cancelled. Setup building
+# outside a match is never touched.
+# Default: 5.0
+max_block_break_reach: 5.0
 
 # How many successful struggle skill-checks in a row it takes for a carried animal to break free.
 # A failed check resets progress back to 0.
@@ -306,18 +337,16 @@ pen_gate_yaw_degrees: -1
 pen_interior_side: 0
 pen_has_gate_block: false
 
-# How far behind the gate penned animals sit, in blocks.
-# Default: 1.5 (clamped to 0.75-4; at least 2 is always used
-# so a chicken never clips the gate block)
-pen_interior_offset: 1.5
+# How far behind the gate penned animals are set down, in blocks:
+# right after the gate, as if dropped in the cage. They can then
+# freely wander the pen while trapped.
+# Default: 1.0 (clamped to 0.75-1.25)
+pen_interior_offset: 1.0
 
-# Rescue prompt/hold radius at the pen gate, in blocks.
-# A little lower than pen_radius, so the prompt only shows
-# when really at the gate.
-# Default: 1.5 (clamped to 0.5-10)
+# LEGACY, unused since aim-only prompts (see rescue_range above).
+# Kept so old config.json files still load.
 pen_gate_prompt_radius: 1.5
 
-# How long the pen gate stays open after a rescue, in seconds,
-# before it swings shut again.
-# Default: 4 (clamped to 1-15)
+# LEGACY, unused: the gate now stays open (walk-through) after a
+# rescue until a new chicken is penned.
 pen_gate_open_seconds: 4

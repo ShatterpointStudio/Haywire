@@ -116,6 +116,38 @@ public final class GameConfig {
                     (config, value) -> config.taskHitsToComplete = value,
                     config -> config.taskHitsToComplete)
             .add()
+            // DbD-style stations (Alayna, 2026-12-11): right-click
+            // to start, at most TaskMaxWorkers animals at once,
+            // progress stays when they leave, and the farmer can
+            // mess a station up while nobody is working it.
+            .append(new KeyedCodec<>("TaskMaxWorkers", Codec.INTEGER),
+                    (config, value) -> config.taskMaxWorkers = value,
+                    config -> config.taskMaxWorkers)
+            .add()
+            .append(new KeyedCodec<>("TaskFarmerRegressHits", Codec.INTEGER),
+                    (config, value) -> config.taskFarmerRegressHits = value,
+                    config -> config.taskFarmerRegressHits)
+            .add()
+            .append(new KeyedCodec<>("TaskFarmerRegressCooldownSeconds", Codec.INTEGER),
+                    (config, value) -> config.taskFarmerRegressCooldownSeconds = value,
+                    config -> config.taskFarmerRegressCooldownSeconds)
+            .add()
+            .append(new KeyedCodec<>("AimPromptRange", Codec.DOUBLE),
+                    (config, value) -> config.aimPromptRange = value,
+                    config -> config.aimPromptRange)
+            .add()
+            .append(new KeyedCodec<>("RescueRange", Codec.DOUBLE),
+                    (config, value) -> config.rescueRange = value,
+                    config -> config.rescueRange)
+            .add()
+            .append(new KeyedCodec<>("FarmerGrabRange", Codec.DOUBLE),
+                    (config, value) -> config.farmerGrabRange = value,
+                    config -> config.farmerGrabRange)
+            .add()
+            .append(new KeyedCodec<>("MaxBlockBreakReach", Codec.DOUBLE),
+                    (config, value) -> config.maxBlockBreakReach = value,
+                    config -> config.maxBlockBreakReach)
+            .add()
             .append(new KeyedCodec<>("StruggleHitsToBreakFree", Codec.INTEGER),
                     (config, value) -> config.struggleHitsToBreakFree = value,
                     config -> config.struggleHitsToBreakFree)
@@ -513,6 +545,34 @@ public final class GameConfig {
     // From config.yml: task_hits_to_complete. Default: 3.
     // (May be revisited if it feels bad in game — see the plan.)
     public int taskHitsToComplete = 3;
+
+    // DbD-style task stations (Alayna, 2026-12-11). Default: 2
+    // animals may work one station at the same time; a third is
+    // told the station is full. Progress is shared and stays
+    // when workers leave.
+    public int taskMaxWorkers = 2;
+    // Farmer messing a station up while nobody works it: each
+    // right-click removes this many hits (default 1), then that
+    // station cannot be messed up again for the cooldown
+    // (default 10 seconds). Completed stations are safe.
+    public int taskFarmerRegressHits = 1;
+    public int taskFarmerRegressCooldownSeconds = 10;
+    // Aim-only prompts: how far away (blocks) a sign/gate/chicken
+    // can be and still show its prompt when pointed at. The
+    // server checks the look ray itself, so this works in
+    // locked third person. Default 4.5.
+    public double aimPromptRange = 4.5;
+    // Rescue hold: aim at the gate and hold F within this many
+    // blocks of it. Default 3.5 (third-person friendly).
+    public double rescueRange = 3.5;
+    // Farmer grab: the farmer must look directly at a free
+    // chicken within this many blocks. Default 3.
+    public double farmerGrabRange = 3.0;
+    // Block-breaking guard: during a match, a break whose target
+    // is farther than this from the player is cancelled (the
+    // offset-break bug broke blocks several blocks away).
+    // Setup building outside a match is untouched. Default 5.
+    public double maxBlockBreakReach = 5.0;
 
     // How many successful struggle skill-checks in a row it takes for a
     // carried animal to break free. A failed check resets progress to 0.
@@ -945,13 +1005,16 @@ public final class GameConfig {
     //     placing a gate block, so gate open/close only ever
     //     touches a real gate cell.
     //   penInteriorOffset — how far behind the gate penned
-    //     animals sit, in blocks. Default 1.5, clamped 0.75-4.
-    //   penGateOpenSeconds — how long the gate stays open after
-    //     a rescue. Default 4, clamped 1-15.
+    //     animals are set down, in blocks: right after the
+    //     gate, as if dropped in the cage (Alayna, 2026-12-11).
+    //     Default 1.0, clamped 0.75-1.25.
+    //   penGateOpenSeconds — LEGACY, unused since 2026-12-11:
+    //     the gate now stays open until a new chicken is
+    //     penned. Kept so old config files still load.
     public int penGateYawDegrees = -1;
     public int penInteriorSide = 0;
     public boolean penHasGateBlock = false;
-    public double penInteriorOffset = 1.5;
+    public double penInteriorOffset = 1.0;
     // Rescue prompt/hold radius at the gate. Alayna asked for
     // this a little lower than the 2.0 pen-arrival radius, so
     // the prompt only appears when really at the gate. A new
@@ -1000,9 +1063,10 @@ public final class GameConfig {
     // the gate facing was never captured (legacy gate): the
     // interior is then opposite the approach, so a penned
     // chicken still lands BEHIND the gate instead of inside
-    // its block (Alayna, 2026-12-11). Effective offset is at
-    // least 2 blocks so a saved 1.5 cannot leave a chicken
-    // clipping the gate/fence line.
+    // its block. Effective offset is clamped to 0.85-1.15
+    // blocks: right after the gate (Alayna, 2026-12-11 said
+    // 2+ blocks was too far), but never inside the gate block
+    // itself. A saved older value (1.5) is pulled into range.
     public Vector3d penInteriorPosition(int spreadIndex, Vector3d approachPosition) {
         Vector3d gate = penPosition();
         if (gate == null) {
@@ -1020,7 +1084,7 @@ public final class GameConfig {
         if (direction == null) {
             direction = new Vector3d(0.0, 0.0, 1.0);
         }
-        double offset = Math.max(penInteriorOffset, 2.0);
+        double offset = Math.min(1.15, Math.max(0.85, penInteriorOffset));
         double spread = spreadOffset(spreadIndex);
         // Sideways = perpendicular to the interior direction.
         double sideX = -direction.z();
@@ -1121,6 +1185,13 @@ public final class GameConfig {
     // It does NOT fix the file on disk — it only fixes the values in
     // memory for this run, so a bad edit cannot crash a match. The
     // file itself should be corrected by hand (see docs/CONFIG.md).
+    private static double clampRange(double value, double min, double max) {
+        if (!Double.isFinite(value)) {
+            return min;
+        }
+        return Math.min(max, Math.max(min, value));
+    }
+
     public void clampToSaneRanges() {
         if (timerMinutes < 1) {
             timerMinutes = 1;
@@ -1230,9 +1301,28 @@ public final class GameConfig {
         if (penInteriorOffset < 0.75) {
             penInteriorOffset = 0.75;
         }
-        if (penInteriorOffset > 4) {
-            penInteriorOffset = 4;
+        if (penInteriorOffset > 1.25) {
+            penInteriorOffset = 1.25;
         }
+        if (taskMaxWorkers < 1) {
+            taskMaxWorkers = 1;
+        }
+        if (taskMaxWorkers > 4) {
+            taskMaxWorkers = 4;
+        }
+        if (taskFarmerRegressHits < 1) {
+            taskFarmerRegressHits = 1;
+        }
+        if (taskFarmerRegressCooldownSeconds < 0) {
+            taskFarmerRegressCooldownSeconds = 0;
+        }
+        if (taskFarmerRegressCooldownSeconds > 120) {
+            taskFarmerRegressCooldownSeconds = 120;
+        }
+        aimPromptRange = clampRange(aimPromptRange, 2.0, 8.0);
+        rescueRange = clampRange(rescueRange, 1.5, 6.0);
+        farmerGrabRange = clampRange(farmerGrabRange, 1.0, 6.0);
+        maxBlockBreakReach = clampRange(maxBlockBreakReach, 3.0, 8.0);
         if (penGateOpenSeconds < 1) {
             penGateOpenSeconds = 1;
         }

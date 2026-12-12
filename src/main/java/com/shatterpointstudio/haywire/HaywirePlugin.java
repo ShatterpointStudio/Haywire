@@ -316,17 +316,23 @@ public class HaywirePlugin extends JavaPlugin {
                 HaywireClickInteraction.Drop.CODEC);
         HaywireClickInteraction.setHandlers(worldBridge::clickGrab, worldBridge::clickDrop, log);
 
-        // Task signs + pen gate: F on a sign is one skill-check
-        // press (deduped against the F input action in
-        // WorldBridge); F on the gate deliberately does nothing
-        // (rescue is the 5-second hold). See HaywireTaskInteraction.
+        // Task signs + pen gate: right-click a sign starts
+        // working it (animal) / messes it up (farmer); F on a
+        // sign is one skill-check press while working (deduped
+        // against the F input action in WorldBridge); F on the
+        // gate deliberately does nothing (rescue is the hold,
+        // aimed at the gate). See HaywireTaskInteraction.
         getCodecRegistry(Interaction.CODEC).register(
                 HaywireTaskInteraction.TaskUse.ID, HaywireTaskInteraction.TaskUse.class,
                 HaywireTaskInteraction.TaskUse.CODEC);
         getCodecRegistry(Interaction.CODEC).register(
                 HaywireTaskInteraction.PenUse.ID, HaywireTaskInteraction.PenUse.class,
                 HaywireTaskInteraction.PenUse.CODEC);
-        HaywireTaskInteraction.setHandlers(worldBridge::pressFromStationUse, log);
+        getCodecRegistry(Interaction.CODEC).register(
+                HaywireTaskInteraction.TaskActivate.ID, HaywireTaskInteraction.TaskActivate.class,
+                HaywireTaskInteraction.TaskActivate.CODEC);
+        HaywireTaskInteraction.setHandlers(worldBridge::pressFromStationUse,
+                worldBridge::activateFromStationRightClick, log);
 
         // Physical setup: placing a pen gate / task sign
         // registers the coop / station (lobby only). See
@@ -335,9 +341,11 @@ public class HaywirePlugin extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(
                 new SetupPlacementSystem(game, gameConfigFile, log));
 
-        // Capped block-break diagnostic near the animal pad
-        // (Alayna, 2026-12-11: random blocks breaking there).
-        // Observe-only; see BreakBlockDiagnosticSystem.
+        // Block-break guard + capped diagnostic (Alayna,
+        // 2026-12-11: offset blocks breaking around the pad):
+        // during a match, breaks landing implausibly far from
+        // the player are cancelled; setup building outside a
+        // match is untouched. See BreakBlockDiagnosticSystem.
         getEntityStoreRegistry().registerSystem(
                 new BreakBlockDiagnosticSystem(game, log));
 

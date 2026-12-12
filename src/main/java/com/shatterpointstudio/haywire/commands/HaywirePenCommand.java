@@ -186,15 +186,14 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         GameConfig config = game.getGameConfig();
         CommandReplies.reply(context, "Haywire coop: " + formatPosition(config.penX, config.penY, config.penZ)
                 + (config.penSet ? " — SET" : " — NOT SET (the farmer can grab but cannot pen)")
-                + " (pen-arrival radius " + config.penRadius + " blocks, gate prompt/rescue radius " + config.penGatePromptRadius + " blocks).");
+                + " (pen-arrival radius " + config.penRadius + " blocks, rescue aim range " + config.rescueRange + " blocks).");
         CommandReplies.reply(context, "  lobby state: " + game.getState()
                 + ". Set the coop with /haywirepen set, standing on open ground where the coop should be.");
         if (config.hasPenGateDirection()) {
             org.joml.Vector3d interior = config.penInteriorPosition(0);
             CommandReplies.reply(context, "  pen gate: placed, yaw " + config.penGateYawDegrees
                     + " — penned animals sit inside at " + formatPosition(interior)
-                    + ", and the gate opens for " + config.penGateOpenSeconds
-                    + "s on rescue. Wrong side? /haywirepen flip.");
+                    + ", and the gate stays open (walk-through) on rescue until a new chicken is penned. Wrong side? /haywirepen flip.");
         } else if (config.penSet) {
             CommandReplies.reply(context, "  pen gate: no placed gate known — penned animals go to the coop point "
                     + "itself and no gate opens. Place one with /haywirepen gate in the lobby.");
@@ -268,7 +267,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         if (game.testPenAnimal(target)) {
             CommandReplies.reply(context, "Haywire: dummy '" + target + "' was penned (TEST). "
                     + game.getPenManager().pennedCount() + "/" + game.getPenManager().animalCount()
-                    + " animals penned. Now stand at the coop and hold F for "
+                    + " animals penned. Now aim at the gate and hold F for "
                     + game.getGameConfig().rescueHoldSeconds + " seconds to rescue them!");
         } else {
             CommandReplies.reply(context, "Haywire: could not pen dummy '" + target + "' — try again.");

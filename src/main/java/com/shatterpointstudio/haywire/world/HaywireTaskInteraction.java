@@ -25,8 +25,14 @@ import java.util.function.Consumer;
 // below — the same custom-interaction pattern as the
 // farmer's mouse clicks (HaywireClickInteraction).
 //
-// TASK SIGN: Use counts as ONE skill-check press, exactly
-// like pressing F standing at the station. Careful: F is
+// TASK SIGN, right-click (Secondary, Haywire_TaskActivate):
+// START working the station (animal) or mess it up (farmer),
+// DbD-style (Alayna, 2026-12-11). Aiming at the sign is what
+// fires it — that is the point: activatable things respond
+// to pointing at them, not to standing near them.
+//
+// TASK SIGN, F (Use): counts as ONE skill-check press while
+// working the station. Careful: F is
 // both the vanilla Use key AND the Haywire_Press input
 // action, so one physical press can fire BOTH paths.
 // WorldBridge dedupes task presses per player (a second
@@ -47,14 +53,18 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
     // HaywirePlugin. Static because the engine creates
     // interaction instances itself from the asset JSON.
     private static volatile BiConsumer<UUID, Integer> taskUseHandler;
+    private static volatile BiConsumer<UUID, Integer> taskActivateHandler;
     private static volatile Consumer<String> log = message -> { };
     private static int taskUsesLogged = 0;
 
     protected HaywireTaskInteraction() {
     }
 
-    public static void setHandlers(BiConsumer<UUID, Integer> taskUse, Consumer<String> logger) {
+    public static void setHandlers(BiConsumer<UUID, Integer> taskUse,
+                                   BiConsumer<UUID, Integer> taskActivate,
+                                   Consumer<String> logger) {
         taskUseHandler = taskUse;
+        taskActivateHandler = taskActivate;
         if (logger != null) {
             log = logger;
         }
@@ -87,21 +97,27 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
         }
         Store<EntityStore> store = ref.getStore();
         PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
-        if (playerRef == null || taskUseHandler == null) {
+        if (playerRef == null) {
             return;
         }
         UUID playerId = playerRef.getUuid();
         int stationIndex = stationIndexOf(context);
+        boolean activate = this instanceof TaskActivate;
+        BiConsumer<UUID, Integer> handler = activate ? taskActivateHandler : taskUseHandler;
+        if (handler == null) {
+            return;
+        }
         if (taskUsesLogged < 5) {
             taskUsesLogged++;
-            log.accept("Haywire: task sign Use seen #" + taskUsesLogged + " from "
+            log.accept("Haywire: task sign " + (activate ? "right-click" : "Use")
+                    + " seen #" + taskUsesLogged + " from "
                     + playerRef.getUsername() + " (station " + stationIndex + ").");
         }
         store.getExternalData().getWorld().execute(() -> {
             try {
-                taskUseHandler.accept(playerId, stationIndex);
+                handler.accept(playerId, stationIndex);
             } catch (RuntimeException error) {
-                log.accept("Haywire: a task sign Use could not be handled: " + error);
+                log.accept("Haywire: a task sign interaction could not be handled: " + error);
             }
         });
     }
@@ -119,6 +135,17 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
                 .build();
 
         public TaskUse() {
+        }
+    }
+
+    // Right-click on a task sign: start working / mess it up.
+    public static final class TaskActivate extends HaywireTaskInteraction {
+        public static final String ID = "Haywire_TaskActivate";
+        public static final BuilderCodec<TaskActivate> CODEC = BuilderCodec
+                .builder(TaskActivate.class, TaskActivate::new, SimpleInstantInteraction.CODEC)
+                .build();
+
+        public TaskActivate() {
         }
     }
 

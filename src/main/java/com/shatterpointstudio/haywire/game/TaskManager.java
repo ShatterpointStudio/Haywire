@@ -4,7 +4,7 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,82 +17,66 @@ import java.util.function.Consumer;
 // about Hytale. Players are String ids, stations are positions
 // from the config, and time is counted in ticks (one tick = one
 // second, driven by HaywireGame.tickOneSecond). The world side
-// (WorldBridge) tells this class who is standing where and when
-// someone presses, and this class hands back TaskEvents for the
-// world side to turn into chat messages. Keeping it pure means the
-// test harness can play whole matches against it without a server.
+// (WorldBridge) tells this class who right-clicked a sign, who
+// walked away and when someone presses, and this class hands
+// back TaskEvents for the world side to turn into chat/HUD.
+// Keeping it pure means the test harness can play whole matches
+// against it without a server.
 //
-// THE V1 TASK, from the finalised plan:
-//   - One task type only: a Dead by Daylight-style timed press.
-//   - A station needs TaskHitsToComplete good hits (3 by default).
-//   - A good hit adds progress; a MISS loses a little progress
-//     (one hit, never below 0) and makes noise that alerts the
-//     farmer. A completed station cannot be redone. Farmer repair
-//     is POST-V1 — there is no repair code here, on purpose.
-//   - Each completed station adds 1 to the damage meter. When the
-//     completed count reaches the number needed for this lobby
-//     size, the meter is full. The gates are NOT built here — the
-//     meter-full event only means the meter condition is met.
-//
-// HOW THE TIMED PRESS WORKS IN V1 (read this before changing it):
-// The timing is shown ON SCREEN now (see WorldBridge / HaywireHud:
-// a "PRESS NOW!" prompt and a damage-meter number), with the same
-// chat prompt alongside it as a fallback. While an animal stands
-// at an active station, that station runs a cycle: it waits
-// WINDOW_IDLE_TICKS seconds (3), then opens a PRESS NOW window for
-// WINDOW_OPEN_TICKS seconds (2) and tells the animals working on
-// it — on screen AND in chat. Pressing while the window is open
-// is a GOOD hit; pressing while it is closed is a MISS. A press
-// (good or miss) closes the window and the cycle starts again.
-// A window nobody presses closes on its own and sends a
-// WINDOW_CLOSED event, so the on-screen prompt is hidden again.
-// That is a real timed press — the window really does open and
-// close on a clock — shown on screen instead of only in chat.
-// The logic below (window open / closed, hits, misses) is written
-// so the display can plug into the same press() call.
+// THE TASK, DbD-style (Alayna, 2026-12-11):
+//   - Right-click a station sign to START working on it. Then
+//     PRESS NOW skill-check windows open for you: press F in
+//     the window for a good hit. 3 good hits (config) finish
+//     the station. A miss loses one hit (never below 0) and
+//     makes noise that alerts the farmer.
+//   - Leave and come back: progress STAYS on the station.
+//     Walking away frees your worker slot; right-click again
+//     later to resume where the station left off.
+//   - Two animals can work one station at the same time
+//     (config TaskMaxWorkers, default 2), like Dead by
+//     Daylight generators. Progress is SHARED, but each
+//     worker gets their OWN skill-check windows, staggered so
+//     they do not open in the same second. A third animal is
+//     told the station is full. One animal cannot work two
+//     stations at once.
+//   - The farmer can mess a station up while nobody is working
+//     it: right-click it to knock hits off (config
+//     TaskFarmerRegressHits, default 1), with a per-station
+//     cooldown (default 10s). A completed station is safe.
+//   - Each completed station adds 1 to the damage meter. When
+//     the completed count reaches the number needed for this
+//     lobby size, the meter is full and the exit gates become
+//     ready (gates themselves are a later piece).
 //
 // SCALING — which stations are live this match:
-// Up to MAX_STATIONS (6) stations can be defined in the config
-// (see GameConfig TaskStation1..6). At match start, activate()
-// takes the first N defined stations, where N is the scaling
-// table for this lobby size (3-4 animals: 4 stations, need 3;
-// 5-6: 5, need 4; 7-8: 6, need 5). The rest stay INACTIVE that
-// match — an animal standing at one is told it is not active.
-// If FEWER stations are defined than the table wants, the match
-// still starts with what exists (and the log says so loudly):
-// refusing to start would block every test until all 6 stations
-// are placed, and the meter-full number is still the table's
-// number — so with too few stations the meter can never fill.
-// That is a setup problem, not a crash: define all 6 stations.
+// Up to MAX_STATIONS (6) stations can be defined in the config.
+// At match start, activate() takes the first N defined
+// stations, where N is the scaling table for this lobby size
+// (3-4 animals: 4 stations, need 3; 5-6: 5, need 4; 7-8: 6,
+// need 5). The rest stay INACTIVE that match. If FEWER
+// stations are defined than the table wants, the match still
+// starts with what exists (and the log says so loudly).
 //
 // POINTS:
-// A completed station banks PointsPerTask (50) to the animal who
-// landed the finishing hit, immediately — bank-as-you-go, as the
-// plan says. Points live in a per-match map, cleared by the next
-// activate(). The end-screen recap is a later piece; it will
-// read pointsSnapshot(). Dummies never get here: HaywireGame
-// refuses dummy presses before they reach this class, and
-// WorldBridge never reports a dummy standing at a station.
+// A completed station banks PointsPerTask (50) to the animal
+// who landed the finishing hit, immediately. Points live in a
+// per-match map, cleared by the next activate(). Dummies never
+// get here: HaywireGame refuses dummy actions before they
+// reach this class.
 //
 // THREADING:
 // Every method here is synchronized. The tick runs on the timer
-// thread, presses come from command / event threads, and station
-// presence is updated by the world poll — all three can happen at
-// once, and a half-updated station would be a confusing bug.
+// thread, presses/right-clicks come from event threads, and
+// the world poll reports who walked away — all three can
+// happen at once, and a half-updated station would be a
+// confusing bug.
 public final class TaskManager {
 
-    // How many stations can be defined at most: 6, the number the
-    // scaling table wants for the biggest lobby (7-8 animals).
-    // GameConfig has six TaskStation slots to match — if one of
-    // these two numbers ever changes, change the other too.
     public static final int MAX_STATIONS = 6;
 
-    // Suggested flavour names for stations, in slot order. The
-    // setup command (/haywiretask add) uses these as the automatic
-    // name when the operator does not give one — they are the
-    // examples from the plan, so a test farm can be built without
-    // inventing names. An operator can always give their own name
-    // with --name= instead.
+    // Suggested flavour names for stations, in slot order (the
+    // plan's examples). /haywiretask add uses these when the
+    // operator does not give a name with --name=.
     public static final String[] DEFAULT_NAMES = {
             "rusty barn latch",
             "chew through hay rope",
@@ -103,87 +87,71 @@ public final class TaskManager {
             "scratch under fence"
     };
 
-    // The skill-check cycle, in ticks (seconds). A station waits
-    // this long after work starts (or after a press) before the
-    // window opens, and the window then stays open this long.
-    // 3 idle + 2 open means a press is possible about every 5
-    // seconds per station — fast enough to feel responsive, slow
-    // enough that the chat prompt can be read. These are constants,
-    // not config: changing the feel of the skill-check is a code
-    // decision for now, not a server-owner tweak.
+    // The skill-check cycle, in ticks (seconds), per worker:
+    // wait this long after starting (or after a press) before
+    // the window opens, and the window stays open this long.
     public static final int WINDOW_IDLE_TICKS = 3;
     public static final int WINDOW_OPEN_TICKS = 2;
 
-    // What a press did. WorldBridge turns each one into the right
-    // chat message for the player who pressed.
+    // What a press did. WorldBridge turns each one into the
+    // right chat message for the player who pressed.
     public enum PressOutcome {
-        // The window was open: a good hit. hits is the station's
-        // new hit count; the station may also have completed.
-        GOOD_HIT,
-        // The window was open and this hit finished the station.
-        // The animal earned PointsPerTask, banked immediately.
-        COMPLETED,
-        // The window was open, this hit finished the station, and
-        // that filled the damage meter. Same as COMPLETED, plus
-        // the meter is now full.
-        METER_FULL,
-        // The window was closed: a miss. The station lost one hit
-        // (never below 0) and the farmer was alerted.
-        MISS,
-        // This press was ignored because the player pressed twice
-        // in the same tick (faster than the clock can tell apart).
-        // No penalty, no message — the first press already counted.
-        TOO_SOON,
-        // The player is not standing at any active station.
-        NOT_AT_STATION,
-        // The player is standing at a station that is not active
-        // in this match (defined, but beyond the scaling table).
-        STATION_INACTIVE,
-        // The station is already finished — completed stations
-        // cannot be redone in V1.
-        STATION_COMPLETED,
-        // The match is not PLAYING, so tasks are locked (LOBBY,
-        // SCRAMBLE, or after the match ended). No penalty.
-        NOT_PLAYING,
-        // The presser is the farmer — only animals do tasks.
-        FARMER,
-        // The presser is penned — penned animals wait for a rescue,
-        // they cannot do tasks.
-        PENNED,
-        // The presser is a test dummy — dummies do nothing
-        // in-game and earn no points, ever.
-        DUMMY,
-        // The presser is not an animal in this match.
-        NOT_IN_MATCH
+        GOOD_HIT, COMPLETED, METER_FULL, MISS, TOO_SOON,
+        NOT_AT_STATION, STATION_INACTIVE, STATION_COMPLETED,
+        NOT_PLAYING, FARMER, PENNED, DUMMY, NOT_IN_MATCH
     }
 
-    // What press() returns: the outcome, plus the numbers the chat
-    // message needs. stationName is "" when there is no station
-    // (NOT_AT_STATION). points is the points just earned (0 except
-    // on COMPLETED / METER_FULL). completed / needed are the
-    // damage-meter numbers after this press.
     public record PressResult(PressOutcome outcome, int stationIndex, String stationName,
                               int hits, int hitsNeeded, int points,
                               int completed, int needed) {
     }
 
-    // What kind of task a station runs. V1 has exactly one:
-    // the timed press. Final release (Alayna, 2026-12-11):
-    // different task types, each with its own custom model,
-    // and interacting with the model triggers that type's
-    // minigame. Adding a type = a new value here + its press
-    // handling + its model id; station scaling does not change.
+    // What a right-click "start working" did.
+    public enum StartOutcome {
+        STARTED, ALREADY_WORKING, STATION_FULL, WORKING_ELSEWHERE,
+        STATION_INACTIVE, STATION_COMPLETED, NOT_FOUND,
+        NOT_PLAYING, FARMER, PENNED, CARRIED, DUMMY, NOT_IN_MATCH
+    }
+
+    public record StartResult(StartOutcome outcome, int stationIndex, String stationName,
+                              int hits, int hitsNeeded, int workerCount) {
+    }
+
+    // What a farmer right-click "mess it up" did.
+    public enum RegressOutcome {
+        REGRESSED, NO_PROGRESS, WORKERS_PRESENT, ON_COOLDOWN,
+        STATION_INACTIVE, STATION_COMPLETED, NOT_FOUND,
+        NOT_PLAYING, NOT_FARMER, DUMMY, NOT_IN_MATCH
+    }
+
+    public record RegressResult(RegressOutcome outcome, int stationIndex, String stationName,
+                                int hitsBefore, int hitsAfter, int hitsNeeded,
+                                int cooldownSecondsLeft) {
+    }
+
+    // What kind of task a station runs. V1: the timed press.
+    // Final release: different types, each with its own model.
     public enum TaskType {
         TIMED_PRESS
     }
 
-    // What WorldBridge needs to know about a station to draw it in
-    // chat and to check positions: its slot, its name, whether it
-    // is live this match, whether it is finished, and its hits.
-    // x / y / z are the station's position on the farm.
+    // What WorldBridge needs about a station. windowOpen means
+    // at least one worker's window is open right now.
     public record StationView(int index, String name, double x, double y, double z,
                               boolean active, boolean completed, int hits, int hitsNeeded,
-                              boolean windowOpen, TaskType type, boolean hasSign) {
+                              boolean windowOpen, TaskType type, boolean hasSign,
+                              int workerCount) {
+    }
+
+    // One worker's own skill-check cycle at a station.
+    private static final class Worker {
+        int phaseTicks;
+        boolean windowOpen;
+        long lastPressTick = -1;
+
+        Worker(int startPhaseTicks) {
+            this.phaseTicks = startPhaseTicks;
+        }
     }
 
     // One station's live state. name / x / y / z come from the
@@ -197,23 +165,12 @@ public final class TaskManager {
         boolean active;
         int hits;
         boolean completed;
-        // Who is standing at this station right now (player ids).
-        // Replaced whole by setWorkers() on every world poll.
-        Set<String> workers = new HashSet<>();
-        // Skill-check cycle: ticks since the current phase started,
-        // and whether the window is open right now. The cycle only
-        // advances while someone is working the station — an empty
-        // station sits idle with its window closed.
-        int phaseTicks;
-        boolean windowOpen;
-        // The last tick anyone pressed at this station. Two presses
-        // in the same tick are the same press to the clock — the
-        // second one is ignored instead of counted as a miss.
-        // (This is per-STATION, not per-player: two animals can
-        // work one station together, and the second animal
-        // pressing in the same second as the first must not be
-        // punished for a window the first press just closed.)
-        long lastPressTick = -1;
+        // Who is working this station right now (right-clicked
+        // and still here), in join order. Capped by config.
+        final Map<String, Worker> workers = new LinkedHashMap<>();
+        // Tick when the farmer last messed this station up, for
+        // the regress cooldown. -1 = never.
+        long lastRegressTick = -1;
 
         Station(int index, String name, double x, double y, double z) {
             this.index = index;
@@ -222,29 +179,24 @@ public final class TaskManager {
             this.y = y;
             this.z = z;
         }
+
+        boolean anyWindowOpen() {
+            for (Worker worker : workers.values()) {
+                if (worker.windowOpen) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     private final GameConfig config;
     private final Consumer<String> log;
-
-    // The stations defined in the config, in slot order. Empty
-    // until activate() runs at match start; cleared by reset().
     private final List<Station> stations = new ArrayList<>();
-
-    // How many completed stations fill the meter this match (the
-    // scaling table's "need" number), and how many are completed.
     private int needed;
     private int completedCount;
     private boolean meterFull;
-
-    // Points banked this match, player id -> points. Cleared by
-    // the next activate(). Only ever grows by PointsPerTask, on a
-    // completed station, for the animal who landed the last hit.
     private final Map<String, Integer> points = new HashMap<>();
-
-    // The match clock, in ticks (seconds) since activate(). Only
-    // used for the per-station double-press guard (each station
-    // keeps its own lastPressTick).
     private long tickCount;
 
     public TaskManager(GameConfig config, Consumer<String> log) {
@@ -253,9 +205,7 @@ public final class TaskManager {
     }
 
     // Match start: build the stations from the config and decide
-    // which ones are live. animalCount is the number of animals
-    // in this match (not counting the farmer). Points are cleared:
-    // a new match means a new points tally.
+    // which ones are live. Points are cleared for the new match.
     public synchronized void activate(int animalCount) {
         stations.clear();
         points.clear();
@@ -272,8 +222,6 @@ public final class TaskManager {
             org.joml.Vector3d at = config.taskStationPosition(slot);
             Station station = new Station(slot, config.taskStationName(slot),
                     at.x(), at.y(), at.z());
-            // Live stations are the FIRST N defined ones, in slot
-            // order. A station past N is defined but inactive.
             station.active = stations.size() < wantActive;
             stations.add(station);
         }
@@ -292,10 +240,8 @@ public final class TaskManager {
         }
     }
 
-    // Match end: forget the stations (their windows, hits and
-    // workers), but KEEP the points — the end screen (a later
-    // piece) still needs to read them after the match ends.
-    // The next activate() clears the points when a new match starts.
+    // Match end: forget the stations, KEEP the points for the
+    // end screen. The next activate() clears the points.
     public synchronized void reset() {
         stations.clear();
         needed = 0;
@@ -303,54 +249,45 @@ public final class TaskManager {
         meterFull = false;
     }
 
-    // A FULL reset: forget everything, points included. Used
-    // when the whole task system needs to start from nothing
-    // (for example, if a future piece adds a manual reset).
-    // NOTE: startLobby() deliberately does NOT call this — the
-    // points tally must survive the match end so the end screen
-    // can read it, and the next activate() clears it instead.
     public synchronized void resetAll() {
         reset();
         points.clear();
     }
 
-    // How many stations are defined in the config right now
-    // (regardless of whether a match is running).
     public synchronized int definedStationCount() {
         return config.definedTaskStationCount();
     }
 
-    // A read-only view of this match's stations, for the world
-    // side (position checks, chat messages) and for /haywiretask
-    // list. A copy, so callers cannot change a station by accident.
+    private StationView viewOf(Station station) {
+        return new StationView(station.index, station.name, station.x, station.y, station.z,
+                station.active, station.completed, station.hits,
+                config.taskHitsToComplete, station.anyWindowOpen(),
+                TaskType.TIMED_PRESS, config.taskStationHasSign(station.index),
+                station.workers.size());
+    }
+
     public synchronized List<StationView> stations() {
         List<StationView> views = new ArrayList<>();
         for (Station station : stations) {
-            views.add(new StationView(station.index, station.name, station.x, station.y, station.z,
-                    station.active, station.completed, station.hits,
-                    config.taskHitsToComplete, station.windowOpen,
-                    TaskType.TIMED_PRESS, config.taskStationHasSign(station.index)));
+            views.add(viewOf(station));
         }
         return views;
     }
 
-    // The station at this slot (1-based), or null if no station is
-    // defined there. Used by the world poll to find a station by
-    // the index it already knows.
     public synchronized StationView stationByIndex(int index) {
+        Station station = find(index);
+        return station == null ? null : viewOf(station);
+    }
+
+    private Station find(int index) {
         for (Station station : stations) {
             if (station.index == index) {
-                return new StationView(station.index, station.name, station.x, station.y, station.z,
-                        station.active, station.completed, station.hits,
-                        config.taskHitsToComplete, station.windowOpen,
-                        TaskType.TIMED_PRESS, config.taskStationHasSign(station.index));
+                return station;
             }
         }
         return null;
     }
 
-    // How many stations are completed, how many are needed, and
-    // whether the meter is full — the damage-meter numbers.
     public synchronized int completedCount() {
         return completedCount;
     }
@@ -363,8 +300,6 @@ public final class TaskManager {
         return meterFull;
     }
 
-    // Points one player has banked this match (0 if none), and the
-    // whole tally, for the end screen (a later piece).
     public synchronized int pointsFor(String playerId) {
         return points.getOrDefault(playerId, 0);
     }
@@ -373,13 +308,8 @@ public final class TaskManager {
         return Map.copyOf(points);
     }
 
-    // Bank points for a player right now, for something that is
-    // not a task — penning an animal (+PointsPerPen, banked by
-    // HaywireGame when a pen lands). The end screen (a later
-    // piece) reads the same tally, so pen points and task points
-    // live in one place. Dummies must never get here: the caller
-    // checks isDummy() first, exactly like pressTask() does for
-    // task points.
+    // Bank points for something that is not a task (penning).
+    // Dummies must never get here: the caller checks first.
     public synchronized void bankPoints(String playerId, int amount) {
         if (playerId == null || amount <= 0) {
             return;
@@ -387,84 +317,164 @@ public final class TaskManager {
         points.merge(playerId, amount, Integer::sum);
     }
 
-    // The world poll calls this once a second for every active
-    // station, with the players standing at it right now (possibly
-    // empty). The set is REPLACED whole — the poll is the truth
-    // about who is there, so a stale entry can never linger.
-    public synchronized void setWorkers(int stationIndex, Set<String> playerIds) {
+    // --- Working a station (right-click to start) ---
+
+    public synchronized boolean isWorking(String playerId) {
+        return workingStationIndex(playerId) > 0;
+    }
+
+    // Slot of the station this player is working, or -1.
+    public synchronized int workingStationIndex(String playerId) {
+        if (playerId == null) {
+            return -1;
+        }
         for (Station station : stations) {
-            if (station.index != stationIndex) {
-                continue;
+            if (station.workers.containsKey(playerId)) {
+                return station.index;
             }
-            boolean wasEmpty = station.workers.isEmpty();
-            station.workers = new HashSet<>(playerIds);
-            if (!station.workers.isEmpty() && wasEmpty && !station.completed) {
-                // Work just started: restart the cycle from idle,
-                // so the first window opens after the idle wait
-                // instead of instantly.
-                station.phaseTicks = 0;
-                station.windowOpen = false;
+        }
+        return -1;
+    }
+
+    public synchronized Set<String> workersOf(int stationIndex) {
+        Station station = find(stationIndex);
+        return station == null ? Set.of() : Set.copyOf(station.workers.keySet());
+    }
+
+    // Right-click start. HaywireGame has already checked role /
+    // state / dummy; this judges the station itself. The second
+    // worker's cycle is staggered by one tick so the two
+    // PRESS NOW windows do not land in the same second.
+    public synchronized StartResult startWork(String playerId, int stationIndex) {
+        Station station = find(stationIndex);
+        if (station == null) {
+            return new StartResult(StartOutcome.NOT_FOUND, stationIndex, "",
+                    0, config.taskHitsToComplete, 0);
+        }
+        StartResult base = new StartResult(StartOutcome.STARTED, station.index, station.name,
+                station.hits, config.taskHitsToComplete, station.workers.size());
+        if (!station.active) {
+            return withOutcome(base, StartOutcome.STATION_INACTIVE);
+        }
+        if (station.completed) {
+            return withOutcome(base, StartOutcome.STATION_COMPLETED);
+        }
+        if (station.workers.containsKey(playerId)) {
+            return withOutcome(base, StartOutcome.ALREADY_WORKING);
+        }
+        if (isWorking(playerId)) {
+            return withOutcome(base, StartOutcome.WORKING_ELSEWHERE);
+        }
+        if (station.workers.size() >= config.taskMaxWorkers) {
+            return withOutcome(base, StartOutcome.STATION_FULL);
+        }
+        int stagger = Math.min(station.workers.size(), WINDOW_IDLE_TICKS - 1);
+        station.workers.put(playerId, new Worker(stagger));
+        return new StartResult(StartOutcome.STARTED, station.index, station.name,
+                station.hits, config.taskHitsToComplete, station.workers.size());
+    }
+
+    private StartResult withOutcome(StartResult base, StartOutcome outcome) {
+        return new StartResult(outcome, base.stationIndex(), base.stationName(),
+                base.hits(), base.hitsNeeded(), base.workerCount());
+    }
+
+    // Stop working (walked away, grabbed, penned, match end).
+    // Progress stays on the station. Returns the slot left, -1.
+    public synchronized int stopWork(String playerId) {
+        if (playerId == null) {
+            return -1;
+        }
+        for (Station station : stations) {
+            if (station.workers.remove(playerId) != null) {
+                return station.index;
             }
-            if (station.workers.isEmpty()) {
-                // Nobody is working it any more: the window closes
-                // and the cycle resets, so the next animal starts
-                // from the idle wait again.
-                station.phaseTicks = 0;
-                station.windowOpen = false;
-            }
-            return;
+        }
+        return -1;
+    }
+
+    public synchronized void stopAllWorkers() {
+        for (Station station : stations) {
+            station.workers.clear();
         }
     }
 
-    // One second passes, in PLAYING only (HaywireGame only calls
-    // this while PLAYING — tasks are locked in every other state).
-    // Advances every worked station's skill-check cycle and returns
-    // the events the world side needs to show: a window opening
-    // (show the prompt) and a window closing unpressed (hide it).
+    // Farmer messes a station up (right-click while nobody is
+    // working it). Knocks hits off, starts the cooldown.
+    public synchronized RegressResult regress(int stationIndex) {
+        Station station = find(stationIndex);
+        if (station == null) {
+            return new RegressResult(RegressOutcome.NOT_FOUND, stationIndex, "",
+                    0, 0, config.taskHitsToComplete, 0);
+        }
+        int before = station.hits;
+        if (!station.active) {
+            return new RegressResult(RegressOutcome.STATION_INACTIVE, station.index, station.name,
+                    before, before, config.taskHitsToComplete, 0);
+        }
+        if (station.completed) {
+            return new RegressResult(RegressOutcome.STATION_COMPLETED, station.index, station.name,
+                    before, before, config.taskHitsToComplete, 0);
+        }
+        if (!station.workers.isEmpty()) {
+            return new RegressResult(RegressOutcome.WORKERS_PRESENT, station.index, station.name,
+                    before, before, config.taskHitsToComplete, 0);
+        }
+        if (before <= 0) {
+            return new RegressResult(RegressOutcome.NO_PROGRESS, station.index, station.name,
+                    before, before, config.taskHitsToComplete, 0);
+        }
+        long cooldown = config.taskFarmerRegressCooldownSeconds;
+        if (station.lastRegressTick >= 0 && tickCount - station.lastRegressTick < cooldown) {
+            int left = (int) (cooldown - (tickCount - station.lastRegressTick));
+            return new RegressResult(RegressOutcome.ON_COOLDOWN, station.index, station.name,
+                    before, before, config.taskHitsToComplete, left);
+        }
+        station.hits = Math.max(0, before - config.taskFarmerRegressHits);
+        station.lastRegressTick = tickCount;
+        return new RegressResult(RegressOutcome.REGRESSED, station.index, station.name,
+                before, station.hits, config.taskHitsToComplete, 0);
+    }
+
+    // One second passes, in PLAYING only. Advances every
+    // worker's own skill-check cycle; events name the worker.
     public synchronized List<TaskEvent> tick() {
         tickCount++;
         List<TaskEvent> events = new ArrayList<>();
         for (Station station : stations) {
-            if (!station.active || station.completed || station.workers.isEmpty()) {
+            if (!station.active || station.completed) {
                 continue;
             }
-            station.phaseTicks++;
-            if (!station.windowOpen && station.phaseTicks >= WINDOW_IDLE_TICKS) {
-                // The idle wait is over: the window opens.
-                station.windowOpen = true;
-                station.phaseTicks = 0;
-                events.add(TaskEvent.windowOpened(station.index, station.name,
-                        completedCount, needed));
-            } else if (station.windowOpen && station.phaseTicks >= WINDOW_OPEN_TICKS) {
-                // The window's time is up and nobody pressed: it
-                // closes with no penalty. A miss only happens when
-                // someone actually presses at the wrong moment.
-                // The event tells the world side to hide the
-                // on-screen prompt for this station's workers.
-                station.windowOpen = false;
-                station.phaseTicks = 0;
-                events.add(TaskEvent.windowClosed(station.index, station.name,
-                        completedCount, needed));
+            for (Map.Entry<String, Worker> entry : station.workers.entrySet()) {
+                Worker worker = entry.getValue();
+                worker.phaseTicks++;
+                if (!worker.windowOpen && worker.phaseTicks >= WINDOW_IDLE_TICKS) {
+                    worker.windowOpen = true;
+                    worker.phaseTicks = 0;
+                    events.add(TaskEvent.windowOpened(station.index, station.name,
+                            entry.getKey(), completedCount, needed, station.hits));
+                } else if (worker.windowOpen && worker.phaseTicks >= WINDOW_OPEN_TICKS) {
+                    // Unpressed window closes, no penalty.
+                    worker.windowOpen = false;
+                    worker.phaseTicks = 0;
+                    events.add(TaskEvent.windowClosed(station.index, station.name,
+                            entry.getKey(), completedCount, needed, station.hits));
+                }
             }
         }
         return events;
     }
 
-    // A player pressed the skill-check. Returns what happened, so
-    // the world side can message the player (and, on a miss, the
-    // farmer). The caller (HaywireGame) has already checked that
-    // the match is PLAYING, the presser is an animal in this match,
-    // and the presser is not a dummy — this method only judges
-    // the press against the station the player is working.
+    // A worker pressed F. Judged against THEIR OWN window.
+    // HaywireGame checked state/role/dummy already.
     public synchronized PressResult press(String playerId) {
-        // Which station is this player working? The first active
-        // one they are standing at. (A player can only stand at
-        // one station at a time — the zones do not overlap in any
-        // sane map, and if they did, the lowest slot wins.)
         Station at = null;
+        Worker worker = null;
         for (Station station : stations) {
-            if (station.workers.contains(playerId)) {
+            Worker found = station.workers.get(playerId);
+            if (found != null) {
                 at = station;
+                worker = found;
                 break;
             }
         }
@@ -480,44 +490,32 @@ public final class TaskManager {
             return new PressResult(PressOutcome.STATION_COMPLETED, at.index, at.name,
                     at.hits, config.taskHitsToComplete, 0, completedCount, needed);
         }
-        // Double-press guard: two presses at the same station in
-        // the same tick are the same press to the clock. Ignore the
-        // second one entirely — no hit, no miss, no penalty. This
-        // is per-STATION, not per-player: two animals can work one
-        // station together, and the second animal pressing in the
-        // same second as the first must not be punished for a
-        // window the first press just closed.
-        if (at.lastPressTick == tickCount) {
+        // Double-press guard, per worker: F is both vanilla Use
+        // and the Haywire_Press action, so one physical press
+        // can arrive twice. The second arrival in the same tick
+        // is ignored, never a miss. (A teammate's press is a
+        // different worker with their own window — no clash.)
+        if (worker.lastPressTick == tickCount) {
             return new PressResult(PressOutcome.TOO_SOON, at.index, at.name,
                     at.hits, config.taskHitsToComplete, 0, completedCount, needed);
         }
-        at.lastPressTick = tickCount;
-        // Judge the press against the window as it was BEFORE this
-        // press: read it first, THEN close the window and restart
-        // the cycle. (One press per window, good or bad — and
-        // reading the flag after closing it would make every press
-        // look like a miss, which is exactly the bug this order
-        // avoids. The test harness covers it: a press in an open
-        // window must come back GOOD_HIT.)
-        boolean wasWindowOpen = at.windowOpen;
-        at.windowOpen = false;
-        at.phaseTicks = 0;
+        worker.lastPressTick = tickCount;
+        boolean wasWindowOpen = worker.windowOpen;
+        worker.windowOpen = false;
+        worker.phaseTicks = 0;
         if (!wasWindowOpen) {
-            // MISS: pressed at the wrong moment. Lose one hit,
-            // never below 0, and the farmer hears the noise.
             at.hits = Math.max(0, at.hits - 1);
             return new PressResult(PressOutcome.MISS, at.index, at.name,
                     at.hits, config.taskHitsToComplete, 0, completedCount, needed);
         }
-        // GOOD HIT: one more hit towards finishing this station.
         at.hits++;
         if (at.hits < config.taskHitsToComplete) {
             return new PressResult(PressOutcome.GOOD_HIT, at.index, at.name,
                     at.hits, config.taskHitsToComplete, 0, completedCount, needed);
         }
-        // STATION COMPLETE: it cannot be redone, and the animal
-        // who landed the last hit banks PointsPerTask right now.
+        // Complete: everybody stops working it, finisher banks.
         at.completed = true;
+        at.workers.clear();
         completedCount++;
         int earned = config.pointsPerTask;
         points.merge(playerId, earned, Integer::sum);

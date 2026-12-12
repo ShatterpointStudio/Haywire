@@ -29,6 +29,7 @@ import com.hypixel.hytale.protocol.ClientCameraView;
 import com.hypixel.hytale.protocol.packets.camera.SetServerCamera;
 import com.hypixel.hytale.protocol.packets.interface_.EventTitleStyle;
 import com.shatterpointstudio.haywire.config.GameConfig;
+import com.shatterpointstudio.haywire.game.AimMath;
 import com.shatterpointstudio.haywire.game.CameraTracker;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
@@ -82,11 +83,11 @@ import java.util.function.Consumer;
 //      clean and nobody is left standing on the farm — or left
 //      as a chicken, or locked in third person, in the lobby.
 //      Dummies are skipped here too.
-//   4. TASKS (pollStations, once a second, plus pressForPlayer):
-//      watch where every animal is standing on the farm, tell the
-//      task system who is working on which station, show the
-//      damage meter in chat, and turn skill-check presses into
-//      game logic (see the honesty note below).
+//   4. TASKS (DbD-style, 2026-12-11): right-click a sign to
+//      start working it (activateFromStationRightClick), F for
+//      PRESS NOW windows, pollStations notices workers walking
+//      away (progress stays), pollAim shows aim-only prompts,
+//      and the farmer right-clicks a station to mess it up.
 //   5. PENS (pollPens, once a second, plus onPenEvents): watch
 //      the farmer carrying an animal into the coop (penning is
 //      automatic on arrival), watch free animals holding F at
@@ -147,7 +148,8 @@ import java.util.function.Consumer;
 //     plugin can make at a position. So the "glow" fallback in
 //     V1 is a chat message when an animal first gets close to an
 //     active station ("You found a task station: ..."), once per
-//     station per match. Same deal: a real glow is a later piece.
+//     station per match. (Superseded 2026-12-11 by aim-only
+//     HUD prompts — see pollAim. A real glow is a later piece.)
 //   - The OTHER verified interaction path, NOT used here, is a
 //     custom ChargingInteraction (EntitysRealm's HoldCharge):
 //     a block's JSON maps Use to a custom interaction type
@@ -180,8 +182,10 @@ import java.util.function.Consumer;
 //     up and right-click to set down — but right-click has no
 //     server event in normal play (see above), so V1 uses two
 //     more input actions instead, on the same proven pattern as
-//     the F-key press: Haywire_Pickup (Q) grabs the nearest free
-//     animal within grab range (3 blocks), and Haywire_Drop (G)
+//     the F-key press: Haywire_Pickup (Q) grabs the free animal
+//     the farmer is LOOKING directly at (FarmerGrabRange,
+//     default 3 — same look-at rule as left-click since
+//     2026-12-11), and Haywire_Drop (G)
 //     sets a carried animal down. Q is also the ONLY way to grab
 //     a dummy chicken: a dummy body is a prop entity, not a
 //     player, so a left-click on one never produces a Damage
@@ -196,8 +200,9 @@ import java.util.function.Consumer;
 //     no new mechanism was needed. Note F does double duty in
 //     V1: a tap is a task/struggle press, holding it at the
 //     coop is a rescue. The poll (pollPens) only counts a hold
-//     while the holder is a FREE animal standing in the coop's
-//     circle with someone penned — holding F anywhere else, or
+//     while the holder is a FREE animal AIMING at the gate
+//     within RescueRange with someone penned — holding F
+//     anywhere else, or
 //     as the farmer, or while carried, does nothing.
 //   - SPEEDS ARE EFFECTS, not a stat. There is no movement-speed
 //     stat in 0.8.0 (verified in the JAR: DefaultEntityStatTypes
@@ -270,7 +275,7 @@ public final class WorldBridge implements MatchListener {
 
     // Temporary under-construction sign BLOCKS at active task
     // stations (see StationMarkers), carrying the vanilla
-    // "BREAK IT [F]" crosshair prompt Alayna asked for.
+    // "RIGHT-CLICK TO BREAK IT" crosshair prompt.
     private final StationMarkers stationMarkers;
 
     // The pen gate block opener/closer (see PenGate), plus the
@@ -281,10 +286,22 @@ public final class WorldBridge implements MatchListener {
     // before they give up and go back to wandering), and which
     // animals are showing a HUD proximity prompt right now.
     private final PenGate penGate;
-    private int gateCloseCountdown = -1;
-    private int gateCloseDeferrals = 0;
     private final Map<String, Integer> escapingDummies = new HashMap<>();
-    private final Map<String, String> proximityPrompts = new HashMap<>();
+
+    // AIM STATE (Alayna, 2026-12-11): activatable prompts only
+    // show while POINTING at the thing. The aim poll (see
+    // pollAim) casts each player's server-side look ray at the
+    // signs/gate/chickens a few times a second and remembers
+    // what they are pointing at, so the prompt, the rescue
+    // hold and the farmer's right-click all agree. Standing
+    // near something shows nothing any more.
+    private final Map<String, Integer> aimingStation = new HashMap<>();
+    private final Set<String> aimingGate = new HashSet<>();
+    private final Map<String, String> aimingAnimal = new HashMap<>();
+    private final Map<String, String> aimPromptShown = new HashMap<>();
+    // Right-click dedupe: the farmer's entity Secondary and the
+    // sign's block Secondary can both fire for one click.
+    private final Map<String, Long> lastActivateMillis = new HashMap<>();
 
     // True when CarryRotationSystem (ECS, in-phase) is doing
     // the carry rotation sync; the 25 ms timer then skips its
@@ -316,20 +333,9 @@ public final class WorldBridge implements MatchListener {
     // re-queued every second. Cleared when a match starts and ends.
     private final Map<String, RolePreference> lastPad = new HashMap<>();
 
-    // Player UUID string -> the task station slot (1-6) they were
-    // standing at last poll, or null when they were at no station.
-    // Remembered for the same reason as lastPad: so an animal gets
-    // one "you found a station" message when they arrive, and one
-    // "you left" message when they go, instead of one every second.
-    // Cleared when a match starts and ends.
-    private final Map<String, Integer> lastStation = new HashMap<>();
-
-    // "playerId:stationIndex" pairs that already got their
-    // "you found a task station" message this match. A station's
-    // glow fallback message is sent ONCE per animal per station
-    // per match — walking away and back must not repeat it.
-    // Cleared when a match starts and ends.
-    private final Set<String> foundStations = new HashSet<>();
+    // Task workers are tracked by TaskManager (right-click to
+    // start, DbD-style); this class only reports who walked
+    // away (pollStations) and who is pointing where (pollAim).
 
     // Player UUID string -> that player's on-screen HUD (see
     // HaywireHud). One HUD per real player, added at scramble
@@ -488,8 +494,8 @@ public final class WorldBridge implements MatchListener {
         stationMarkers.clearAll();
         // Shutdown safety net: never leave the pen gate hanging
         // open (or a dummy mid-escape) after the plugin stops.
-        gateCloseCountdown = -1;
         escapingDummies.clear();
+        clearAimState();
         penGate.close(stationMarkerWorld(null), config);
     }
 
@@ -639,201 +645,265 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
-    // Check every online animal against the task stations. Called
-    // once a second by the tick (HaywirePlugin), after pollPads.
-    // Does nothing unless the match is PLAYING — stations are
-    // locked in LOBBY and during the SCRAMBLE, and there is nobody
-    // working on them after the match ends.
-    //
-    // WHAT IT DOES, in order:
-    //   1. For each real animal in this match, find the active
-    //      station they are standing in (if any), using the same
-    //      circle maths as the pads (PadZone.contains) with
-    //      TaskStationRadius. Only ACTIVE stations count — an
-    //      animal at an inactive station is not working on it.
-    //   2. Tell the animal once when they arrive at a station
-    //      (the glow fallback: "You found a task station..."),
-    //      and once when they leave it.
-    //   3. Hand the whole workers map to the TaskManager, so its
-    //      skill-check windows only run while someone is actually
-    //      working a station.
-    //
-    // The farmer is never a worker: they cannot do tasks, so their
-    // position is not checked here at all. Dummies have no
-    // PlayerRef, so they never appear in this poll either.
+    // Worker presence, once a second in PLAYING. Working a
+    // station is now an explicit right-click (DbD-style,
+    // Alayna 2026-12-11), so this poll no longer decides who
+    // is working from where they stand — it only notices when
+    // a worker WALKS AWAY (or is grabbed/penned/offline):
+    // their slot frees, the station keeps its progress, and
+    // they can right-click again later to resume. A small
+    // hysteresis (radius + 0.75) stops edge jitter ending work.
     public void pollStations() {
-        // SCRAMBLE too, for the proximity prompt only: signs go
-        // up at scramble so animals can find stations, and
-        // Alayna saw the gate prompt but not the task prompt —
-        // this poll returning during SCRAMBLE was why. Workers
-        // / skill-check windows still only run in PLAYING.
-        if (game.getState() != GameState.PLAYING
-                && game.getState() != GameState.SCRAMBLE) {
+        if (game.getState() != GameState.PLAYING) {
             return;
         }
-        boolean playing = game.getState() == GameState.PLAYING;
         Universe universe = Universe.get();
         if (universe == null) {
             return;
         }
-        // Stations live on the farm. If FarmWorld names a world,
-        // only players in that world can be working a station;
-        // if it is empty, the farm is wherever the player is
-        // (same fallback as the farm teleport).
         World farmWorld = resolveFarmWorld(config, log);
-        // Workers per station slot, rebuilt from scratch every
-        // poll: the poll is the truth about who is where.
-        Map<Integer, Set<String>> workers = new HashMap<>();
         for (TaskManager.StationView station : game.getTaskManager().stations()) {
-            if (station.active()) {
-                workers.put(station.index(), new HashSet<>());
-            }
-        }
-        for (PlayerRef playerRef : universe.getPlayers()) {
-            if (!playing) {
-                break;
-            }
-            if (playerRef == null) {
-                continue;
-            }
-            String playerId = playerRef.getUuid().toString();
-            if (!game.getAnimalIds().contains(playerId) || game.isDummy(playerId)) {
-                continue;
-            }
-            World playerWorld = universe.getWorld(playerRef.getWorldUuid());
-            if (playerWorld == null) {
-                stepOffStation(playerId);
-                continue;
-            }
-            if (farmWorld != null && !playerWorld.getName().equals(farmWorld.getName())) {
-                // Not on the farm: if they were working a station,
-                // they have effectively stepped off it.
-                stepOffStation(playerId);
-                continue;
-            }
-            org.joml.Vector3d position = playerRef.getTransform().getPosition();
-            Integer stationNow = stationAt(position.x(), position.z());
-            Integer stationBefore = lastStation.get(playerId);
-            if (stationNow != null && stationNow.equals(stationBefore)) {
-                // No change: still working the same station.
-                workers.get(stationNow).add(playerId);
-                continue;
-            }
-            if (stationBefore != null) {
-                TaskManager.StationView before = game.getTaskManager().stationByIndex(stationBefore);
-                if (before != null) {
-                    sendChat(playerRef, "Haywire: you left \"" + before.name() + "\".");
+            for (String workerId : game.getTaskManager().workersOf(station.index())) {
+                PlayerRef workerRef = playerRefOf(workerId);
+                boolean gone = workerRef == null
+                        || game.getPenManager().stateOf(workerId) != PenManager.AnimalState.FREE;
+                if (!gone && farmWorld != null) {
+                    World playerWorld = universe.getWorld(workerRef.getWorldUuid());
+                    gone = playerWorld == null
+                            || !playerWorld.getName().equals(farmWorld.getName());
                 }
-                lastStation.remove(playerId);
-                // Walking away closes the prompt too: the window
-                // may still be open, but this player is not
-                // working the station any more.
-                hideHudPrompt(playerRef);
-            }
-            if (stationNow == null) {
-                continue;
-            }
-            lastStation.put(playerId, stationNow);
-            workers.get(stationNow).add(playerId);
-            TaskManager.StationView view = game.getTaskManager().stationByIndex(stationNow);
-            if (view == null) {
-                continue;
-            }
-            // The glow fallback (see the honesty note at the top
-            // of this file): there is no verified glow call in
-            // 0.8.0, so the first time an animal gets close to a
-            // station this match, chat tells them what it is and
-            // how the skill-check works. Once per animal per
-            // station per match — walking away and back does not
-            // repeat it.
-            String foundKey = playerId + ":" + stationNow;
-            if (foundStations.add(foundKey)) {
-                log.accept("Haywire: player " + playerRef.getUsername() + " found task station "
-                        + stationNow + " \"" + view.name() + "\".");
-                sendChat(playerRef, "Haywire: you found a task station — \"" + view.name() + "\"! "
-                        + "Stand here and wait for the PRESS NOW! prompt, then press F "
-                        + "(or type /haywirepress) at the right moment. "
-                        + view.hitsNeeded() + " good hits finish it.");
-            } else {
-                sendChat(playerRef, "Haywire: you are working on \"" + view.name() + "\" ("
-                        + view.hits() + "/" + view.hitsNeeded() + " hits).");
-            }
-        }
-        // Animal proximity prompt: a FREE animal standing at an
-        // active, unfinished station sees "BREAK IT [F]" on the
-        // HUD (see showProximityPrompt). While the skill-check
-        // window is open, PRESS NOW! owns the element instead.
-        for (PlayerRef playerRef : universe.getPlayers()) {
-            if (playerRef == null) {
-                continue;
-            }
-            String playerId = playerRef.getUuid().toString();
-            if (!game.getAnimalIds().contains(playerId) || game.isDummy(playerId)) {
-                continue;
-            }
-            World playerWorld = universe.getWorld(playerRef.getWorldUuid());
-            if (farmWorld != null && (playerWorld == null
-                    || !playerWorld.getName().equals(farmWorld.getName()))) {
-                if (!"rescue".equals(proximityPrompts.get(playerId))) {
-                    hideProximityPrompt(playerRef, "task");
+                if (!gone) {
+                    org.joml.Vector3d position = workerRef.getTransform().getPosition();
+                    double dx = position.x() - station.x();
+                    double dz = position.z() - station.z();
+                    double leaveRadius = config.taskStationRadius + 0.75;
+                    gone = dx * dx + dz * dz > leaveRadius * leaveRadius;
                 }
-                continue;
+                if (gone) {
+                    game.stopTaskWork(workerId);
+                    if (workerRef != null) {
+                        hideHudPrompt(workerRef);
+                        sendChat(workerRef, "Haywire: you left \"" + station.name()
+                                + "\" — its progress stays (" + station.hits() + "/"
+                                + station.hitsNeeded() + " hits). Right-click the sign to resume.");
+                    }
+                }
             }
-            org.joml.Vector3d position = playerRef.getTransform().getPosition();
-            // Prompt radius is a block wider than the work
-            // circle, so approaching the sign shows the prompt
-            // before the animal is exactly on the station point.
-            Integer stationNow = stationAt(position.x(), position.z(),
-                    config.taskStationRadius + 1.0);
-            TaskManager.StationView view = stationNow == null ? null
-                    : game.getTaskManager().stationByIndex(stationNow);
-            boolean free = game.getPenManager().stateOf(playerId)
-                    == PenManager.AnimalState.FREE;
-            if (view != null && free && !view.completed() && !view.windowOpen()) {
-                showProximityPrompt(playerRef, "task", "BREAK IT [F]",
-                        playing ? view.name() + " — press F when PRESS NOW! shows"
-                                : view.name() + " — tasks unlock when the farmer is released");
-            } else if (!"rescue".equals(proximityPrompts.get(playerId))) {
-                hideProximityPrompt(playerRef, "task");
-            }
-        }
-        // Hand the workers to the task system, including the empty
-        // sets: a station with no workers stops its skill-check
-        // cycle until someone comes back.
-        for (Map.Entry<Integer, Set<String>> entry : workers.entrySet()) {
-            game.getTaskManager().setWorkers(entry.getKey(), entry.getValue());
         }
     }
 
-    // Which ACTIVE station (if any) is the point (x, z) standing
-    // in? Stations are checked in slot order, lowest first — the
-    // same "first match wins" rule as the pads, for the same
-    // reason (zones should never overlap, but if they do, the
-    // answer must not flip randomly).
-    private Integer stationAt(double x, double z) {
-        return stationAt(x, z, config.taskStationRadius);
+    private void clearAimState() {
+        aimingStation.clear();
+        aimingGate.clear();
+        aimingAnimal.clear();
+        aimPromptShown.clear();
+        lastActivateMillis.clear();
     }
 
-    private Integer stationAt(double x, double z, double radius) {
+    // AIM POLL — a few times a second (from carryTick) in
+    // SCRAMBLE and PLAYING. For every real player in the
+    // match, cast their look ray (head position + head
+    // direction, read on their world thread) at the things
+    // they can interact with, and show the HUD aim prompt
+    // ONLY for the thing they are pointing at (Alayna,
+    // 2026-12-11). This is the third-person fix: the server
+    // knows where the head points whatever the camera does,
+    // while the vanilla hover prompt depends on the client
+    // crosshair ray that morphed chickens could not land.
+    // Boxes are generous (see AimMath) so pointing feels fair.
+    public void pollAim() {
+        GameState state = game.getState();
+        if (state != GameState.PLAYING && state != GameState.SCRAMBLE) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        for (PlayerRef playerRef : matchPlayerRefs()) {
+            String playerId = playerRef.getUuid().toString();
+            World world = universe.getWorld(playerRef.getWorldUuid());
+            if (world == null) {
+                continue;
+            }
+            world.execute(() -> {
+                try {
+                    updateAimFor(playerRef, playerId);
+                } catch (RuntimeException error) {
+                    // A failed aim check just skips this tick.
+                }
+            });
+        }
+    }
+
+    // One player's aim, on their world thread.
+    private void updateAimFor(PlayerRef playerRef, String playerId) {
+        GameState state = game.getState();
+        if (state != GameState.PLAYING && state != GameState.SCRAMBLE) {
+            return;
+        }
+        Ref<EntityStore> ref = playerRef.getReference();
+        if (ref == null || !ref.isValid()) {
+            return;
+        }
+        Store<EntityStore> store = ref.getStore();
+        TransformComponent transform = store.getComponent(ref, TransformComponent.getComponentType());
+        HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
+        if (transform == null || head == null) {
+            return;
+        }
+        org.joml.Vector3d feet = transform.getPosition();
+        boolean isFarmer = playerId.equals(game.getFarmerId());
+        // Eye height: farmer human ~1.62, morphed chicken low.
+        double eyeY = feet.y() + (isFarmer ? 1.62 : 0.6);
+        org.joml.Vector3d look = head.getDirection();
+        double range = config.aimPromptRange;
+
+        Integer bestStation = null;
+        double bestStationHit = Double.MAX_VALUE;
         for (TaskManager.StationView station : game.getTaskManager().stations()) {
             if (!station.active()) {
                 continue;
             }
-            if (PadZone.contains(x, z, station.x(), station.z(), radius)) {
-                return station.index();
+            double hit = AimMath.rayBoxHit(feet.x(), eyeY, feet.z(),
+                    look.x(), look.y(), look.z(),
+                    station.x(), station.y() + 0.5, station.z(),
+                    0.9, 1.1, 0.9, range);
+            if (hit >= 0 && hit < bestStationHit) {
+                bestStationHit = hit;
+                bestStation = station.index();
             }
+        }
+        boolean atGate = false;
+        org.joml.Vector3d pen = config.penPosition();
+        if (pen != null) {
+            atGate = AimMath.isAimingAt(feet.x(), eyeY, feet.z(),
+                    look.x(), look.y(), look.z(),
+                    pen.x(), pen.y() + 0.7, pen.z(),
+                    0.9, 1.2, 0.9, Math.max(range, config.rescueRange));
+        }
+        String bestAnimal = null;
+        double bestAnimalHit = Double.MAX_VALUE;
+        if (isFarmer && state == GameState.PLAYING
+                && !game.getPenManager().isCarrying()) {
+            for (String animalId : game.getAnimalIds()) {
+                if (game.getPenManager().stateOf(animalId) != PenManager.AnimalState.FREE) {
+                    continue;
+                }
+                org.joml.Vector3d animalPos = game.isDummy(animalId)
+                        ? dummySpawner.bodyPosition(animalId) : playerPosition(animalId);
+                if (animalPos == null) {
+                    continue;
+                }
+                double hit = AimMath.rayBoxHit(feet.x(), eyeY, feet.z(),
+                        look.x(), look.y(), look.z(),
+                        animalPos.x(), animalPos.y() + 0.45, animalPos.z(),
+                        0.6, 0.6, 0.6, config.farmerGrabRange + 0.6);
+                if (hit >= 0 && hit < bestAnimalHit) {
+                    bestAnimalHit = hit;
+                    bestAnimal = animalId;
+                }
+            }
+        }
+        if (bestStation != null) {
+            aimingStation.put(playerId, bestStation);
+        } else {
+            aimingStation.remove(playerId);
+        }
+        if (atGate) {
+            aimingGate.add(playerId);
+        } else {
+            aimingGate.remove(playerId);
+        }
+        if (bestAnimal != null) {
+            aimingAnimal.put(playerId, bestAnimal);
+        } else {
+            aimingAnimal.remove(playerId);
+        }
+        String prompt = aimPromptText(playerId, isFarmer, state, bestStation, atGate, bestAnimal);
+        if (prompt == null) {
+            if (aimPromptShown.remove(playerId) != null) {
+                withHud(playerRef, HaywireHud::hideAimPrompt);
+            }
+        } else if (!prompt.equals(aimPromptShown.get(playerId))) {
+            aimPromptShown.put(playerId, prompt);
+            withHud(playerRef, hud -> hud.showAimPrompt(prompt));
+        }
+    }
+
+    // The prompt for what this player is pointing at, or null.
+    // Nearest relevant thing wins: a chicken to grab beats a
+    // station behind it; the gate beats a station for animals.
+    private String aimPromptText(String playerId, boolean isFarmer, GameState state,
+                                 Integer stationIndex, boolean atGate, String animalId) {
+        PenManager penManager = game.getPenManager();
+        if (isFarmer) {
+            if (state == GameState.PLAYING && animalId != null) {
+                return "Left-click to grab the chicken";
+            }
+            if (stationIndex != null) {
+                TaskManager.StationView view = game.getTaskManager().stationByIndex(stationIndex);
+                if (view == null || view.completed()) {
+                    return null;
+                }
+                if (state != GameState.PLAYING) {
+                    return stationLabel(view) + " — tasks unlock when you are released";
+                }
+                if (view.workerCount() > 0) {
+                    return stationLabel(view) + " — animals are working it (" + view.hits()
+                            + "/" + view.hitsNeeded() + " hits)";
+                }
+                if (view.hits() > 0) {
+                    return "Right-click to mess up: " + stationLabel(view)
+                            + " (" + view.hits() + "/" + view.hitsNeeded() + " hits)";
+                }
+                return stationLabel(view) + " — no progress to mess up yet";
+            }
+            return null;
+        }
+        // Animals: penned/carried get no aim prompt (struggle
+        // and rescue prompts are theirs, not this one).
+        if (penManager.stateOf(playerId) != PenManager.AnimalState.FREE) {
+            return null;
+        }
+        if (atGate && state == GameState.PLAYING && penManager.pennedCount() > 0) {
+            return "Hold F to rescue (" + penManager.pennedCount() + " penned) — hold for "
+                    + config.rescueHoldSeconds + " seconds";
+        }
+        if (stationIndex != null) {
+            TaskManager.StationView view = game.getTaskManager().stationByIndex(stationIndex);
+            if (view == null) {
+                return null;
+            }
+            if (view.completed()) {
+                return stationLabel(view) + " — already broken";
+            }
+            if (state != GameState.PLAYING) {
+                return stationLabel(view) + " — tasks unlock when the farmer is released";
+            }
+            if (game.getTaskManager().workingStationIndex(playerId) == stationIndex) {
+                return "Working: " + stationLabel(view) + " (" + view.hits() + "/"
+                        + view.hitsNeeded() + " hits) — press F when PRESS NOW! shows";
+            }
+            if (view.workerCount() >= config.taskMaxWorkers) {
+                return stationLabel(view) + " — station full (" + view.workerCount()
+                        + " animals already working it)";
+            }
+            return "Right-click to start: " + stationLabel(view)
+                    + " (" + view.hits() + "/" + view.hitsNeeded() + " hits)";
         }
         return null;
     }
 
-    // An animal left the farm world (or logged out, or the match
-    // left PLAYING): if they were working a station, forget it.
-    // The "you left" chat message is sent by the main poll loop,
-    // not here — this helper is for the cases where the player
-    // cannot be messaged about it anyway, or where the message
-    // was already sent.
-    private void stepOffStation(String playerId) {
-        lastStation.remove(playerId);
+    // A station's display label: its flavour name, or a plain
+    // "task station N" when the saved name is just a number
+    // (older setups named stations "1", "2", ...).
+    static String stationLabel(TaskManager.StationView view) {
+        String name = view.name() == null ? "" : view.name().trim();
+        if (name.isEmpty() || name.chars().allMatch(Character::isDigit)) {
+            return "task station " + view.index();
+        }
+        return name;
     }
 
     // PENS — poll once a second, in PLAYING only (called by the
@@ -926,8 +996,14 @@ public final class WorldBridge implements MatchListener {
                         continue;
                     }
                     org.joml.Vector3d holderPosition = holderRef.getTransform().getPosition();
-                    if (PadZone.contains(holderPosition.x(), holderPosition.z(),
-                            penPosition.x(), penPosition.z(), config.penGatePromptRadius)) {
+                    // Aim at the gate + hold F (Alayna,
+                    // 2026-12-11): pointing is required, not
+                    // just standing near. The aim poll keeps
+                    // aimingGate fresh a few times a second;
+                    // RescueRange is the distance cap.
+                    if (aimingGate.contains(holderId)
+                            && PadZone.contains(holderPosition.x(), holderPosition.z(),
+                                    penPosition.x(), penPosition.z(), config.rescueRange)) {
                         holders.add(holderId);
                     }
                 } catch (IllegalArgumentException notAUuid) {
@@ -955,38 +1031,16 @@ public final class WorldBridge implements MatchListener {
                 }
             }
         }
-        // 3. RESCUE PROXIMITY PROMPT: a FREE animal at the pen
-        // while someone is penned sees "HOLD TO RESCUE [F]" on
-        // the HUD (see showProximityPrompt — chickens cannot
-        // reliably aim at the gate's hover prompt).
-        if (penPosition != null) {
-            for (String animalId : game.getAnimalIds()) {
-                if (game.isDummy(animalId)) {
-                    continue;
-                }
-                PlayerRef animalRef = playerRefOf(animalId);
-                if (animalRef == null) {
-                    continue;
-                }
-                org.joml.Vector3d animalPosition = animalRef.getTransform().getPosition();
-                boolean atPen = PadZone.contains(animalPosition.x(), animalPosition.z(),
-                        penPosition.x(), penPosition.z(), config.penGatePromptRadius);
-                boolean free = penManager.stateOf(animalId) == PenManager.AnimalState.FREE;
-                if (atPen && free && penManager.pennedCount() > 0) {
-                    showProximityPrompt(animalRef, "rescue", "HOLD TO RESCUE [F]",
-                            "hold F for " + config.rescueHoldSeconds + " seconds to open the pen");
-                } else if (!"task".equals(proximityPrompts.get(animalId))) {
-                    hideProximityPrompt(animalRef, "rescue");
-                }
-            }
-        }
+        // 3. (Rescue prompt is aim-only now — see pollAim.
+        // No proximity prompts remain anywhere.)
+
         // 4. PEN CONTAINMENT + GATE + ESCAPING DUMMIES.
         // A penned real player who walks/jumps out of the coop
         // (the fence is map design; gaps happen) is put back
         // inside — one placement, with a chat line. Only while
         // the gate is shut: during a rescue release nobody is
         // penned any more, so this never fights the run-out.
-        if (config.hasPenGateDirection() && gateCloseCountdown < 0) {
+        if (config.hasPenGateDirection() && !penGate.isOpen()) {
             int pennedIndex = 0;
             for (String animalId : game.getAnimalIds()) {
                 if (penManager.stateOf(animalId) != PenManager.AnimalState.PENNED) {
@@ -994,12 +1048,15 @@ public final class WorldBridge implements MatchListener {
                 }
                 org.joml.Vector3d interior = config.penInteriorPosition(pennedIndex++);
                 if (game.isDummy(animalId)) {
-                    // A penned dummy must sit behind the gate,
-                    // never stuck in its block: if its body is
-                    // in/at the gate plane, put it back inside.
+                    // A penned dummy wanders the pen freely
+                    // (Penned state, leash just inside the
+                    // gate). Only if it somehow gets OUTSIDE
+                    // the gate plane while shut is it put back
+                    // inside — wandering inside is never
+                    // interrupted.
                     org.joml.Vector3d bodyPosition = dummySpawner.bodyPosition(animalId);
                     if (interior != null && bodyPosition != null
-                            && config.signedPenDistance(bodyPosition) < 0.75) {
+                            && config.signedPenDistance(bodyPosition) < -0.25) {
                         dummySpawner.moveBodyTo(animalId, interior);
                     }
                     continue;
@@ -1040,22 +1097,11 @@ public final class WorldBridge implements MatchListener {
                 }
             }
         }
-        // Gate closes again after a rescue, unless a chicken is
-        // standing in the gate itself (defer, with a cap, so it
-        // never closes on one and never stays open forever).
-        if (gateCloseCountdown > 0) {
-            gateCloseCountdown--;
-            if (gateCloseCountdown == 0) {
-                if (gateCellOccupied(penPosition) && gateCloseDeferrals < 10) {
-                    gateCloseDeferrals++;
-                    gateCloseCountdown = 1;
-                } else {
-                    gateCloseCountdown = -1;
-                    gateCloseDeferrals = 0;
-                    penGate.close(stationMarkerWorld(farmerId), config);
-                }
-            }
-        }
+        // The gate stays open until a new chicken is penned
+        // (Alayna, 2026-12-11) — no auto-close timer. Penning
+        // closes it (onPenEvents PENNED); match end/shutdown
+        // reset it shut.
+
         // 5. DUMMY STRUGGLE: a carried dummy chicken struggles a
         // little on its own, so a solo farmer can see a break-free.
         if (carriedId != null && game.isDummy(carriedId)
@@ -1100,10 +1146,20 @@ public final class WorldBridge implements MatchListener {
     //      re-asserts the carry mount if the animal dismounted
     //      itself (struggle is the way out, not dismounting).
     public void carryTick() {
-        if (game.getState() != GameState.PLAYING) {
+        GameState state = game.getState();
+        if (state != GameState.PLAYING && state != GameState.SCRAMBLE) {
             return;
         }
         carryTickCount++;
+        // Aim prompts a few times a second (every 10th fast
+        // tick = 250 ms), scramble included so animals can
+        // find stations before the farmer is released.
+        if (carryTickCount % 10 == 0) {
+            pollAim();
+        }
+        if (state != GameState.PLAYING) {
+            return;
+        }
         boolean slowerJobsDue = carryTickCount % 2 == 0;
         if (slowerJobsDue) {
             dummySpawner.refreshNpcPositions();
@@ -1190,17 +1246,12 @@ public final class WorldBridge implements MatchListener {
         for (TaskEvent event : events) {
             switch (event.kind()) {
                 case WINDOW_OPENED -> {
-                    // The prompt goes only to the animals working
-                    // this station right now (sendWindowPrompt
-                    // finds them from the last poll) — nobody else
-                    // needs it, and the farmer must not be told
-                    // exactly when to look.
-                    sendWindowPrompt(event.stationIndex(), event.stationName());
+                    // Each worker has their OWN window now; the
+                    // event names the one animal it is for.
+                    sendWindowPrompt(event);
                 }
                 case WINDOW_CLOSED -> {
-                    // The window ran out unpressed: hide the
-                    // prompt for the animals working this station.
-                    hideWindowPrompt(event.stationIndex());
+                    hideWindowPrompt(event);
                 }
                 case STATION_COMPLETED -> {
                     // Completions normally arrive through the press
@@ -1355,31 +1406,44 @@ public final class WorldBridge implements MatchListener {
                         if (approach == null) {
                             approach = dummySpawner.bodyPosition(event.farmerId());
                         }
+                        // Set down RIGHT after the gate (~1
+                        // block inside, config PenInteriorOffset),
+                        // as if dropped in the cage (Alayna,
+                        // 2026-12-11 — 2+ blocks was too far).
                         org.joml.Vector3d interior = config.penInteriorPosition(
                                 event.pennedCount() - 1, approach);
                         removeCarryEffects(event.farmerId(), event.animalId());
                         if (interior != null) {
                             log.accept("Haywire: penned " + event.animalId()
-                                    + " placed behind the pen gate at ("
+                                    + " set down just inside the pen gate at ("
                                     + interior.x() + ", " + interior.y() + ", "
                                     + interior.z() + ").");
                         }
                         if (game.isDummy(event.animalId())) {
-                            dummySpawner.setBodyState(event.animalId(), DummySpawner.STATE_HELD);
                             if (interior != null) {
                                 dummySpawner.moveBodyTo(event.animalId(), interior);
+                                dummySpawner.setLeashPoint(event.animalId(), interior);
                             }
+                            // Wander the pen freely while trapped.
+                            dummySpawner.setBodyState(event.animalId(), DummySpawner.STATE_PENNED);
                         } else {
                             sendToPlayer(event.animalId(), "Haywire: you are penned in the coop — "
-                                    + "wait for a teammate to rescue you (they hold F at the coop for 5 seconds)!");
+                                    + "wander the pen and wait for a teammate to rescue you "
+                                    + "(they aim at the gate and hold F for 5 seconds)!");
                             org.joml.Vector3d animalPosition = playerPosition(event.animalId());
+                            double signed = animalPosition == null ? Double.NaN
+                                    : config.signedPenDistance(animalPosition);
                             if (interior != null
                                     && (animalPosition == null
                                             || !config.hasPenGateDirection()
-                                            || config.signedPenDistance(animalPosition) < 0.75)) {
+                                            || Double.isNaN(signed) || signed < 0.85 || signed > 2.5)) {
                                 teleportPlayerTo(event.animalId(), interior);
                             }
                         }
+                        // A new chicken penned closes the gate
+                        // behind it (it stood open since the
+                        // last rescue). Lock animation: future.
+                        penGate.close(stationMarkerWorld(event.farmerId()), config);
                     }
                     case BROKE_FREE -> {
                         // 4 struggle hits in a row: the animal is
@@ -1411,7 +1475,7 @@ public final class WorldBridge implements MatchListener {
                                     + event.struggleHits() + "/" + event.struggleNeeded() + " hits)");
                             PlayerRef animalRef = playerRefOf(event.animalId());
                             if (animalRef != null) {
-                                withHud(animalRef, hud -> hud.showPressPrompt("STRUGGLE!",
+                                withHud(animalRef, hud -> hud.showStrugglePrompt(
                                         event.struggleHits(), event.struggleNeeded()));
                             }
                         }
@@ -1478,16 +1542,15 @@ public final class WorldBridge implements MatchListener {
                         // gate on their own engine movement
                         // (Escape state, leash just outside the
                         // gate; pollPens returns them to Wander
-                        // once they are out). The gate closes
-                        // again after PenGateOpenSeconds.
+                        // once they are out). The gate then STAYS
+                        // open (walk-through) until a new chicken
+                        // is penned.
                         List<String> rescued = event.rescuedIds();
                         String names = rescued.stream().map(this::playerName)
                                 .collect(java.util.stream.Collectors.joining(", "));
                         broadcastToMatch("Haywire: the pen is open — " + names + " "
                                 + (rescued.size() == 1 ? "is" : "are") + " free!");
                         penGate.open(stationMarkerWorld(game.getFarmerId()), config);
-                        gateCloseCountdown = config.penGateOpenSeconds;
-                        gateCloseDeferrals = 0;
                         org.joml.Vector3d exitPoint = config.penExteriorPosition(3.5);
                         for (String rescuedId : rescued) {
                             if (game.isDummy(rescuedId)) {
@@ -1559,61 +1622,25 @@ public final class WorldBridge implements MatchListener {
         return playerRef.getTransform().getPosition();
     }
 
-    // Send the PRESS NOW prompt to the animals working a station:
-    // in chat AND on screen (see HaywireHud). The workers are the
-    // players the last poll found at that station (see pollStations
-    // / lastStation).
-    private void sendWindowPrompt(int stationIndex, String stationName) {
-        Universe universe = Universe.get();
-        if (universe == null) {
+    // Send the PRESS NOW prompt to the ONE worker whose window
+    // opened: on screen first (its own HUD group — nothing can
+    // hide it but its own close), chat as fallback.
+    private void sendWindowPrompt(TaskEvent event) {
+        PlayerRef playerRef = playerRefOf(event.playerId());
+        if (playerRef == null) {
             return;
         }
-        TaskManager.StationView view = game.getTaskManager().stationByIndex(stationIndex);
-        int hits = view == null ? 0 : view.hits();
-        int hitsNeeded = view == null ? 3 : view.hitsNeeded();
-        for (Map.Entry<String, Integer> entry : lastStation.entrySet()) {
-            if (entry.getValue() == null || entry.getValue() != stationIndex) {
-                continue;
-            }
-            try {
-                UUID uuid = UUID.fromString(entry.getKey());
-                PlayerRef playerRef = universe.getPlayer(uuid);
-                if (playerRef != null) {
-                    sendChat(playerRef, "Haywire: PRESS NOW! — press F at \"" + stationName
-                            + "\"! (or type /haywirepress)");
-                    withHud(playerRef, hud -> hud.showPressPrompt(stationName, hits, hitsNeeded));
-                }
-            } catch (IllegalArgumentException notAUuid) {
-                // A dummy id or a bad id in lastStation: skip it.
-                // (Only real animals are ever put in lastStation,
-                // so this should not happen — but a bad id must
-                // never break the prompt for everyone else.)
-            }
-        }
+        TaskManager.StationView view = game.getTaskManager().stationByIndex(event.stationIndex());
+        int hits = view == null ? event.hits() : view.hits();
+        int hitsNeeded = view == null ? config.taskHitsToComplete : view.hitsNeeded();
+        sendChat(playerRef, "Haywire: PRESS NOW! — press F at \"" + event.stationName() + "\"!");
+        withHud(playerRef, hud -> hud.showPressPrompt(event.stationName(), hits, hitsNeeded));
     }
 
-    // Hide the PRESS NOW prompt for the animals working a station:
-    // the window closed without a press, so the prompt must not
-    // linger into the next idle wait. Same worker lookup as
-    // sendWindowPrompt, above.
-    private void hideWindowPrompt(int stationIndex) {
-        Universe universe = Universe.get();
-        if (universe == null) {
-            return;
-        }
-        for (Map.Entry<String, Integer> entry : lastStation.entrySet()) {
-            if (entry.getValue() == null || entry.getValue() != stationIndex) {
-                continue;
-            }
-            try {
-                UUID uuid = UUID.fromString(entry.getKey());
-                PlayerRef playerRef = universe.getPlayer(uuid);
-                if (playerRef != null) {
-                    hideHudPrompt(playerRef);
-                }
-            } catch (IllegalArgumentException notAUuid) {
-                // A dummy id or a bad id: skip it.
-            }
+    private void hideWindowPrompt(TaskEvent event) {
+        PlayerRef playerRef = playerRefOf(event.playerId());
+        if (playerRef != null) {
+            hideHudPrompt(playerRef);
         }
     }
 
@@ -1639,65 +1666,42 @@ public final class WorldBridge implements MatchListener {
     // Should Haywire handle this F press at all? Pure choice
     // (no world code), so the harness can check it.
     //
-    // F is ALSO the vanilla interact key (doors and so on), and
-    // Alayna's live test (2026-12-11) found pressing F on a door
-    // outside the game produced "tasks are locked right now".
-    // The input-action event itself cannot block vanilla
-    // interaction (PlayerInputActionEvent has no cancel API in
-    // the 0.8.0 JAR — verified with javap), so the bug was
-    // purely Haywire answering presses that were never meant
-    // for it. The rule now: Haywire only answers an F press
-    // when it could mean something in the game —
+    // F is ALSO the vanilla interact key (doors). Haywire only
+    // answers when the press could mean something:
     //   - a carried animal struggling (PLAYING), or
-    //   - a penned animal pressing (PLAYING, told to wait), or
-    //   - a player in the match standing at a task station
-    //     (PLAYING: the press itself; SCRAMBLE: one "tasks are
-    //     locked" hint, because they are clearly trying a task).
-    // Everywhere else — lobby, not in the match, at a door, at
-    // the coop holding F to rescue — Haywire stays silent and
-    // vanilla interaction is left alone. The explicit
-    // /haywirepress command always gets feedback.
+    //   - an animal WORKING a station (right-clicked it —
+    //     the PRESS NOW skill-check), or
+    //   - a penned animal pressing (told to wait).
+    // Standing near a station is NOT working it any more, and
+    // rescue is a hold, not a tap — everywhere else Haywire
+    // stays silent and vanilla interaction is left alone.
+    // The explicit /haywirepress command always gets feedback.
     public static boolean shouldHandlePress(GameState state, boolean inMatch,
             boolean isFarmer, boolean isPenned, boolean isCarried,
-            boolean nearStation, boolean explicitCommand) {
+            boolean isWorking, boolean explicitCommand) {
         if (explicitCommand) {
             return true;
         }
         if (isCarried) {
             return state == GameState.PLAYING;
         }
-        if (!inMatch || state == null) {
+        if (!inMatch || state == null || state != GameState.PLAYING) {
             return false;
         }
-        if (state == GameState.SCRAMBLE) {
-            return !isFarmer && nearStation;
-        }
-        if (state != GameState.PLAYING) {
-            return false;
-        }
-        return isPenned || nearStation;
+        return isWorking || (isPenned && !isFarmer);
     }
 
-    // Is the point (x, z) inside ANY defined station's circle,
-    // active or not, finished or not? Used only to decide
-    // whether an F press was aimed at a task (see
-    // shouldHandlePress) — stationAt() above is the ACTIVE-only
-    // version the workers poll uses.
-    private boolean nearAnyStation(double x, double z) {
-        double radius = config.taskStationRadius;
-        for (TaskManager.StationView station : game.getTaskManager().stations()) {
-            if (PadZone.contains(x, z, station.x(), station.z(), radius)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // F pressed ON a task sign (Use interaction). Same press
-    // as standing at the station; stationIndex is the sign's
-    // station, or -1 when unknown (proximity fallback).
+    // F pressed ON a task sign (Use interaction): one
+    // skill-check press, but only while WORKING that station
+    // (right-click starts work). F on a sign you are not
+    // working is silent — the aim prompt already says
+    // right-click to start.
     public void pressFromStationUse(UUID playerId, int stationIndex) {
         if (playerId == null) {
+            return;
+        }
+        int working = game.getTaskManager().workingStationIndex(playerId.toString());
+        if (working < 0 || (stationIndex > 0 && stationIndex != working)) {
             return;
         }
         PlayerRef playerRef = playerRefOf(playerId.toString());
@@ -1705,6 +1709,128 @@ public final class WorldBridge implements MatchListener {
             pressForPlayer(playerRef, false, stationIndex);
         }
     }
+
+    // Right-click ON a task sign (Secondary interaction):
+    // animal starts working it, farmer messes it up. Aiming
+    // at the sign is what fired this — no proximity rule.
+    public void activateFromStationRightClick(UUID playerId, int stationIndex) {
+        if (playerId == null) {
+            return;
+        }
+        PlayerRef playerRef = playerRefOf(playerId.toString());
+        if (playerRef == null) {
+            return;
+        }
+        int index = stationIndex > 0 ? stationIndex
+                : aimingStation.getOrDefault(playerId.toString(), -1);
+        if (index < 0) {
+            return;
+        }
+        activateStation(playerRef, index);
+    }
+
+    // Shared start/regress by role, with chat feedback.
+    private void activateStation(PlayerRef playerRef, int stationIndex) {
+        String playerId = playerRef.getUuid().toString();
+        long now = System.currentTimeMillis();
+        String dedupeKey = playerId + ":" + stationIndex;
+        Long last = lastActivateMillis.get(dedupeKey);
+        if (last != null && now - last < 500) {
+            return;
+        }
+        lastActivateMillis.put(dedupeKey, now);
+        if (game.getState() != GameState.PLAYING) {
+            if (game.getState() == GameState.SCRAMBLE) {
+                sendChat(playerRef, "Haywire: tasks are locked until the farmer is released.");
+            }
+            return;
+        }
+        if (playerId.equals(game.getFarmerId())) {
+            showRegressResult(playerRef, game.regressTask(playerId, stationIndex));
+        } else {
+            // Starting work needs to be AT the sign (work
+            // circle), even though the aim prompt shows from
+            // further away — otherwise the presence poll would
+            // end the work a second later for "leaving".
+            TaskManager.StationView view = game.getTaskManager().stationByIndex(stationIndex);
+            org.joml.Vector3d position = playerRef.getTransform().getPosition();
+            if (view != null && position != null) {
+                double dx = position.x() - view.x();
+                double dz = position.z() - view.z();
+                double reach = config.taskStationRadius + 0.75;
+                if (dx * dx + dz * dz > reach * reach) {
+                    sendChat(playerRef, "Haywire: get closer to the sign to start working on \""
+                            + stationLabel(view) + "\".");
+                    return;
+                }
+            }
+            showStartResult(playerRef, game.startTaskWork(playerId, stationIndex));
+        }
+    }
+
+    private void showStartResult(PlayerRef playerRef, TaskManager.StartResult result) {
+        String label = result.stationName() == null || result.stationName().isBlank()
+                ? "task station " + result.stationIndex() : result.stationName();
+        switch (result.outcome()) {
+            case STARTED -> sendChat(playerRef, "Haywire: you start working on \"" + label
+                    + "\" (" + result.hits() + "/" + result.hitsNeeded()
+                    + " hits) — press F when PRESS NOW! shows. Walk away any time; progress stays.");
+            case ALREADY_WORKING -> sendChat(playerRef, "Haywire: you are already working on \""
+                    + label + "\" — press F when PRESS NOW! shows.");
+            case STATION_FULL -> sendChat(playerRef, "Haywire: \"" + label
+                    + "\" is full — " + config.taskMaxWorkers + " animals are already working it.");
+            case WORKING_ELSEWHERE -> sendChat(playerRef,
+                    "Haywire: you are already working another station — leave it first.");
+            case STATION_INACTIVE -> sendChat(playerRef, "Haywire: \"" + label
+                    + "\" is not active in this match — try another station.");
+            case STATION_COMPLETED -> sendChat(playerRef, "Haywire: \"" + label
+                    + "\" is already finished — pick another station.");
+            case NOT_PLAYING -> sendChat(playerRef,
+                    "Haywire: tasks are locked until the farmer is released.");
+            case PENNED -> sendChat(playerRef,
+                    "Haywire: you are penned — wait for a teammate to rescue you!");
+            case CARRIED -> sendChat(playerRef,
+                    "Haywire: you are being carried — struggle with F!");
+            case FARMER, DUMMY, NOT_IN_MATCH, NOT_FOUND -> {
+                // Silent: not an animal task action.
+            }
+        }
+    }
+
+    private void showRegressResult(PlayerRef playerRef, TaskManager.RegressResult result) {
+        String label = result.stationName() == null || result.stationName().isBlank()
+                ? "task station " + result.stationIndex() : result.stationName();
+        switch (result.outcome()) {
+            case REGRESSED -> {
+                sendChat(playerRef, "Haywire: you mess up \"" + label + "\" ("
+                        + result.hitsBefore() + " -> " + result.hitsAfter() + "/"
+                        + result.hitsNeeded() + " hits).");
+                broadcastToAnimals("Haywire: the farmer messed up \"" + label + "\" ("
+                        + result.hitsAfter() + "/" + result.hitsNeeded() + " hits left)!");
+            }
+            case NO_PROGRESS -> sendChat(playerRef, "Haywire: \"" + label
+                    + "\" has no progress to mess up yet.");
+            case WORKERS_PRESENT -> sendChat(playerRef, "Haywire: animals are working \""
+                    + label + "\" right now — chase them off first!");
+            case ON_COOLDOWN -> sendChat(playerRef, "Haywire: \"" + label
+                    + "\" was just messed up — wait " + result.cooldownSecondsLeft() + "s.");
+            case STATION_COMPLETED -> sendChat(playerRef, "Haywire: \"" + label
+                    + "\" is already finished — too late to mess it up.");
+            case STATION_INACTIVE -> sendChat(playerRef, "Haywire: \"" + label
+                    + "\" is not active in this match.");
+            case NOT_PLAYING, NOT_FARMER, DUMMY, NOT_IN_MATCH, NOT_FOUND -> {
+            }
+        }
+    }
+
+    private void broadcastToAnimals(String text) {
+        for (String animalId : game.getAnimalIds()) {
+            if (!game.isDummy(animalId)) {
+                sendToPlayer(animalId, text);
+            }
+        }
+    }
+
 
     private void pressForPlayer(PlayerRef playerRef, boolean explicitCommand) {
         pressForPlayer(playerRef, explicitCommand, -1);
@@ -1717,26 +1843,10 @@ public final class WorldBridge implements MatchListener {
         String playerId = playerRef.getUuid().toString();
         boolean isFarmer = playerId.equals(game.getFarmerId());
         boolean inMatch = isFarmer || game.getAnimalIds().contains(playerId);
-        org.joml.Vector3d position = playerRef.getTransform().getPosition();
-        boolean nearStation = position != null
-                && nearAnyStation(position.x(), position.z());
-        // Aiming at a sign from just outside its circle still
-        // counts (Use reach is longer than the station
-        // radius), but not from across the farm.
-        if (!nearStation && stationIndex > 0 && position != null) {
-            TaskManager.StationView signStation =
-                    game.getTaskManager().stationByIndex(stationIndex);
-            if (signStation != null) {
-                double dx = position.x() - signStation.x();
-                double dy = position.y() - signStation.y();
-                double dz = position.z() - signStation.z();
-                nearStation = dx * dx + dy * dy + dz * dz <= 36.0;
-            }
-        }
         if (!shouldHandlePress(game.getState(), inMatch, isFarmer,
                 game.getPenManager().isPenned(playerId),
                 game.getPenManager().isCarried(playerId),
-                nearStation, explicitCommand)) {
+                game.getTaskManager().isWorking(playerId), explicitCommand)) {
             // Not a Haywire press — probably a door. Stay silent.
             return;
         }
@@ -1786,47 +1896,58 @@ public final class WorldBridge implements MatchListener {
         pressForPlayer(event.getPlayerRefComponent(), false);
     }
 
-    // The Haywire_Pickup input action fired: the farmer pressed Q
-    // (or their rebound key). Registered with
-    // registerInputAction(...) in HaywirePlugin, on the same
-    // pattern as the F-key press. Q grabs the NEAREST free animal
-    // within GRAB_RANGE (3 blocks) — real or dummy — because a
-    // left-click can never grab a dummy (see HaywireGrabSystem:
-    // a dummy body is a prop, not a player), and because Q needs
-    // no damage event at all, so it also works when the farm
-    // world's PvP is off and left-click grabs never fire.
-    // If the farmer is already carrying someone, Q does nothing
-    // (one animal at a time — HaywireGame.grabAnimal refuses it,
-    // and the farmer gets a chat message saying so). A non-farmer
-    // pressing Q gets nothing: only the farmer can grab.
+    // The Haywire_Pickup input action fired: the farmer
+    // pressed Q. Same look-at grab as left-click (below).
     public void onHaywirePickup(PlayerInputActionEvent.Started event) {
         if (event == null || event.getPlayerRefComponent() == null) {
             return;
         }
-        pickupNearest(event.getPlayerRefComponent());
+        pickupLookedAt(event.getPlayerRefComponent());
     }
 
-    // Left mouse click (Haywire_Grab interaction): same grab
-    // as Q. See HaywireClickInteraction.
+    // Left mouse click (Haywire_Grab interaction): grab the
+    // chicken the farmer is LOOKING at. See
+    // HaywireClickInteraction.
     public void clickGrab(UUID playerId) {
         PlayerRef farmerRef = playerId == null ? null : playerRefOf(playerId.toString());
         if (farmerRef != null) {
-            pickupNearest(farmerRef);
+            pickupLookedAt(farmerRef);
         }
     }
 
-    // Right mouse click (Haywire_Drop interaction): same drop
-    // as G. See HaywireClickInteraction.
+    // Right mouse click (Haywire_Drop interaction), resolved
+    // by context: carrying -> set the animal down; not
+    // carrying but aiming at a task sign -> mess that station
+    // up; otherwise silent (ordinary right-click). The sign's
+    // own Secondary interaction may not fire for the farmer
+    // because their entity Secondary override takes the click,
+    // so the aim cache decides here.
     public void clickDrop(UUID playerId) {
         PlayerRef farmerRef = playerId == null ? null : playerRefOf(playerId.toString());
-        if (farmerRef != null) {
-            dropCarriedBy(farmerRef);
+        if (farmerRef == null) {
+            return;
+        }
+        String farmerId = farmerRef.getUuid().toString();
+        if (game.getState() != GameState.PLAYING || !farmerId.equals(game.getFarmerId())) {
+            return;
+        }
+        if (game.getPenManager().isCarrying()) {
+            game.dropCarried(farmerId);
+            return;
+        }
+        Integer station = aimingStation.get(farmerId);
+        if (station != null) {
+            showRegressResult(farmerRef, game.regressTask(farmerId, station));
         }
     }
 
-    // Grab the nearest free animal within GRAB_RANGE. Shared
-    // by Q and left-click.
-    private void pickupNearest(PlayerRef farmerRef) {
+    // Grab the free animal the farmer is LOOKING DIRECTLY at
+    // (Alayna, 2026-12-11: "Farmer should have to look
+    // directly at the chicken to be able to grab it" — no
+    // nearest-in-radius grab any more). Server look ray vs a
+    // generous box around each free chicken, within
+    // FarmerGrabRange. Shared by left-click and Q, same rule.
+    private void pickupLookedAt(PlayerRef farmerRef) {
         String farmerId = farmerRef.getUuid().toString();
         if (game.getState() != GameState.PLAYING || !farmerId.equals(game.getFarmerId())) {
             return;
@@ -1836,66 +1957,50 @@ public final class WorldBridge implements MatchListener {
                     + "or pen them first.");
             return;
         }
-        // The nearest free animal within range: real animals by
-        // position, dummy animals by their body's last known
-        // position (DummySpawner tracks where every body is).
-        // The farmer themself is never a target, penned and
-        // carried animals are never targets — only FREE animals.
         Universe universe = Universe.get();
         if (universe == null) {
             return;
         }
         org.joml.Vector3d farmerPosition = farmerRef.getTransform().getPosition();
-        String nearestId = null;
-        double nearestDistance = GRAB_RANGE;
+        double[] look = AimMath.lookDirection(
+                farmerRef.getHeadRotation().pitch(), farmerRef.getHeadRotation().yaw());
+        String lookedAtId = null;
+        double bestHit = Double.MAX_VALUE;
         for (String animalId : game.getAnimalIds()) {
             if (game.getPenManager().stateOf(animalId) != PenManager.AnimalState.FREE) {
                 continue;
             }
-            org.joml.Vector3d animalPosition = null;
-            if (game.isDummy(animalId)) {
-                animalPosition = dummySpawner.bodyPosition(animalId);
-            } else {
-                try {
-                    PlayerRef animalRef = universe.getPlayer(UUID.fromString(animalId));
-                    if (animalRef != null) {
-                        animalPosition = animalRef.getTransform().getPosition();
-                    }
-                } catch (IllegalArgumentException notAUuid) {
-                    // A bad id: skip it.
-                }
-            }
+            org.joml.Vector3d animalPosition = game.isDummy(animalId)
+                    ? dummySpawner.bodyPosition(animalId) : playerPosition(animalId);
             if (animalPosition == null) {
                 continue;
             }
-            double distance = Math.sqrt(
-                    (animalPosition.x() - farmerPosition.x()) * (animalPosition.x() - farmerPosition.x())
-                    + (animalPosition.y() - farmerPosition.y()) * (animalPosition.y() - farmerPosition.y())
-                    + (animalPosition.z() - farmerPosition.z()) * (animalPosition.z() - farmerPosition.z()));
-            if (distance <= nearestDistance) {
-                nearestDistance = distance;
-                nearestId = animalId;
+            double hit = AimMath.rayBoxHit(
+                    farmerPosition.x(), farmerPosition.y() + 1.62, farmerPosition.z(),
+                    look[0], look[1], look[2],
+                    animalPosition.x(), animalPosition.y() + 0.45, animalPosition.z(),
+                    0.6, 0.6, 0.6, config.farmerGrabRange + 0.6);
+            if (hit >= 0 && hit < bestHit) {
+                bestHit = hit;
+                lookedAtId = animalId;
             }
         }
-        if (nearestId == null) {
-            sendChat(farmerRef, "Haywire: no free animal close enough to grab — get closer (within "
-                    + (int) GRAB_RANGE + " blocks) and try again.");
+        if (lookedAtId == null) {
+            sendChat(farmerRef, "Haywire: look directly at a chicken to grab it (within "
+                    + trimNumber(config.farmerGrabRange) + " blocks).");
             return;
         }
-        if (!game.grabAnimal(farmerId, nearestId)) {
-            sendChat(farmerRef, "Haywire: you could not grab that animal — try again.");
+        if (!game.grabAnimal(farmerId, lookedAtId)) {
+            sendChat(farmerRef, "Haywire: you could not grab that chicken — look directly at it and try again.");
         }
     }
 
-    // The Haywire_Drop input action fired: the farmer pressed G
-    // (or their rebound key). Registered with
-    // registerInputAction(...) in HaywirePlugin, on the same
-    // pattern as the F-key press. G is the V1 drop key because
-    // right-click has no server event in normal play (see the
-    // honesty note at the top of this file) — the plan's
-    // right-click-to-set-down becomes G until a Use/secondary
-    // input action is ever verified. If the farmer is not
-    // carrying anyone, G does nothing.
+    private static String trimNumber(double value) {
+        return value == Math.rint(value) ? String.valueOf((int) value) : String.valueOf(value);
+    }
+
+    // The Haywire_Drop input action fired: the farmer pressed
+    // G. Explicit drop key, so it chats when not carrying.
     public void onHaywireDrop(PlayerInputActionEvent.Started event) {
         if (event == null || event.getPlayerRefComponent() == null) {
             return;
@@ -1903,7 +2008,6 @@ public final class WorldBridge implements MatchListener {
         dropCarriedBy(event.getPlayerRefComponent());
     }
 
-    // Put the carried animal down. Shared by G and right-click.
     private void dropCarriedBy(PlayerRef farmerRef) {
         String farmerId = farmerRef.getUuid().toString();
         if (game.getState() != GameState.PLAYING || !farmerId.equals(game.getFarmerId())) {
@@ -2002,8 +2106,8 @@ public final class WorldBridge implements MatchListener {
             case TOO_SOON -> {
                 // Ignored, no penalty, no chat (see pressForPlayer).
             }
-            case NOT_AT_STATION -> sendChat(playerRef, "Haywire: you need to stand at an active "
-                    + "task station first — then wait for the PRESS NOW! prompt.");
+            case NOT_AT_STATION -> sendChat(playerRef, "Haywire: right-click a task sign to start "
+                    + "working it first — then press F when PRESS NOW! shows.");
             case STATION_INACTIVE -> sendChat(playerRef, "Haywire: \"" + result.stationName()
                     + "\" is not active in this match — try another station.");
             case STATION_COMPLETED -> sendChat(playerRef, "Haywire: \"" + result.stationName()
@@ -2194,31 +2298,12 @@ public final class WorldBridge implements MatchListener {
         withHud(playerRef, HaywireHud::hidePressPrompt);
     }
 
-    // HUD proximity prompt for animals (Alayna, 2026-12-11:
-    // "as the farmer i see the interaction button when
-    // standing at the pen gate and the task stations, but the
-    // chickens dont see it"). The block hover prompt is
-    // client-side aiming: a morphed chicken in locked third
-    // person, eye near the ground, cannot reliably land its
-    // crosshair ray on a thin sign/gate hitbox — while the
-    // human farmer standing back in first person can. Nothing
-    // server-side hides a block hint from one role (it is part
-    // of the shared block type), so animals get the prompt on
-    // the HUD by proximity instead: same words, no aiming.
-    // Keyed per player so the task and rescue prompts never
-    // hide each other, and the PRESS NOW! skill-check prompt
-    // (same HUD element) always wins while its window is open
-    // — the polls skip showing proximity then.
-    private void showProximityPrompt(PlayerRef playerRef, String key, String title, String detail) {
-        proximityPrompts.put(playerRef.getUuid().toString(), key);
-        withHud(playerRef, hud -> hud.showPrompt(title, detail));
-    }
-
-    private void hideProximityPrompt(PlayerRef playerRef, String key) {
-        if (key.equals(proximityPrompts.remove(playerRef.getUuid().toString()))) {
-            hideHudPrompt(playerRef);
-        }
-    }
+    // Aim prompts live in pollAim/updateAimFor above and use
+    // their own HUD group; proximity prompts were removed
+    // 2026-12-11 (Alayna: prompts only when pointing at the
+    // thing). PRESS NOW has its own group too, so no prompt
+    // poll can hide it — that shared group was why PRESS NOW
+    // vanished from screen.
 
     // Update the damage-meter number on every real player's HUD.
     // Both teams see the same number, like the chat broadcast.
@@ -2343,17 +2428,13 @@ public final class WorldBridge implements MatchListener {
     @Override
     public void onScrambleStarted(String farmerId, List<String> animalIds, List<String> dummyIds) {
         lastPad.clear();
-        lastStation.clear();
-        foundStations.clear();
+        clearAimState();
         huds.clear();
         inputActionPressesLogged = 0;
         holdingRescue.clear();
         lastTaskPressMillis.clear();
         warnedPenUnset = false;
-        gateCloseCountdown = -1;
-        gateCloseDeferrals = 0;
         escapingDummies.clear();
-        proximityPrompts.clear();
         staleClicksChecked.clear();
         // The coop starts shut, whatever state the gate was
         // left in last match.
@@ -2525,12 +2606,6 @@ public final class WorldBridge implements MatchListener {
     private static final String CARRY_SLOW_EFFECT_ID = "Haywire_Carry_Slow";
     private static final String STRUGGLE_SLOW_EFFECT_ID = "Haywire_Struggle_Slow";
     private static final String FARMER_SPEED_EFFECT_ID = "Haywire_Farmer_Speed";
-
-    // How close the farmer must be to an animal to grab them with
-    // Q (the Haywire_Pickup action), in blocks. 3 blocks: close
-    // enough that the farmer has to actually reach the animal, far
-    // enough that lag does not make grabs impossible.
-    private static final double GRAB_RANGE = 3.0;
 
     // HOLD POSE — Haywire's OWN item-animation set (see
     // Server/Item/Animations/Haywire_Carry.json and
@@ -3931,13 +4006,10 @@ public final class WorldBridge implements MatchListener {
     @Override
     public void onMatchEnded(String reason, String farmerId, List<String> animalIds) {
         lastPad.clear();
-        lastStation.clear();
-        foundStations.clear();
+        clearAimState();
         holdingRescue.clear();
         warnedPenUnset = false;
-        gateCloseCountdown = -1;
         escapingDummies.clear();
-        proximityPrompts.clear();
         staleClicksChecked.clear();
         penGate.close(stationMarkerWorld(farmerId), config);
         dummySpawner.clearAll();
