@@ -14,24 +14,28 @@
       "Definitions": {
         "CloseDoorIn": {
           "InteractionSoundEventId": "SFX_Door_Desert_Close",
-          "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_In.blockyanim"
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_In.blockyanim",
+          "Looping": false
         },
         "CloseDoorOut": {
           "InteractionSoundEventId": "SFX_Door_Desert_Close",
-          "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_Out.blockyanim"
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_Out.blockyanim",
+          "Looping": false
         },
         "DoorBlocked": {},
         "OpenDoorIn": {
           "HitboxType": "Fence_Gate_Open_In",
           "InteractionHitboxType": "Fence_Gate_Open_In_Interaction",
           "InteractionSoundEventId": "SFX_Door_Desert_Open",
-          "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_In.blockyanim"
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_In.blockyanim",
+          "Looping": false
         },
         "OpenDoorOut": {
           "HitboxType": "Fence_Gate_Open_Out",
           "InteractionHitboxType": "Fence_Gate_Open_Out_Interaction",
           "InteractionSoundEventId": "SFX_Door_Desert_Open",
-          "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_Out.blockyanim"
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_Out.blockyanim",
+          "Looping": false
         }
       }
     }

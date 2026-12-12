@@ -116,6 +116,10 @@ public final class PenGate {
         // nothing" (Alayna's log, 2026-12-11).
         if (world == null || config == null || !config.isPenSet()
                 || !config.penHasGateBlock) {
+            log.accept("Haywire: pen gate " + (wantOpen ? "open" : "close")
+                    + " skipped (world=" + (world != null)
+                    + ", penSet=" + (config != null && config.isPenSet())
+                    + ", gateBlock=" + (config != null && config.penHasGateBlock) + ").");
             return;
         }
         int blockX = (int) Math.floor(config.penX);
@@ -202,6 +206,7 @@ public final class PenGate {
                 DoorBlockUtils.DoorState.fromBlockState(current.getCurrentInteractionState());
         if (wantOpen) {
             if (from != DoorBlockUtils.DoorState.CLOSED) {
+                log.accept("Haywire: pen gate already open (state=" + from + ").");
                 return true; // Already standing open.
             }
             // Prefer swinging out of the pen; if that swing is
@@ -223,6 +228,7 @@ public final class PenGate {
             return true;
         }
         if (from == DoorBlockUtils.DoorState.CLOSED) {
+            log.accept("Haywire: pen gate already shut.");
             return true; // Already shut.
         }
         String state = DoorBlockUtils.getInteractionState(from, DoorBlockUtils.DoorState.CLOSED);

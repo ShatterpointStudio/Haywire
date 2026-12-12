@@ -1730,6 +1730,8 @@ public final class WorldBridge implements MatchListener {
     // vanilla gate (setup/testing). Match: nothing — rescue
     // is the 5-second hold, and a tap must never swing it.
     public void penGateUse(UUID playerId) {
+        log.accept("Haywire: pen gate Use handled (state=" + game.getState()
+                + ", gateOpen=" + penGate.isOpen() + ").");
         if (game.getState() != GameState.LOBBY) {
             return;
         }
