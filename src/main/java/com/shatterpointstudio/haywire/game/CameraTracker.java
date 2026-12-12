@@ -48,12 +48,15 @@ public final class CameraTracker {
     // locked in third person.
     private final Set<String> locked = new HashSet<>();
 
-    // Primed: sent unlocked third person in the lobby BEFORE
+    // Primed: locked into third person in the lobby BEFORE
     // the farm teleport (mimicking Alayna's V press,
-    // 2026-12-12), not yet locked. The lock lands after the
-    // morph, when the client is already in third person —
-    // a First->Third transition under server lock is what
-    // anchored vanilla targeting at the farm spawn.
+    // 2026-12-12). The earlier unlocked prime fixed targeting
+    // but overwrote the client's underlying view, so the
+    // match-end reset left players in third person. A locked
+    // prime is the vanilla gamemode pairing: lock overlays
+    // the player's own view, reset (Custom, unlocked) hands
+    // that pre-game view back. Primed is kept as a separate
+    // set only for reset safety-net bookkeeping.
     private final Set<String> primed = new HashSet<>();
 
     // Should this player's camera be locked? The whole rule in

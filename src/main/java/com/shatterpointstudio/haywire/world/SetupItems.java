@@ -30,10 +30,13 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 // interaction (see the item JSONs). Placing one registers
 // the pen / station — see SetupPlacementSystem.
 //
-// If a Haywire copy ever fails to load (a renamed vanilla
-// parent in a future update), giving falls back to the
-// vanilla item itself, and placement detection accepts
-// either id — setup still works, just without the prompt.
+// ONLY the Haywire copies count as setup pieces (Alayna,
+// 2026-12-12): placing a regular hardwood gate or a regular
+// construction sign is ordinary building and must never set
+// the pen / register a station or send a Haywire message.
+// The old vanilla-id fallback did exactly that. If a Haywire
+// copy ever fails to load, giving fails loudly instead of
+// handing out a vanilla piece that cannot register.
 public final class SetupItems {
 
     public static final String PEN_GATE_ITEM = "Haywire_PenGate";
@@ -44,22 +47,26 @@ public final class SetupItems {
     private SetupItems() {
     }
 
+    // Exact Haywire ids only — never the vanilla parents.
     public static boolean isPenGate(String itemId) {
-        return PEN_GATE_ITEM.equals(itemId) || PEN_GATE_VANILLA.equals(itemId);
+        return PEN_GATE_ITEM.equals(itemId);
     }
 
     public static boolean isTaskSign(String itemId) {
-        return TASK_SIGN_ITEM.equals(itemId) || TASK_SIGN_VANILLA.equals(itemId);
+        return TASK_SIGN_ITEM.equals(itemId);
     }
 
     // Give one setup item into the first free hotbar slot and
     // put it in hand. Returns the item id given, or null when
-    // neither the Haywire copy nor the vanilla item exists,
-    // or the hotbar is full. Never overwrites anything held.
+    // the Haywire copy does not exist or the hotbar is full.
+    // Never falls back to the vanilla parent: a regular gate /
+    // sign does not register setup (see above), so handing one
+    // out would silently break the setup flow. The vanilla id
+    // parameter is kept only so callers name the parent they
+    // copied; it is never given. Never overwrites held items.
     public static String give(Ref<EntityStore> ref, Store<EntityStore> store,
                               String haywireItemId, String vanillaItemId) {
-        String itemId = itemExists(haywireItemId) ? haywireItemId
-                : itemExists(vanillaItemId) ? vanillaItemId : null;
+        String itemId = itemExists(haywireItemId) ? haywireItemId : null;
         if (itemId == null || ref == null || !ref.isValid()) {
             return null;
         }

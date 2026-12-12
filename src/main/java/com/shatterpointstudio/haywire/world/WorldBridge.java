@@ -27,6 +27,11 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.EventTitleUtil;
 import com.hypixel.hytale.protocol.ClientCameraView;
 import com.hypixel.hytale.protocol.packets.camera.SetServerCamera;
+import com.hypixel.hytale.math.shape.Box;
+import com.hypixel.hytale.server.core.asset.type.blockhitbox.BlockBoundingBoxes;
+import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.protocol.packets.interface_.EventTitleStyle;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.AimMath;
@@ -744,7 +749,7 @@ public final class WorldBridge implements MatchListener {
             }
             world.execute(() -> {
                 try {
-                    updateAimFor(playerRef, playerId);
+                    updateAimFor(world, playerRef, playerId);
                 } catch (RuntimeException error) {
                     // A failed aim check just skips this tick.
                 }
@@ -753,7 +758,7 @@ public final class WorldBridge implements MatchListener {
     }
 
     // One player's aim, on their world thread.
-    private void updateAimFor(PlayerRef playerRef, String playerId) {
+    private void updateAimFor(World world, PlayerRef playerRef, String playerId) {
         GameState state = game.getState();
         if (state != GameState.PLAYING && state != GameState.SCRAMBLE) {
             return;
@@ -781,10 +786,20 @@ public final class WorldBridge implements MatchListener {
             if (!station.active()) {
                 continue;
             }
-            double hit = AimMath.rayBoxHit(feet.x(), eyeY, feet.z(),
-                    look.x(), look.y(), look.z(),
-                    station.x(), station.y() + 0.5, station.z(),
-                    AimMath.SIGN_HALF, AimMath.SIGN_HALF, AimMath.SIGN_HALF, range);
+            // Hover the ACTUAL interaction hitbox (Alayna,
+            // 2026-12-12), door-style: raycast the placed
+            // sign block's own detail boxes, rotation and
+            // all. Fallback box only when no sign block is
+            // standing there (station added by command).
+            Double hover = hoverHitboxHit(world,
+                    (int) Math.floor(station.x()), (int) Math.floor(station.y()),
+                    (int) Math.floor(station.z()),
+                    feet.x(), eyeY, feet.z(), look, range);
+            double hit = hover != null ? hover
+                    : AimMath.rayBoxHit(feet.x(), eyeY, feet.z(),
+                            look.x(), look.y(), look.z(),
+                            station.x(), station.y() + 0.5, station.z(),
+                            AimMath.SIGN_HALF, AimMath.SIGN_HALF, AimMath.SIGN_HALF, range);
             if (hit >= 0 && hit < bestStationHit) {
                 bestStationHit = hit;
                 bestStation = station.index();
@@ -805,11 +820,22 @@ public final class WorldBridge implements MatchListener {
                 gateHalfX = normalIsX ? AimMath.GATE_HALF_DEPTH : AimMath.GATE_HALF_WIDTH;
                 gateHalfZ = normalIsX ? AimMath.GATE_HALF_WIDTH : AimMath.GATE_HALF_DEPTH;
             }
-            atGate = AimMath.isAimingAt(feet.x(), eyeY, feet.z(),
-                    look.x(), look.y(), look.z(),
-                    pen.x(), pen.y() + 0.55, pen.z(),
-                    gateHalfX, AimMath.GATE_HALF_HEIGHT, gateHalfZ,
-                    Math.max(range, config.rescueRange));
+            // Same hover rule for the gate: its real
+            // interaction hitbox (closed panel, or the swung
+            // open panel + post in the open state). Fallback
+            // panel box only for a standing-spot coop with no
+            // gate block placed.
+            Double gateHover = config.penHasGateBlock ? hoverHitboxHit(world,
+                    (int) Math.floor(pen.x()), (int) Math.floor(pen.y()),
+                    (int) Math.floor(pen.z()),
+                    feet.x(), eyeY, feet.z(), look,
+                    Math.max(range, config.rescueRange)) : null;
+            atGate = gateHover != null ? gateHover >= 0
+                    : AimMath.isAimingAt(feet.x(), eyeY, feet.z(),
+                            look.x(), look.y(), look.z(),
+                            pen.x(), pen.y() + 0.55, pen.z(),
+                            gateHalfX, AimMath.GATE_HALF_HEIGHT, gateHalfZ,
+                            Math.max(range, config.rescueRange));
         }
         String bestAnimal = null;
         double bestAnimalHit = Double.MAX_VALUE;
@@ -858,6 +884,84 @@ public final class WorldBridge implements MatchListener {
         } else if (!prompt.equals(aimPromptShown.get(playerId))) {
             aimPromptShown.put(playerId, prompt);
             withHud(playerRef, hud -> hud.showAimPrompt(prompt));
+        }
+    }
+
+    // Raycast the REAL interaction hitbox of the block in a
+    // cell — the same detail boxes the client outlines when
+    // you hover a door/gate (BlockBoundingBoxes, verified in
+    // the 0.8.1 JAR: BlockType.getInteractionHitboxType ->
+    // asset -> get(rotationIndex).getDetailBoxes()). Returns
+    // the hit distance, -1 for a clean miss on a real hitbox,
+    // or null when there is no readable block/hitbox there
+    // (caller falls back to its model box). A 0.01 tolerance
+    // stops edge flicker; the server ray starts at the head
+    // while the client crosshair is camera-based in third
+    // person, so exact-to-the-pixel is not achievable — this
+    // is the actual hitbox, not a proximity radius.
+    private Double hoverHitboxHit(World world, int blockX, int blockY, int blockZ,
+                                  double ox, double oy, double oz,
+                                  org.joml.Vector3d look, double range) {
+        try {
+            ChunkStore chunks = world.getChunkStore();
+            Ref<ChunkStore> section =
+                    chunks.getChunkSectionReferenceAtBlock(blockX, blockY, blockZ);
+            if (section == null || !section.isValid()) {
+                return null;
+            }
+            BlockSection cells = chunks.getStore().getComponent(
+                    section, BlockSection.getComponentType());
+            if (cells == null) {
+                return null;
+            }
+            int index = cells.get(blockX, blockY, blockZ);
+            if (index == BlockType.EMPTY_ID) {
+                return null;
+            }
+            BlockType type = BlockType.getAssetMap().getAsset(index);
+            if (type == null) {
+                return null;
+            }
+            String hitboxId = type.getInteractionHitboxType();
+            if (hitboxId == null || hitboxId.isBlank()) {
+                hitboxId = type.getHitboxType();
+            }
+            BlockBoundingBoxes boxes = hitboxId == null ? null
+                    : BlockBoundingBoxes.getAssetMap().getAsset(hitboxId);
+            if (boxes == null) {
+                return null;
+            }
+            BlockBoundingBoxes.RotatedVariantBoxes rotated =
+                    boxes.get(cells.getRotationIndex(blockX, blockY, blockZ));
+            Box[] detail = rotated == null ? null : rotated.getDetailBoxes();
+            if (detail == null || detail.length == 0) {
+                Box bounding = rotated == null ? null : rotated.getBoundingBox();
+                if (bounding == null) {
+                    return null;
+                }
+                detail = new Box[]{bounding};
+            }
+            double best = -1;
+            for (Box box : detail) {
+                if (box == null || box.min == null || box.max == null) {
+                    continue;
+                }
+                double hit = AimMath.rayBoxHit(ox, oy, oz,
+                        look.x(), look.y(), look.z(),
+                        blockX + (box.min.x() + box.max.x()) / 2.0,
+                        blockY + (box.min.y() + box.max.y()) / 2.0,
+                        blockZ + (box.min.z() + box.max.z()) / 2.0,
+                        (box.max.x() - box.min.x()) / 2.0 + 0.01,
+                        (box.max.y() - box.min.y()) / 2.0 + 0.01,
+                        (box.max.z() - box.min.z()) / 2.0 + 0.01,
+                        range);
+                if (hit >= 0 && (best < 0 || hit < best)) {
+                    best = hit;
+                }
+            }
+            return best;
+        } catch (RuntimeException error) {
+            return null;
         }
     }
 
@@ -2576,10 +2680,16 @@ public final class WorldBridge implements MatchListener {
         // was identical — the only difference was the client
         // already being in third person before queueing.
         // So mimic her V press: prime every real animal into
-        // UNLOCKED third person HERE, in the lobby, wait ~1s for the
-        // client to settle, and only then teleport them.
-        // The farmer's camera is never touched and the
-        // farmer teleports immediately, as before.
+        // LOCKED third person HERE, in the lobby, let the
+        // client settle briefly, and only then teleport.
+        // POLISH (Alayna, 2026-12-12: the old 1s + 1s + 0.5s
+        // staircase felt clunky): the whole transition is now
+        // prime -> 400ms -> teleport everyone together ->
+        // 500ms -> morph + clicks. No post-morph camera step
+        // at all (already locked), role title covers the
+        // settle, and everyone arrives at once instead of the
+        // farmer vanishing a second before the animals. The
+        // farmer's camera is never touched.
         List<String> morphIds = List.copyOf(animalIds);
         for (String animalId : morphIds) {
             PlayerRef animalRef = playerRefOf(animalId);
@@ -2589,26 +2699,26 @@ public final class WorldBridge implements MatchListener {
                 primeThirdPersonCamera(animalRef, animalId);
             }
         }
-        teleportPlayer(farmerId, true);
         // Morph: every REAL animal becomes a chicken for the whole
         // round (see morphAnimal). The farmer is never morphed.
         // This runs even if a farm spawn was never set and the
         // teleport above was refused — the morph is about what the
         // player LOOKS like, not where they stand.
-        // Animal farm teleport is DELAYED ~1s after the
-        // lobby camera lock above, and the morph a further
-        // ~1s after the teleport. If the pre-teleport camera
-        // packet failed, morphAnimal still retries the lock
-        // after the morph (the old behaviour) so the player
-        // at least sees their chicken. The far break/place
-        // guard + diagnostic stay as the labelled bandage
-        // until a live test from first person (no V) proves
-        // the camera-first sequence.
+        // Teleport everyone together 400ms after the prime,
+        // morph 500ms after that. If the prime packet failed,
+        // morphAnimal still retries the lock after the morph
+        // so the player at least sees their chicken. The far
+        // break/place guard + diagnostic stay as the labelled
+        // bandage until this locked-prime sequence is proven
+        // live from first person (no V).
         String scrambleFarmerId = farmerId;
+        log.accept("Haywire: scramble transition — camera prime now, "
+                + "teleport +400ms, morph +900ms.");
         java.util.concurrent.CompletableFuture.delayedExecutor(
-                1, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
+                400, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
             if (game.getState() == GameState.SCRAMBLE
                     || game.getState() == GameState.PLAYING) {
+                teleportPlayer(scrambleFarmerId, true);
                 for (String animalId : morphIds) {
                     if (game.getAnimalIds().contains(animalId)) {
                         teleportPlayer(animalId, false);
@@ -2617,7 +2727,7 @@ public final class WorldBridge implements MatchListener {
             }
         });
         java.util.concurrent.CompletableFuture.delayedExecutor(
-                2, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
+                900, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
             if (game.getState() == GameState.SCRAMBLE
                     || game.getState() == GameState.PLAYING) {
                 for (String animalId : morphIds) {
@@ -2917,18 +3027,12 @@ public final class WorldBridge implements MatchListener {
                     // a retry if that packet failed (tracker
                     // makes it a no-op normally).
                     log.accept("Haywire: " + playerRef.getUsername() + " is now a chicken.");
-                    // The chicken needs to be SEEN: lock their
-                    // camera into third person now that the morph
-                    // is really on (see forceThirdPersonCamera),
-                    // half a second after the model rebuild. If
-                    // the packet fails, they stay a chicken in
-                    // first person — the match still works.
-                    java.util.concurrent.CompletableFuture.delayedExecutor(
-                            500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
-                        if (morphTracker.isMorphed(playerId)) {
-                            forceThirdPersonCamera(playerRef, playerId);
-                        }
-                    });
+                    // Camera was locked in the lobby prime; this
+                    // is only a retry if that packet failed
+                    // (tracker makes it a no-op normally). No
+                    // extra delay — the old +500ms step was part
+                    // of the clunky staircase Alayna flagged.
+                    forceThirdPersonCamera(playerRef, playerId);
                 } else {
                     log.accept("Haywire: could not morph " + playerRef.getUsername()
                             + " — the effect would not apply. They stay human; the match still works.");
@@ -4183,11 +4287,12 @@ public final class WorldBridge implements MatchListener {
     //     EntitysRealm sends camera packets the same way
     //     (its camera shake), so the send pattern is proven.
     //   - RESET (at match end and on shutdown): Custom, locked
-    //     = false, settings = null. That is byte-for-byte what
-    //     Hytale's own CameraManager.resetCamera() sends, and
-    //     what the vanilla /camera reset command sends — it
-    //     hands the camera back to the player, so their view in
-    //     the lobby is whatever they had before the match.
+    //     = false, settings = null. Byte-for-byte vanilla
+    //     CameraManager.resetCamera(). It clears the server
+    //     lock overlay and returns to the client's underlying
+    //     view — which is the pre-game view ONLY because the
+    //     prime is locked (the old unlocked prime overwrote
+    //     that underlying view to third, live 2026-12-12).
     // WHAT IT DOES NOT DO: no distance tuning — the default
     // third-person framing is used, and the camera can clip
     // through walls by default (a later piece could send a
@@ -4209,16 +4314,23 @@ public final class WorldBridge implements MatchListener {
     // online (morphAnimal does that). Safe to call twice — the
     // second call is a no-op once the tracker says they are
     // already locked.
-    // Prime one animal into UNLOCKED third person in the
-    // lobby, before the farm teleport — the server mimic of
-    // Alayna pressing V before stepping on the pad (the
-    // working configuration, 2026-12-12). The lock itself
-    // lands after the morph (forceThirdPersonCamera), when
-    // the client is already in third person, so no
-    // First->Third transition happens under server lock.
-    // NOTE: no vanilla sender uses (ThirdPerson, false) —
-    // if the client ignores it, the view will not flip in
-    // the lobby and the post-morph lock is the old behaviour.
+    // Prime one animal into LOCKED third person in the lobby,
+    // before the farm teleport — the server mimic of Alayna
+    // pressing V before stepping on the pad (the working
+    // configuration, 2026-12-12), using the vanilla gamemode
+    // lock/reset pairing. The previous UNLOCKED prime fixed
+    // targeting but overwrote the client's underlying view,
+    // so after the match players stayed in third person
+    // (live, 2026-12-12). Locked prime overlays the player's
+    // own view; the Custom/unlocked reset at match end hands
+    // that pre-game view back (first stays first, third
+    // stays third). The server cannot read the client's view
+    // (no packet carries it), so this pairing is the only
+    // true restore. Risk, live-testable: if the First->Third
+    // transition under lock anchors targeting wherever it
+    // happens, block outlines will anchor at the lobby pad —
+    // the settle-before-teleport is what the V-press evidence
+    // says matters.
     private void primeThirdPersonCamera(PlayerRef playerRef, String playerId) {
         if (!CameraTracker.shouldForce(playerId, false, game.isDummy(playerId))) {
             return;
@@ -4228,10 +4340,10 @@ public final class WorldBridge implements MatchListener {
         }
         try {
             playerRef.getPacketHandler().writeNoCache(
-                    new SetServerCamera(ClientCameraView.ThirdPerson, false, null));
-            cameraTracker.markPrimed(playerId);
+                    new SetServerCamera(ClientCameraView.ThirdPerson, true, null));
+            cameraTracker.markLocked(playerId);
             log.accept("Haywire: " + playerRef.getUsername()
-                    + " primed into third person (unlocked, before teleport).");
+                    + " primed into third person (locked, before teleport).");
         } catch (RuntimeException error) {
             log.accept("Haywire: could not prime the camera for " + playerRef.getUsername()
                     + " — the post-morph lock will still apply: " + error);
@@ -4387,12 +4499,12 @@ public final class WorldBridge implements MatchListener {
         for (String playerId : players) {
             hideHud(playerId);
         }
-        // Return teleport delayed ~1s after unmorph/camera
-        // reset — mirror of the scramble ordering fix above,
-        // so the client never rebuilds its anchor mid-change.
+        // Return teleport 500ms after unmorph/camera reset —
+        // mirror of the scramble ordering, polished from 1s
+        // so the end of the match does not hang in the air.
         Set<String> returning = new LinkedHashSet<>(players);
         java.util.concurrent.CompletableFuture.delayedExecutor(
-                1, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
+                500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
             for (String playerId : returning) {
                 returnPlayerToLobby(playerId);
             }

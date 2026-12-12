@@ -15,6 +15,37 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: hover-hitbox prompts, regular gates, camera restore, polish (2026-12-12)
+
+Fresh reboot, boot-check as above. No gate re-place needed.
+
+1. **Regular gate/sign are just building:** in the lobby place a
+   regular hardwood gate and a regular construction sign. No
+   Haywire chat message, `/haywirepen where` unchanged, no new
+   station in `/haywiretask list`. Then `/haywirepen gate` +
+   place the Haywire gate: coop sets with the usual message.
+2. **Hover = actual hitbox:** in a match as chicken, slide the
+   cursor onto a task sign and the pen gate. Prompt appears
+   exactly when the cursor is on the sign/gate hitbox outline
+   (compare with the vanilla outline), disappears off it —
+   including the swung-open gate panel. One prompt only, with
+   station name/hits. Grab prompt on a chicken unchanged.
+3. **Camera restore, first person:** start in FIRST person, do
+   NOT press V. Queue as animal + dummies, `/haywireskip`.
+   Transition should feel snappy: third person in lobby, teleport
+   ~0.4s later (everyone together), chicken ~0.5s after that.
+   Block outline/break/place far from spawn still track you
+   (N/S/E/W) — if they anchor at the pad/spawn again, send the
+   log sequence; that is the locked-prime risk. End the match
+   (`/haywireskip` in PLAYING): you should be back in FIRST
+   person in the lobby.
+4. **Camera restore, third person:** press V into third person
+   BEFORE queueing, play/end a match: lobby view stays third.
+5. **Regression:** gate opening flawless, grab perfect, penned
+   half-block perfect, right-click task + PRESS NOW, rescue
+   stays open until penned, second match clean, farmer view
+   never changes.
+
 ## Retest: camera prime, gate animation/F, prompt range (2026-12-12 round)
 
 Fresh reboot, boot-check as above. Re-place the pen gate once with
@@ -608,8 +639,8 @@ Stations are set up before any match, standing on the farm:
   those by hand if you do not want them. Stations added with
   `/haywiretask add` instead get a temporary sign block during
   matches (placed at scramble, removed when the station
-  finishes or the match ends; only into an empty spot). Note: placing a vanilla construction sign in the
-  lobby also registers a station (chat says so every time).
+  finishes or the match ends; only into an empty spot). Note: a REGULAR vanilla construction sign does NOT register
+  anything — only the Haywire sign from `/haywiretask sign` does.
 
 ## Pens, rescue and struggle
 
@@ -814,8 +845,9 @@ The coop is set up before any match, standing on the farm:
   spot itself and no gate opens). Placing a gate while a match
   runs is refused. **Gate placed before this build? Re-place it
   once** so its facing/interior side are captured.
-  Note: placing a vanilla hardwood gate in the lobby also sets
-  the coop (chat says so every time).
+  Note: a REGULAR vanilla hardwood gate does NOT set the coop
+  and sends no message — only the Haywire pen gate from
+  `/haywirepen gate` does.
 - **`testpen` exists because a solo tester cannot otherwise get a
   dummy penned:** a dummy farmer never grabs, so no dummy is ever
   carried into the coop, so there is never anyone to rescue — and

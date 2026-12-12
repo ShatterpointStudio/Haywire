@@ -37,13 +37,13 @@ import java.util.function.Consumer;
 //                       name, HasSign = true (so no temporary
 //                       sign block is placed there in a match)
 //
-// Setup only: placing either piece while a match runs is
-// refused (placement cancelled, chat explains) — moving the
-// coop or a station mid-match would change the game under
-// the animals' feet. The vanilla hardwood gate / sign count
-// too (fallback if a Haywire copy ever fails to load), so
-// in the lobby, placing one of those IS setup — the chat
-// message says what just registered, every time.
+// Setup only: placing either Haywire piece while a match
+// runs is refused (placement cancelled, chat explains) —
+// moving the coop or a station mid-match would change the
+// game under the animals' feet. Regular vanilla hardwood
+// gates and construction signs are NOT setup pieces
+// (Alayna, 2026-12-12): placing them is ordinary building,
+// never registers anything, and never sends a message.
 public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, PlaceBlockEvent> {
 
     private final HaywireGame game;
