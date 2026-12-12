@@ -1,5 +1,5 @@
 {
-  "$Comment": "Pen gate (Alayna, 2026-12-11): perfect copy of the current hardwood gate via Parent. State definitions are REDECLARED here because vanilla gate children redeclare them (generated state blocks are per-item; Parent alone may not carry them). Open states use the vanilla swung-panel hitboxes, so the real gate swings, collision changes, and the post stays solid. Use is Haywire_PenUse: in the lobby it toggles the gate like vanilla; in a match it does nothing (rescue is the 5s hold). Given by /haywirepen gate; placing it sets the coop.",
+  "$Comment": "Pen gate (Alayna, 2026-12-11): perfect copy of the current hardwood gate via Parent. State definitions are REDECLARED here because vanilla gate children redeclare them (generated state blocks are per-item; Parent alone may not carry them). Each state must carry the vanilla door CustomModelAnimation + sound, not just hitboxes — without them the hitbox opened but the model stayed closed (live, 2026-12-12). Use is Haywire_PenUse in the same string form vanilla uses for Door (the object form never fired live): in the lobby it toggles the gate like vanilla; in a match it does nothing (rescue is the 5s hold). No InteractionHitboxType override: vanilla Fence_Gate hitbox targets F (our thin Haywire_Prompt panel may have missed). Given by /haywirepen gate; placing it sets the coop.",
   "Parent": "Wood_Hardwood_Fence_Gate",
   "TranslationProperties": {
     "Name": "server.items.Haywire_PenGate.name",
@@ -8,27 +8,30 @@
   "BlockType": {
     "InteractionHint": "server.haywire.hint.none",
     "Interactions": {
-      "Use": {
-        "Interactions": [
-          {
-            "Type": "Haywire_PenUse"
-          }
-        ]
-      }
+      "Use": "Haywire_PenUse"
     },
-    "InteractionHitboxType": "Haywire_Prompt",
     "State": {
       "Definitions": {
-        "CloseDoorIn": {},
-        "CloseDoorOut": {},
+        "CloseDoorIn": {
+          "InteractionSoundEventId": "SFX_Door_Desert_Close",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_In.blockyanim"
+        },
+        "CloseDoorOut": {
+          "InteractionSoundEventId": "SFX_Door_Desert_Close",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_Out.blockyanim"
+        },
         "DoorBlocked": {},
         "OpenDoorIn": {
           "HitboxType": "Fence_Gate_Open_In",
-          "InteractionHitboxType": "Haywire_Prompt"
+          "InteractionHitboxType": "Fence_Gate_Open_In_Interaction",
+          "InteractionSoundEventId": "SFX_Door_Desert_Open",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_In.blockyanim"
         },
         "OpenDoorOut": {
           "HitboxType": "Fence_Gate_Open_Out",
-          "InteractionHitboxType": "Haywire_Prompt"
+          "InteractionHitboxType": "Fence_Gate_Open_Out_Interaction",
+          "InteractionSoundEventId": "SFX_Door_Desert_Open",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_Out.blockyanim"
         }
       }
     }

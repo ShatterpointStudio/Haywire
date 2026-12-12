@@ -23,10 +23,14 @@ package com.shatterpointstudio.haywire.game;
 // prompt showed "about half a block before i hover" and the
 // grab still worked missing the chicken by half its width).
 // The first version used generous boxes (sign/gate 1.8 wide,
-// chicken 1.2 cube) — that early prompt was the box sticking
-// 0.4 blocks past the block cell on every side. Now: sign =
-// its cell, gate = thin panel in its cell (posts included in
-// the width), chicken = roughly the chicken model. The ray
+// chicken 1.2 cube). The model-exact second version then
+// felt too tight live (2026-12-12: prompt only at really
+// close range, gate boundary not lined up) — the server ray
+// starts at the head, not the third-person crosshair, so a
+// small tolerance around the sign/gate model is needed.
+// Sign/gate boxes are now the model plus ~0.12 blocks.
+// The CHICKEN box is unchanged: grab feel is perfect and
+// locked (Alayna, 2026-12-12). The ray
 // starts at the head; in third person the crosshair sits over
 // what the head ray hits closely enough for these targets.
 //
@@ -38,12 +42,12 @@ public final class AimMath {
     // action works, and neither may be more generous).
     // Sign: its block cell (yaw is not stored, so no thin
     // panel yet — the cell is the door-like hover target).
-    public static final double SIGN_HALF = 0.5;
+    public static final double SIGN_HALF = 0.62;
     // Gate: panel across the cell, thin through it. Width
     // includes the posts at both ends; depth is the panel.
-    public static final double GATE_HALF_WIDTH = 0.5;
-    public static final double GATE_HALF_DEPTH = 0.2;
-    public static final double GATE_HALF_HEIGHT = 0.6;
+    public static final double GATE_HALF_WIDTH = 0.62;
+    public static final double GATE_HALF_DEPTH = 0.34;
+    public static final double GATE_HALF_HEIGHT = 0.72;
     // Chicken model: about 0.6 wide, 0.8 tall. Centre sits
     // 0.4 above the feet (see WorldBridge).
     public static final double CHICKEN_HALF_WIDTH = 0.32;

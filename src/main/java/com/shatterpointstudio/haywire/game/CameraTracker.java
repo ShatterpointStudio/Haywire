@@ -48,6 +48,14 @@ public final class CameraTracker {
     // locked in third person.
     private final Set<String> locked = new HashSet<>();
 
+    // Primed: sent unlocked third person in the lobby BEFORE
+    // the farm teleport (mimicking Alayna's V press,
+    // 2026-12-12), not yet locked. The lock lands after the
+    // morph, when the client is already in third person —
+    // a First->Third transition under server lock is what
+    // anchored vanilla targeting at the farm spawn.
+    private final Set<String> primed = new HashSet<>();
+
     // Should this player's camera be locked? The whole rule in
     // one place, so WorldBridge and the tests can never disagree:
     // a real animal player, yes; the farmer, a dummy, or a
@@ -63,7 +71,25 @@ public final class CameraTracker {
     public void markLocked(String playerId) {
         if (playerId != null) {
             locked.add(playerId);
+            primed.remove(playerId);
         }
+    }
+
+    public void markPrimed(String playerId) {
+        if (playerId != null && !locked.contains(playerId)) {
+            primed.add(playerId);
+        }
+    }
+
+    public boolean isPrimed(String playerId) {
+        return playerId != null && primed.contains(playerId);
+    }
+
+    // Everyone needing a reset: primed or locked.
+    public Set<String> resetSnapshot() {
+        Set<String> all = new HashSet<>(locked);
+        all.addAll(primed);
+        return Collections.unmodifiableSet(all);
     }
 
     // Forget a player: the reset packet went out (or the attempt
@@ -71,6 +97,7 @@ public final class CameraTracker {
     // who was never locked.
     public void markUnlocked(String playerId) {
         locked.remove(playerId);
+        primed.remove(playerId);
     }
 
     // Is this player's camera locked right now?

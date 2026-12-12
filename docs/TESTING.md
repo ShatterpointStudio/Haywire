@@ -15,6 +15,36 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: camera prime, gate animation/F, prompt range (2026-12-12 round)
+
+Fresh reboot, boot-check as above. Re-place the pen gate once with
+`/haywirepen gate` standing outside the coop (state animations changed).
+**Start in FIRST person and do NOT press V** — that is the whole test.
+
+1. **Gate animation + F in lobby:** aim at the gate, press F. Log should
+   say "pen gate Use seen #1", the panel should visibly swing open with
+   sound, post still solid, walk through. F again swings it shut.
+   If no "Use seen" log, F never reached Haywire — send that.
+2. **Camera prime:** queue as animal (dummy farmer + 2 dummy animals),
+   `/haywireskip`. In the lobby your view should flip to third person
+   (unlocked prime) about a second before you teleport to the farm,
+   morph about a second after arrival, then lock. Log order:
+   "priming third-person camera ... BEFORE the farm teleport",
+   "teleporting ... to the farm", "is now a chicken",
+   "now in third person (locked for the match)".
+3. **Block origin from first person:** walk FAR from farm spawn.
+   Block outline follows cursor; break/place where you point,
+   facing N/S/E/W. If view never flipped in the lobby, the unlocked
+   prime was ignored — send the log sequence.
+4. **Prompt range/boundary:** sign/gate prompts should show from
+   further away (range 6) and line up with the model boundary,
+   not only at really close range. Grab feel unchanged — do not
+   re-tune it; report only if it regressed. Penned half-block
+   location unchanged.
+5. **Regression:** right-click task + PRESS NOW, rescue gate stays
+   open until penned, second match, lobby camera normal after match,
+   farmer view never changes.
+
 ## Retest: real gate, model-sized prompts, half-block pen, block origin (2026-12-11 night round)
 
 Fresh server reboot first. Boot-check as above — especially no

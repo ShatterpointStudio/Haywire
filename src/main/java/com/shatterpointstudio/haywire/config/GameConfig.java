@@ -560,8 +560,10 @@ public final class GameConfig {
     // Aim-only prompts: how far away (blocks) a sign/gate/chicken
     // can be and still show its prompt when pointed at. The
     // server checks the look ray itself, so this works in
-    // locked third person. Default 4.5.
-    public double aimPromptRange = 4.5;
+    // locked third person. Default 6 (raised from 4.5 on
+    // 2026-12-12: prompts only showed at really close range;
+    // a saved 4.5 migrates to 6 in clamp() below).
+    public double aimPromptRange = 6.0;
     // Rescue hold: aim at the gate and hold F within this many
     // blocks of it. Default 3.5 (third-person friendly).
     public double rescueRange = 3.5;
@@ -1341,6 +1343,13 @@ public final class GameConfig {
         }
         if (taskFarmerRegressCooldownSeconds > 120) {
             taskFarmerRegressCooldownSeconds = 120;
+        }
+        // Old default migration: a saved 4.5 was the shipped
+        // default, not a choice — move it to the new 6 so the
+        // prompt-range fix reaches existing configs. Any other
+        // value is a deliberate choice and stays.
+        if (aimPromptRange == 4.5) {
+            aimPromptRange = 6.0;
         }
         aimPromptRange = clampRange(aimPromptRange, 2.0, 8.0);
         rescueRange = clampRange(rescueRange, 1.5, 6.0);

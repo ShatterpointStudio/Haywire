@@ -80,7 +80,7 @@ the plugin loaded and Hytale will create them from the defaults.
 | `TaskMaxWorkers` | `task_max_workers` | 2 | Animals that may work one station at once (DbD-style). Clamped to 1–4. |
 | `TaskFarmerRegressHits` | `task_farmer_regress_hits` | 1 | Hits the farmer knocks off a station per right-click while nobody works it. |
 | `TaskFarmerRegressCooldownSeconds` | `task_farmer_regress_cooldown_seconds` | 10 | Per-station cooldown between farmer mess-ups. Clamped to 0–120. |
-| `AimPromptRange` | `aim_prompt_range` | 4.5 | Aim-only prompts: max distance to a sign/gate you point at. Clamped to 2–8. |
+| `AimPromptRange` | `aim_prompt_range` | 6.0 | Aim-only prompts: max distance to a sign/gate you point at. Clamped to 2–8. |
 | `RescueRange` | `rescue_range` | 3.5 | Aim at the gate + hold F within this distance to rescue. Clamped to 1.5–6. |
 | `FarmerGrabRange` | `farmer_grab_range` | 3.0 | Farmer must look directly at a chicken within this distance to grab. Clamped to 1–6. |
 | `MaxBlockBreakReach` | `max_block_break_reach` | 5.0 | During a match, breaks landing farther than this from the player are cancelled (offset-break guard). Setup outside a match untouched. Clamped to 3–8. |

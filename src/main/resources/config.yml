@@ -73,8 +73,8 @@ task_farmer_regress_cooldown_seconds: 10
 
 # Aim-only prompts: how far away a sign/gate can be and still show
 # its prompt when you point at it, in blocks. Works in third person.
-# Default: 4.5
-aim_prompt_range: 4.5
+# Default: 6
+aim_prompt_range: 6.0
 
 # Rescue: aim at the gate and hold F within this distance, in blocks.
 # Default: 3.5

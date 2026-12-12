@@ -60,6 +60,7 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
     private static volatile Consumer<String> log = message -> { };
     private static int taskUsesLogged = 0;
     private static int taskActivatesLogged = 0;
+    private static int penUsesLogged = 0;
 
     protected HaywireTaskInteraction() {
     }
@@ -104,6 +105,16 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
         }
         UUID playerId = playerRef.getUuid();
         if (this instanceof PenUse) {
+            // Capped diagnostic (Alayna, 2026-12-12: F on the
+            // lobby gate did nothing, no log at all — this
+            // line proves whether PenUse fired; its absence
+            // means the block Use never reached Haywire).
+            if (penUsesLogged < 10) {
+                penUsesLogged++;
+                log.accept("Haywire: pen gate Use seen #" + penUsesLogged
+                        + " from " + playerRef.getUsername()
+                        + " (target block " + context.getTargetBlock() + ").");
+            }
             Consumer<UUID> handler = penUseHandler;
             if (handler != null) {
                 store.getExternalData().getWorld().execute(() -> {

@@ -2564,8 +2564,28 @@ public final class WorldBridge implements MatchListener {
         // The coop starts shut, whatever state the gate was
         // left in last match.
         penGate.close(stationMarkerWorld(farmerId), config);
-        for (String animalId : animalIds) {
-            teleportPlayer(animalId, false);
+        // CAMERA BEFORE TELEPORT (Alayna's breakthrough,
+        // 2026-12-12): pressing V into third person BEFORE
+        // stepping on the pad made vanilla targeting work
+        // correctly all match, while our server camera lock
+        // sent after the farm teleport (from first person)
+        // anchored block outlines/breaking/placing at the
+        // farm spawn. The working round's server sequence
+        // was identical — the only difference was the client
+        // already being in third person before queueing.
+        // So mimic her V press: prime every real animal into
+        // UNLOCKED third person HERE, in the lobby, wait ~1s for the
+        // client to settle, and only then teleport them.
+        // The farmer's camera is never touched and the
+        // farmer teleports immediately, as before.
+        List<String> morphIds = List.copyOf(animalIds);
+        for (String animalId : morphIds) {
+            PlayerRef animalRef = playerRefOf(animalId);
+            if (animalRef != null && !game.isDummy(animalId)) {
+                log.accept("Haywire: priming third-person camera for " + animalRef.getUsername()
+                        + " BEFORE the farm teleport (block-origin fix).");
+                primeThirdPersonCamera(animalRef, animalId);
+            }
         }
         teleportPlayer(farmerId, true);
         // Morph: every REAL animal becomes a chicken for the whole
@@ -2573,20 +2593,29 @@ public final class WorldBridge implements MatchListener {
         // This runs even if a farm spawn was never set and the
         // teleport above was refused — the morph is about what the
         // player LOOKS like, not where they stand.
-        // Morph + camera lock are DELAYED ~1s after the farm
-        // teleport (Alayna's pad-anchored block-breaking,
-        // 2026-12-11): queueing teleport, ModelChange and the
-        // locked third-person packet back-to-back let the
-        // client rebuild its interaction anchor at the
-        // pre-teleport pad position — facing updated, origin
-        // stuck on the pad. Letting the teleport land first
-        // is the root-cause fix attempt; the far break/place
+        // Animal farm teleport is DELAYED ~1s after the
+        // lobby camera lock above, and the morph a further
+        // ~1s after the teleport. If the pre-teleport camera
+        // packet failed, morphAnimal still retries the lock
+        // after the morph (the old behaviour) so the player
+        // at least sees their chicken. The far break/place
         // guard + diagnostic stay as the labelled bandage
-        // until a live test proves it.
-        List<String> morphIds = List.copyOf(animalIds);
+        // until a live test from first person (no V) proves
+        // the camera-first sequence.
         String scrambleFarmerId = farmerId;
         java.util.concurrent.CompletableFuture.delayedExecutor(
                 1, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
+            if (game.getState() == GameState.SCRAMBLE
+                    || game.getState() == GameState.PLAYING) {
+                for (String animalId : morphIds) {
+                    if (game.getAnimalIds().contains(animalId)) {
+                        teleportPlayer(animalId, false);
+                    }
+                }
+            }
+        });
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                2, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
             if (game.getState() == GameState.SCRAMBLE
                     || game.getState() == GameState.PLAYING) {
                 for (String animalId : morphIds) {
@@ -2605,24 +2634,10 @@ public final class WorldBridge implements MatchListener {
                 for (String animalId : morphIds) {
                     setAnimalClicks(animalId);
                 }
-                // Re-anchor: ~1s after morph+camera, one
-                // in-place teleport at the player's CURRENT
-                // position/rotation (EntitysRealm ArrivalFacing
-                // pattern). The fresh ClientTeleport forces the
-                // client to rebuild its targeting origin where
-                // the chicken actually is, with model + locked
-                // camera already in place. No visible move.
-                java.util.concurrent.CompletableFuture.delayedExecutor(
-                        1, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
-                    if (game.getState() == GameState.SCRAMBLE
-                            || game.getState() == GameState.PLAYING) {
-                        for (String animalId : morphIds) {
-                            if (game.getAnimalIds().contains(animalId)) {
-                                reanchorPlayer(animalId);
-                            }
-                        }
-                    }
-                });
+                // No re-anchor teleport: it demonstrably did
+                // not rebuild the locked targeting origin
+                // (live, 2026-12-12), and keeping it would
+                // confound the camera-prime live test.
             }
         });
         // Farmer speed: the farmer walks 15% faster than the
@@ -2859,6 +2874,7 @@ public final class WorldBridge implements MatchListener {
                 if (effects == null) {
                     log.accept("Haywire: could not morph " + playerRef.getUsername()
                             + " — no effect controller on their entity.");
+                    resetThirdPersonCamera(playerRef, playerId);
                     return;
                 }
                 EntityEffect effect = EntityEffect.getAssetMap().getAsset(MORPH_EFFECT_ID);
@@ -2869,6 +2885,7 @@ public final class WorldBridge implements MatchListener {
                                 + "will stay human this match. Check Server/Entity/Effects/Haywire/"
                                 + MORPH_EFFECT_ID + ".json in the plugin jar.");
                     }
+                    resetThirdPersonCamera(playerRef, playerId);
                     return;
                 }
                 if (effects.hasEffect(effect)) {
@@ -2893,10 +2910,10 @@ public final class WorldBridge implements MatchListener {
                 }
                 if (effects.addEffect(ref, effect, store)) {
                     morphTracker.markMorphed(playerId);
-                    // Camera lock is split from the morph by
-                    // half a second (block-origin bug: model
-                    // rebuild + locked camera in the same tick
-                    // could anchor client targeting at spawn).
+                    // Camera was locked in the lobby before
+                    // the teleport; this delayed call is only
+                    // a retry if that packet failed (tracker
+                    // makes it a no-op normally).
                     log.accept("Haywire: " + playerRef.getUsername() + " is now a chicken.");
                     // The chicken needs to be SEEN: lock their
                     // camera into third person now that the morph
@@ -2913,6 +2930,7 @@ public final class WorldBridge implements MatchListener {
                 } else {
                     log.accept("Haywire: could not morph " + playerRef.getUsername()
                             + " — the effect would not apply. They stay human; the match still works.");
+                    resetThirdPersonCamera(playerRef, playerId);
                 }
             } catch (RuntimeException error) {
                 log.accept("Haywire: could not morph " + playerRef.getUsername() + ": " + error);
@@ -4052,59 +4070,6 @@ public final class WorldBridge implements MatchListener {
         return false;
     }
 
-    // Re-anchor a morphed animal's client targeting: one
-    // in-place teleport at their CURRENT position and
-    // rotation, head rotation included, ~1s after morph +
-    // camera lock. The client targeting origin was sticking
-    // at the farm spawn (block outlines/breaking anchored
-    // there while the server position was correct); a fresh
-    // ClientTeleport with model + locked camera already in
-    // place forces the client to rebuild that origin where
-    // the chicken actually stands. No visible move or turn.
-    private void reanchorPlayer(String playerId) {
-        if (playerId == null || game.isDummy(playerId)) {
-            return;
-        }
-        PlayerRef playerRef = playerRefOf(playerId);
-        Universe universe = Universe.get();
-        if (playerRef == null || universe == null) {
-            return;
-        }
-        World currentWorld = universe.getWorld(playerRef.getWorldUuid());
-        if (currentWorld == null) {
-            return;
-        }
-        currentWorld.execute(() -> {
-            try {
-                Ref<EntityStore> ref = playerRef.getReference();
-                if (ref == null || !ref.isValid() || ref.getStore() == null) {
-                    return;
-                }
-                Store<EntityStore> store = ref.getStore();
-                TransformComponent transform = store.getComponent(
-                        ref, TransformComponent.getComponentType());
-                HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
-                if (transform == null) {
-                    return;
-                }
-                org.joml.Vector3d position = new org.joml.Vector3d(transform.getPosition());
-                Rotation3f rotation = new Rotation3f(transform.getRotation());
-                Teleport teleport = Teleport.createForPlayer(currentWorld, position, rotation);
-                if (head != null) {
-                    teleport.setHeadRotation(new Rotation3f(head.getRotation()));
-                }
-                store.addComponent(ref, Teleport.getComponentType(), teleport);
-                log.accept("Haywire: re-anchored " + playerRef.getUsername()
-                        + " at (" + Math.round(position.x() * 10.0) / 10.0 + ", "
-                        + Math.round(position.y() * 10.0) / 10.0 + ", "
-                        + Math.round(position.z() * 10.0) / 10.0
-                        + ") after morph (block-origin fix).");
-            } catch (RuntimeException error) {
-                log.accept("Haywire: could not re-anchor " + playerRef.getUsername() + ": " + error);
-            }
-        });
-    }
-
     // One placement of a real player to a point in their
     // current world (pen interior on penning/containment).
     // Same Teleport-component mechanism as the farm/lobby
@@ -4227,9 +4192,10 @@ public final class WorldBridge implements MatchListener {
     // ServerCameraSettings with DistanceOffsetRaycast instead
     // of null, if the framing feels wrong live). The farmer's
     // camera is never touched, and neither is a dummy's.
-    // WHEN: force right after the morph effect goes on
-    // (morphAnimal — only when the morph really applied, so a
-    // failed morph never locks a human in third person), reset
+    // WHEN: force in the LOBBY before the farm teleport
+    // (onScrambleStarted — Alayna's V-before-pad breakthrough,
+    // 2026-12-12), with a retry after the morph if that packet
+    // failed (morphAnimal; normally a tracker no-op), reset
     // in unmorphPlayer (even if the effect strip failed — see
     // there) and again as a safety net at match end and on
     // shutdown (resetAllCameras). A packet failure logs and
@@ -4241,6 +4207,35 @@ public final class WorldBridge implements MatchListener {
     // online (morphAnimal does that). Safe to call twice — the
     // second call is a no-op once the tracker says they are
     // already locked.
+    // Prime one animal into UNLOCKED third person in the
+    // lobby, before the farm teleport — the server mimic of
+    // Alayna pressing V before stepping on the pad (the
+    // working configuration, 2026-12-12). The lock itself
+    // lands after the morph (forceThirdPersonCamera), when
+    // the client is already in third person, so no
+    // First->Third transition happens under server lock.
+    // NOTE: no vanilla sender uses (ThirdPerson, false) —
+    // if the client ignores it, the view will not flip in
+    // the lobby and the post-morph lock is the old behaviour.
+    private void primeThirdPersonCamera(PlayerRef playerRef, String playerId) {
+        if (!CameraTracker.shouldForce(playerId, false, game.isDummy(playerId))) {
+            return;
+        }
+        if (cameraTracker.isLocked(playerId) || cameraTracker.isPrimed(playerId)) {
+            return;
+        }
+        try {
+            playerRef.getPacketHandler().writeNoCache(
+                    new SetServerCamera(ClientCameraView.ThirdPerson, false, null));
+            cameraTracker.markPrimed(playerId);
+            log.accept("Haywire: " + playerRef.getUsername()
+                    + " primed into third person (unlocked, before teleport).");
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not prime the camera for " + playerRef.getUsername()
+                    + " — the post-morph lock will still apply: " + error);
+        }
+    }
+
     private void forceThirdPersonCamera(PlayerRef playerRef, String playerId) {
         if (!CameraTracker.shouldForce(playerId, false, game.isDummy(playerId))) {
             return;
@@ -4270,7 +4265,7 @@ public final class WorldBridge implements MatchListener {
     // that is already known to be online (unmorphPlayer does
     // that). A no-op for a player whose camera was never locked.
     private void resetThirdPersonCamera(PlayerRef playerRef, String playerId) {
-        if (!cameraTracker.isLocked(playerId)) {
+        if (!cameraTracker.isLocked(playerId) && !cameraTracker.isPrimed(playerId)) {
             return;
         }
         try {
@@ -4294,7 +4289,8 @@ public final class WorldBridge implements MatchListener {
     // tracker — on rejoin, their camera starts in its default
     // view, so there is nothing left to reset.
     private void resetCameraPlayer(String playerId) {
-        if (playerId == null || !cameraTracker.isLocked(playerId)) {
+        if (playerId == null || (!cameraTracker.isLocked(playerId)
+                && !cameraTracker.isPrimed(playerId))) {
             return;
         }
         UUID uuid;
@@ -4323,7 +4319,7 @@ public final class WorldBridge implements MatchListener {
     // server stop or plugin reload mid-match can never leave a
     // player locked in third person in the lobby.
     public void resetAllCameras() {
-        for (String playerId : cameraTracker.lockedSnapshot()) {
+        for (String playerId : cameraTracker.resetSnapshot()) {
             resetCameraPlayer(playerId);
         }
     }
