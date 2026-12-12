@@ -122,28 +122,37 @@ public final class PenGate {
                     + ", gateBlock=" + (config != null && config.penHasGateBlock) + ").");
             return;
         }
-        int blockX = (int) Math.floor(config.penX);
-        int blockY = (int) Math.floor(config.penY);
-        int blockZ = (int) Math.floor(config.penZ);
-        try {
-            ChunkStore chunks = world.getChunkStore();
-            chunks.getChunkSectionReferenceAtBlockAsync(blockX, blockY, blockZ)
-                    .thenAccept(section -> world.execute(() -> {
-                        try {
-                            applyGateState(chunks, section, blockX, blockY, blockZ, wantOpen);
-                        } catch (RuntimeException error) {
+        // DOUBLE GATE (2026-12-12): swing BOTH panels
+        // together; legacy single gate = one cell. Each
+        // panel is applied independently — one panel missing
+        // or blocked logs and leaves the other working.
+        for (int[] cell : config.penGatePanelCells()) {
+            int blockX = cell[0];
+            int blockY = cell[1];
+            int blockZ = cell[2];
+            try {
+                ChunkStore chunks = world.getChunkStore();
+                chunks.getChunkSectionReferenceAtBlockAsync(blockX, blockY, blockZ)
+                        .thenAccept(section -> world.execute(() -> {
+                            try {
+                                applyGateState(chunks, section, blockX, blockY, blockZ, wantOpen);
+                            } catch (RuntimeException error) {
+                                log.accept("Haywire: could not " + (wantOpen ? "open" : "close")
+                                        + " the pen gate panel at (" + blockX + "," + blockY
+                                        + "," + blockZ + "): " + error);
+                            }
+                        }))
+                        .exceptionally(error -> {
                             log.accept("Haywire: could not " + (wantOpen ? "open" : "close")
-                                    + " the pen gate: " + error);
-                        }
-                    }))
-                    .exceptionally(error -> {
-                        log.accept("Haywire: could not " + (wantOpen ? "open" : "close")
-                                + " the pen gate: " + error);
-                        return null;
-                    });
-        } catch (RuntimeException error) {
-            log.accept("Haywire: could not " + (wantOpen ? "open" : "close")
-                    + " the pen gate: " + error);
+                                    + " the pen gate panel at (" + blockX + "," + blockY
+                                    + "," + blockZ + "): " + error);
+                            return null;
+                        });
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not " + (wantOpen ? "open" : "close")
+                        + " the pen gate panel at (" + blockX + "," + blockY
+                        + "," + blockZ + "): " + error);
+            }
         }
     }
 
@@ -156,9 +165,9 @@ public final class PenGate {
         BlockType current = blockTypeAt(cells, blockX, blockY, blockZ);
         if (current == null || !looksLikeGate(current)) {
             savedBlockId = null;
-            log.accept("Haywire: pen gate cell holds "
-                    + (current == null ? "nothing" : "'" + current.getId() + "'")
-                    + ", not a gate — leaving it alone. Re-place the gate with "
+            log.accept("Haywire: pen gate panel cell (" + blockX + "," + blockY + "," + blockZ
+                    + ") holds " + (current == null ? "nothing" : "'" + current.getId() + "'")
+                    + ", not a gate — leaving it alone. Re-place the double gate with "
                     + "/haywirepen gate in the lobby if it was moved.");
             return;
         }

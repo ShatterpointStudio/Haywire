@@ -1,6 +1,12 @@
 package com.shatterpointstudio.haywire.world;
 
 import com.hypixel.hytale.component.ArchetypeChunk;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
+import com.hypixel.hytale.server.core.asset.type.blocktype.config.RotationTuple;
+import com.hypixel.hytale.server.core.universe.world.chunk.BlockOperations;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.query.Query;
@@ -98,39 +104,72 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
             double z = target.z() + 0.5;
             GameConfig config = game.getGameConfig();
             if (penGate) {
-                config.penX = x;
-                config.penY = y;
-                config.penZ = z;
-                config.penSet = true;
-                config.penHasGateBlock = true;
-                // Which way the gate faces, and which side is
-                // the coop interior (Alayna, 2026-12-11: penned
-                // chickens sat inside the gate model — they
-                // belong BEHIND it). The interior is taken as
-                // the side OPPOSITE where the placer stood:
-                // you place a coop gate from outside the coop.
-                // /haywirepen flip swaps it if that was wrong.
+                // DOUBLE GATE (Alayna, 2026-12-12: single gate
+                // too narrow): the placed block is panel A;
+                // panel B is auto-placed one block to the
+                // placer's RIGHT as they face the coop, same
+                // rotation, so both panels swing together and
+                // the opening is two blocks wide (posts solid).
+                // Stand OUTSIDE the coop facing in, with two
+                // blocks of clear fence line.
                 int yawDegrees = event.getRotation() == null ? -1
                         : event.getRotation().yaw().getDegrees();
-                config.penGateYawDegrees = yawDegrees;
-                config.penInteriorSide = interiorSideFor(yawDegrees, x, z,
+                int interiorSide = interiorSideFor(yawDegrees, x, z,
                         player == null ? null : player.getTransform().getPosition());
+                int[] right = yawDegrees >= 0 && interiorSide != 0
+                        ? GameConfig.doubleGateRightOffset(yawDegrees, interiorSide)
+                        : new int[]{1, 0};
+                int panelBX = target.x() + right[0];
+                int panelBZ = target.z() + right[1];
+                if (!secondPanelCellFree(world, panelBX, target.y(), panelBZ)) {
+                    event.setCancelled(true);
+                    tell(player, "Haywire: the pen gate is a DOUBLE gate now — it needs two "
+                            + "blocks of clear fence line. The block to your right (as you face "
+                            + "the coop) at (" + panelBX + ", " + target.y() + ", " + panelBZ
+                            + ") is occupied, so nothing was placed. Clear it, or place the "
+                            + "gate one block the other way.");
+                    return;
+                }
+                config.penGateDouble = true;
+                config.penGatePanelAX = target.x();
+                config.penGatePanelAY = target.y();
+                config.penGatePanelAZ = target.z();
+                config.penGatePanelBX = panelBX;
+                config.penGatePanelBY = target.y();
+                config.penGatePanelBZ = panelBZ;
+                // Coop point = centre between the panels, so
+                // penned animals sit half a block inside the
+                // centre of the wide opening.
+                config.penX = (target.x() + panelBX) / 2.0 + 0.5;
+                config.penY = y;
+                config.penZ = (target.z() + panelBZ) / 2.0 + 0.5;
+                config.penSet = true;
+                config.penHasGateBlock = true;
+                // Interior = side OPPOSITE where the placer
+                // stood (place from outside). /haywirepen flip
+                // swaps it if that was wrong.
+                config.penGateYawDegrees = yawDegrees;
+                config.penInteriorSide = interiorSide;
                 config.farmWorld = world.getName();
+                placeSecondPanel(world, panelBX, target.y(), panelBZ, event.getRotation());
                 gameConfigFile.save().whenComplete((ignored, error) -> {
                     if (error != null) {
                         log.accept("Haywire: saving placed setup piece failed: " + error);
                     }
                 });
-                tell(player, "Haywire: pen gate placed — coop set to (" + x + ", " + y + ", " + z
-                        + ") and saved. The coop interior is behind the gate from where you stood; "
-                        + "penned animals will sit there, and the gate opens on rescue. "
-                        + "If the interior is on the wrong side, run /haywirepen flip. "
-                        + "Animals hold F at this gate to rescue; "
-                        + "the farmer pens by carrying an animal into its circle.");
-                log.accept("Haywire: pen gate placed by "
+                tell(player, "Haywire: DOUBLE pen gate placed — panels at ("
+                        + target.x() + ", " + target.y() + ", " + target.z() + ") and ("
+                        + panelBX + ", " + target.y() + ", " + panelBZ + "), coop centre ("
+                        + config.penX + ", " + config.penY + ", " + config.penZ + ") saved. "
+                        + "Both panels open together on rescue and shut when a chicken is penned. "
+                        + "The coop interior is behind the gate from where you stood; "
+                        + "if that is the wrong side, run /haywirepen flip.");
+                log.accept("Haywire: double pen gate placed by "
                         + (player == null ? "?" : player.getUsername())
-                        + " — coop set to (" + x + ", " + y + ", " + z + "), gate yaw "
-                        + yawDegrees + ", interior side " + config.penInteriorSide + ".");
+                        + " — panels (" + target.x() + "," + target.y() + "," + target.z()
+                        + ") + (" + panelBX + "," + target.y() + "," + panelBZ
+                        + "), centre (" + config.penX + ", " + config.penY + ", " + config.penZ
+                        + "), gate yaw " + yawDegrees + ", interior side " + interiorSide + ".");
                 return;
             }
             int slot = config.firstEmptyTaskStationSlot();
@@ -165,6 +204,71 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                     + " — station " + slot + " \"" + name + "\" at (" + x + ", " + y + ", " + z + ").");
         } catch (RuntimeException error) {
             log.accept("Haywire: registering a placed setup piece failed: " + error);
+        }
+    }
+
+    // Is the second panel's cell free (air, or an old Haywire
+    // gate panel being re-placed over)? Unknown/unloaded
+    // counts as occupied: never overwrite her map blind.
+    private boolean secondPanelCellFree(World world, int blockX, int blockY, int blockZ) {
+        try {
+            ChunkStore chunks = world.getChunkStore();
+            Ref<ChunkStore> section = chunks.getChunkSectionReferenceAtBlock(blockX, blockY, blockZ);
+            if (section == null || !section.isValid()) {
+                return false;
+            }
+            BlockSection cells = chunks.getStore().getComponent(section, BlockSection.getComponentType());
+            if (cells == null) {
+                return false;
+            }
+            int index = cells.get(blockX, blockY, blockZ);
+            if (index == BlockType.EMPTY_ID) {
+                return true;
+            }
+            BlockType type = BlockType.getAssetMap().getAsset(index);
+            return type != null && SetupItems.PEN_GATE_ITEM.equals(type.getId());
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
+    // Place panel B: same Haywire gate block, same rotation
+    // as panel A, quiet flags (no neighbour updates, so the
+    // fence line does not re-rotate either panel). Async
+    // chunk load, world thread — the PenGate pattern.
+    private void placeSecondPanel(World world, int blockX, int blockY, int blockZ,
+                                  RotationTuple rotation) {
+        int rotationIndex = rotation == null ? 0
+                : RotationTuple.index(rotation.yaw(), rotation.pitch(), rotation.roll());
+        try {
+            ChunkStore chunks = world.getChunkStore();
+            chunks.getChunkSectionReferenceAtBlockAsync(blockX, blockY, blockZ)
+                    .thenAccept(section -> world.execute(() -> {
+                        try {
+                            int index = BlockType.getAssetMap().getIndex(SetupItems.PEN_GATE_ITEM);
+                            BlockType type = index < 0 ? null
+                                    : BlockType.getAssetMap().getAsset(index);
+                            if (type == null || section == null) {
+                                log.accept("Haywire: could not place second pen gate panel at ("
+                                        + blockX + "," + blockY + "," + blockZ + ") — gate asset/section missing.");
+                                return;
+                            }
+                            // Quiet combo, same as PenGate.
+                            int quiet = 2 | 64 | 128 | 4 | 1024 | 2048 | 4096;
+                            BlockOperations.setBlock(chunks, section, blockX, blockY, blockZ,
+                                    index, type, rotationIndex, 0, quiet);
+                            log.accept("Haywire: second pen gate panel placed at ("
+                                    + blockX + "," + blockY + "," + blockZ + ").");
+                        } catch (RuntimeException error) {
+                            log.accept("Haywire: placing second pen gate panel failed: " + error);
+                        }
+                    }))
+                    .exceptionally(error -> {
+                        log.accept("Haywire: placing second pen gate panel failed: " + error);
+                        return null;
+                    });
+        } catch (RuntimeException error) {
+            log.accept("Haywire: placing second pen gate panel failed: " + error);
         }
     }
 

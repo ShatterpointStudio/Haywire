@@ -471,6 +471,39 @@ public final class GameConfig {
                     (config, value) -> config.penGateOpenSeconds = value,
                     config -> config.penGateOpenSeconds)
             .add()
+            // DOUBLE pen gate (Alayna, 2026-12-12: single gate
+            // too narrow): two panels side by side. PenX/Z is
+            // the CENTRE between panels; these are the exact
+            // panel cells. Old configs load double=false and
+            // keep working as a single gate until re-placed.
+            .append(new KeyedCodec<>("PenGateDouble", Codec.BOOLEAN),
+                    (config, value) -> config.penGateDouble = value,
+                    config -> config.penGateDouble)
+            .add()
+            .append(new KeyedCodec<>("PenGatePanelAX", Codec.INTEGER),
+                    (config, value) -> config.penGatePanelAX = value,
+                    config -> config.penGatePanelAX)
+            .add()
+            .append(new KeyedCodec<>("PenGatePanelAY", Codec.INTEGER),
+                    (config, value) -> config.penGatePanelAY = value,
+                    config -> config.penGatePanelAY)
+            .add()
+            .append(new KeyedCodec<>("PenGatePanelAZ", Codec.INTEGER),
+                    (config, value) -> config.penGatePanelAZ = value,
+                    config -> config.penGatePanelAZ)
+            .add()
+            .append(new KeyedCodec<>("PenGatePanelBX", Codec.INTEGER),
+                    (config, value) -> config.penGatePanelBX = value,
+                    config -> config.penGatePanelBX)
+            .add()
+            .append(new KeyedCodec<>("PenGatePanelBY", Codec.INTEGER),
+                    (config, value) -> config.penGatePanelBY = value,
+                    config -> config.penGatePanelBY)
+            .add()
+            .append(new KeyedCodec<>("PenGatePanelBZ", Codec.INTEGER),
+                    (config, value) -> config.penGatePanelBZ = value,
+                    config -> config.penGatePanelBZ)
+            .add()
             // Which model a test dummy's visible body uses, per
             // role. Dummy animals are chickens now (the Chicken
             // model id is proven live for player morphs), dummy
@@ -1031,6 +1064,46 @@ public final class GameConfig {
     // picks up 1.5 instead of keeping the old 2.0.
     public double penGatePromptRadius = 1.5;
     public int penGateOpenSeconds = 4;
+    // Double gate panels (see codec note). Panel A is the
+    // block the operator placed; panel B is auto-placed to
+    // their right as they face the coop. PenX/Z is the
+    // centre between them, so penned animals sit half a
+    // block inside the CENTRE of the wide opening.
+    public boolean penGateDouble = false;
+    public int penGatePanelAX = 0;
+    public int penGatePanelAY = 0;
+    public int penGatePanelAZ = 0;
+    public int penGatePanelBX = 0;
+    public int penGatePanelBY = 0;
+    public int penGatePanelBZ = 0;
+
+    // The gate panel cells to open/close/prompt: both panels
+    // for a double gate, the single placed cell for a legacy
+    // gate, empty when no gate block is placed.
+    public java.util.List<int[]> penGatePanelCells() {
+        if (!penHasGateBlock) {
+            return java.util.List.of();
+        }
+        if (penGateDouble) {
+            return java.util.List.of(
+                    new int[]{penGatePanelAX, penGatePanelAY, penGatePanelAZ},
+                    new int[]{penGatePanelBX, penGatePanelBY, penGatePanelBZ});
+        }
+        return java.util.List.of(new int[]{
+                (int) Math.floor(penX), (int) Math.floor(penY), (int) Math.floor(penZ)});
+    }
+
+    // Offset from panel A to panel B: one block to the
+    // placer's RIGHT as they face the coop interior.
+    // Interior direction d = side*(sin(yaw), cos(yaw));
+    // facing d, right is (-d.z, d.x) in world axes (facing
+    // +z/south, right is -x/west). Pure, harness-tested.
+    public static int[] doubleGateRightOffset(int yawDegrees, int interiorSide) {
+        double yawRadians = Math.toRadians(yawDegrees);
+        double dx = Math.round(Math.sin(yawRadians) * interiorSide);
+        double dz = Math.round(Math.cos(yawRadians) * interiorSide);
+        return new int[]{(int) -dz, (int) dx};
+    }
 
     // Do we know which way the pen interior is? Only when a
     // gate was placed (yaw + side captured). Without it, penned

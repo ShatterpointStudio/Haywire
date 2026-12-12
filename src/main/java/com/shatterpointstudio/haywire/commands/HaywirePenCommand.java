@@ -122,7 +122,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
 
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire coop (pen) — usage (stand where the coop should be, on open ground):");
-        CommandReplies.reply(context, "  /haywirepen gate  — get the hardwood pen gate in hand, then place it where the coop gate belongs (placing it sets the coop)");
+        CommandReplies.reply(context, "  /haywirepen gate  — get the DOUBLE pen gate in hand; stand outside the coop facing in, with two blocks of clear fence line, and place it (second panel auto-places to your right; placing sets the coop)");
         CommandReplies.reply(context, "  /haywirepen set  — put the coop where you stand");
         CommandReplies.reply(context, "  /haywirepen where  — show where the coop is now, and whether it is set");
         CommandReplies.reply(context, "  /haywirepen flip  — swap which side of the placed gate is the coop interior (if penned animals end up on the wrong side)");
@@ -163,9 +163,10 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
                     + "your hotbar may be full, or the gate item is missing. Free a hotbar slot and try again.");
             return;
         }
-        CommandReplies.reply(context, "Haywire: pen gate in hand (" + given + "). "
-                + "Place it where the coop gate belongs — placing it sets the coop position and saves it. "
-                + "Animals will hold F at this gate to rescue.");
+        CommandReplies.reply(context, "Haywire: double pen gate in hand (" + given + "). "
+                + "Stand OUTSIDE the coop facing in, with two blocks of clear fence line, and place it — "
+                + "the second panel auto-places to your right, both panels swing together, and placing "
+                + "sets the coop centre and saves it. Animals hold F at either panel to rescue.");
     }
 
     private void setPen(CommandContext context, PlayerRef playerRef) {
@@ -185,6 +186,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         // no gate opens on rescue. Place a gate instead for
         // the behind-the-gate pen + opening gate.
         config.penHasGateBlock = false;
+        config.penGateDouble = false;
         config.penGateYawDegrees = -1;
         config.penInteriorSide = 0;
         // Save in the background — see HaywireSpawnCommand for why
@@ -203,7 +205,11 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
                 + ". Set the coop with /haywirepen set, standing on open ground where the coop should be.");
         if (config.hasPenGateDirection()) {
             org.joml.Vector3d interior = config.penInteriorPosition(0);
-            CommandReplies.reply(context, "  pen gate: placed, yaw " + config.penGateYawDegrees
+            CommandReplies.reply(context, "  pen gate: " + (config.penGateDouble
+                    ? "DOUBLE gate, panels (" + config.penGatePanelAX + "," + config.penGatePanelAY + "," + config.penGatePanelAZ
+                            + ") + (" + config.penGatePanelBX + "," + config.penGatePanelBY + "," + config.penGatePanelBZ + ")"
+                    : "single gate (legacy — re-place with /haywirepen gate for the double gate)")
+                    + ", yaw " + config.penGateYawDegrees
                     + " — penned animals sit inside at " + formatPosition(interior)
                     + ", and the gate stays open (walk-through) on rescue until a new chicken is penned. Wrong side? /haywirepen flip.");
         } else if (config.penSet) {

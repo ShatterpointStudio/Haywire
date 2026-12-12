@@ -40,6 +40,19 @@ reverted/fixed; grab and penned untouched.
    a task sign. Prompt shows anywhere on the hitbox outline,
    like vanilla — not only the very middle — and disappears
    off it. Open gate panel too. One prompt only.
+3b. **Double gate (re-place once):** the pen gate is now a
+   DOUBLE gate. In the lobby, `/haywirepen gate`, stand
+   OUTSIDE the coop facing in with two blocks of clear fence
+   line, place it: second panel auto-places to your right,
+   chat/log confirm both panels + centre. Occupied right
+   block = placement refused with explanation. In a match:
+   rescue opens BOTH panels together (animation/sound,
+   posts solid), walk through the wide opening, prompt on
+   either panel; penning shuts both; penned chicken lands
+   half a block inside the CENTRE. `/haywirepen where`
+   shows DOUBLE gate + panel cells. Old single gate keeps
+   working until re-placed. Regular hardwood gates are
+   still just building.
 4. **Regression:** regular hardwood gate/sign still just
    building (no message, pen unchanged), gate opening
    flawless, grab perfect, penned half-block perfect,

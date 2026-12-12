@@ -821,20 +821,40 @@ public final class WorldBridge implements MatchListener {
                 gateHalfZ = normalIsX ? AimMath.GATE_HALF_WIDTH : AimMath.GATE_HALF_DEPTH;
             }
             // Same hover rule for the gate: its real
-            // interaction hitbox (closed panel, or the swung
-            // open panel + post in the open state). Fallback
-            // panel box only for a standing-spot coop with no
-            // gate block placed.
-            Double gateHover = config.penHasGateBlock ? hoverHitboxHit(world,
-                    (int) Math.floor(pen.x()), (int) Math.floor(pen.y()),
-                    (int) Math.floor(pen.z()),
-                    feet.x(), eyeY, feet.z(), look,
-                    Math.max(range, config.rescueRange)) : null;
+            // interaction hitbox, on EITHER panel of the
+            // double gate (whole panel + post, open or shut).
+            // Fallback panel box (double-wide when configured)
+            // only for a standing-spot coop / unreadable cell.
+            Double gateHover = null;
+            if (config.penHasGateBlock) {
+                for (int[] cell : config.penGatePanelCells()) {
+                    Double hit = hoverHitboxHit(world, cell[0], cell[1], cell[2],
+                            feet.x(), eyeY, feet.z(), look,
+                            Math.max(range, config.rescueRange));
+                    if (hit != null && hit >= 0) {
+                        gateHover = hit;
+                        break;
+                    }
+                    if (hit != null && gateHover == null) {
+                        gateHover = hit; // readable panel, clean miss so far
+                    }
+                }
+            }
+            double fallbackHalfX = gateHalfX;
+            double fallbackHalfZ = gateHalfZ;
+            if (config.penGateDouble) {
+                // Widen along the fence axis only.
+                if (fallbackHalfX > fallbackHalfZ) {
+                    fallbackHalfX += 0.5;
+                } else {
+                    fallbackHalfZ += 0.5;
+                }
+            }
             atGate = gateHover != null ? gateHover >= 0
                     : AimMath.isAimingAt(feet.x(), eyeY, feet.z(),
                             look.x(), look.y(), look.z(),
                             pen.x(), pen.y() + 0.55, pen.z(),
-                            gateHalfX, AimMath.GATE_HALF_HEIGHT, gateHalfZ,
+                            fallbackHalfX, AimMath.GATE_HALF_HEIGHT, fallbackHalfZ,
                             Math.max(range, config.rescueRange));
         }
         String bestAnimal = null;
