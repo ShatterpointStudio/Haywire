@@ -27,16 +27,24 @@ import java.util.function.Consumer;
 // block's material/hitbox, which rotated with it — the slab
 // still filled the cell centre, so nobody could walk through.
 //
-// THE FIX — a walk-through open variant:
-// Haywire_PenGate_Open is the exact same hardwood gate copy,
-// except BlockType Material is "Empty". Material is the
-// walk-through switch (verified in the 0.8.1 JAR and the
-// EntitysRealm reference assets: their bear trap renders as a
-// model with Material Empty and players walk into it; an
-// invisible Material Solid volume blocks). Opening swaps the
-// cell to the open variant rotated a quarter turn (visibly
-// open along the fence line, no collision); closing swaps
-// back the EXACT saved gate (id, rotation, filler). A lock
+// THE REAL GATE (Alayna, 2026-12-11: "Real gates open, and
+// the collision box changes when they open. Also real gates
+// post still has collision when the gate is opened"):
+// Vanilla fence gates are doors (IsDoor): opening swaps the
+// block STATE to OpenDoorIn/OpenDoorOut, whose hitbox is the
+// panel swung along the fence line — opening walkable, post
+// still solid, swing animation from the state definition.
+// PenGate now does exactly what vanilla DoorInteraction and
+// ControlDoorsEffect do (verified in the 0.8.1 JAR):
+// BlockOperations.setBlockInteractionState with the state
+// name from DoorBlockUtils.getInteractionState. The gate
+// asset redeclares the five state definitions (vanilla gate
+// children do the same; Parent alone may not carry them).
+// FALLBACK: if the placed gate has no door states (old gate
+// placed before this, or states did not generate), the old
+// Haywire_PenGate_Open walk-through variant swap is used and
+// the log says so with the state list — re-placing the gate
+// with /haywirepen gate then gives the real swing. A lock
 // animation on penning is a future cosmetic (Alayna).
 //
 // SAFETY:
@@ -101,7 +109,13 @@ public final class PenGate {
     }
 
     private void setOpen(World world, GameConfig config, boolean wantOpen) {
-        if (world == null || config == null || !config.isPenSet()) {
+        // Only a PLACED gate block may be opened/closed. After
+        // the pen was deleted/reset (/haywirepen set zeroes the
+        // gate flags), the old code still visited the stale
+        // cell every match and logged "pen gate cell holds
+        // nothing" (Alayna's log, 2026-12-11).
+        if (world == null || config == null || !config.isPenSet()
+                || !config.penHasGateBlock) {
             return;
         }
         int blockX = (int) Math.floor(config.penX);
@@ -137,6 +151,7 @@ public final class PenGate {
         BlockSection cells = chunks.getStore().getComponent(section, BlockSection.getComponentType());
         BlockType current = blockTypeAt(cells, blockX, blockY, blockZ);
         if (current == null || !looksLikeGate(current)) {
+            savedBlockId = null;
             log.accept("Haywire: pen gate cell holds "
                     + (current == null ? "nothing" : "'" + current.getId() + "'")
                     + ", not a gate — leaving it alone. Re-place the gate with "
@@ -152,11 +167,69 @@ public final class PenGate {
         }
         int rotationIndex = cells == null ? 0 : cells.getRotationIndex(blockX, blockY, blockZ);
         int filler = cells == null ? 0 : cells.getFiller(blockX, blockY, blockZ);
+        if (tryRealGateState(chunks, section, blockX, blockY, blockZ, current, wantOpen)) {
+            return;
+        }
         if (wantOpen) {
             openGate(chunks, section, blockX, blockY, blockZ, current, rotationIndex, filler);
         } else {
             closeGate(chunks, section, blockX, blockY, blockZ, current, rotationIndex);
         }
+    }
+
+    // Swing the REAL gate via its door states. Returns false
+    // when this gate block has no door states, so the caller
+    // falls back to the walk-through variant swap.
+    private boolean tryRealGateState(ChunkStore chunks, Ref<ChunkStore> section,
+                                     int blockX, int blockY, int blockZ,
+                                     BlockType current, boolean wantOpen) {
+        if (OPEN_GATE_ID.equals(current.getId())) {
+            return false; // Fallback variant standing open: restore path handles it.
+        }
+        String openIn = DoorBlockUtils.getInteractionState(
+                DoorBlockUtils.DoorState.CLOSED, DoorBlockUtils.DoorState.OPENED_IN);
+        String openOut = DoorBlockUtils.getInteractionState(
+                DoorBlockUtils.DoorState.CLOSED, DoorBlockUtils.DoorState.OPENED_OUT);
+        if (current.getBlockForState(openIn) == null
+                && current.getBlockForState(openOut) == null) {
+            log.accept("Haywire: pen gate '" + current.getId() + "' has no door states (states="
+                    + (current.getState() == null ? "none" : current.getState().getStateNames())
+                    + ") — using the walk-through fallback. Re-place it with "
+                    + "/haywirepen gate for the real swing.");
+            return false;
+        }
+        DoorBlockUtils.DoorState from =
+                DoorBlockUtils.DoorState.fromBlockState(current.getCurrentInteractionState());
+        if (wantOpen) {
+            if (from != DoorBlockUtils.DoorState.CLOSED) {
+                return true; // Already standing open.
+            }
+            // Prefer swinging out of the pen; if that swing is
+            // blocked, try the other way, like vanilla does.
+            for (DoorBlockUtils.DoorState to : new DoorBlockUtils.DoorState[]{
+                    DoorBlockUtils.DoorState.OPENED_OUT, DoorBlockUtils.DoorState.OPENED_IN}) {
+                String state = DoorBlockUtils.getInteractionState(from, to);
+                if (current.getBlockForState(state) != null
+                        && DoorBlockUtils.canOpenDoor(chunks, new org.joml.Vector3i(blockX, blockY, blockZ), state)) {
+                    BlockOperations.setBlockInteractionState(
+                            chunks, section, blockX, blockY, blockZ, current, state, false);
+                    log.accept("Haywire: pen gate swung open (real gate state '" + state
+                            + "'; stays open until a new chicken is penned).");
+                    return true;
+                }
+            }
+            log.accept("Haywire: pen gate swing is blocked both ways — gate left shut. "
+                    + "Clear the blocks beside the gate.");
+            return true;
+        }
+        if (from == DoorBlockUtils.DoorState.CLOSED) {
+            return true; // Already shut.
+        }
+        String state = DoorBlockUtils.getInteractionState(from, DoorBlockUtils.DoorState.CLOSED);
+        BlockOperations.setBlockInteractionState(
+                chunks, section, blockX, blockY, blockZ, current, state, false);
+        log.accept("Haywire: pen gate swung shut (real gate state '" + state + "').");
+        return true;
     }
 
     private void openGate(ChunkStore chunks, Ref<ChunkStore> section,

@@ -42,11 +42,13 @@ import java.util.function.Consumer;
 // the station index, so a different station sign can trigger
 // a different minigame later (final release).
 //
-// PEN GATE: Use deliberately does NOTHING. Rescue is
-// holding F at the coop for 5 seconds (verified live); the
-// hold poll counts it, and a Use tap must not reset or
-// double-count that hold, nor swing the gate open. The
-// gate still shows its rescue hover prompt.
+// PEN GATE: in a MATCH, Use deliberately does nothing —
+// rescue is holding F at the coop for 5 seconds, and a Use
+// tap must not reset/double-count that hold or swing the
+// gate. In the LOBBY, Use toggles the gate open/shut like a
+// vanilla gate (Alayna, 2026-12-11: "I cant open it like a
+// normal gate. it does nothing when i interact with it" —
+// our PenUse had replaced the vanilla Door interaction).
 public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
 
     // (player, stationIndex or -1 when unknown) — set by
@@ -54,6 +56,7 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
     // interaction instances itself from the asset JSON.
     private static volatile BiConsumer<UUID, Integer> taskUseHandler;
     private static volatile BiConsumer<UUID, Integer> taskActivateHandler;
+    private static volatile Consumer<UUID> penUseHandler;
     private static volatile Consumer<String> log = message -> { };
     private static int taskUsesLogged = 0;
     private static int taskActivatesLogged = 0;
@@ -63,9 +66,11 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
 
     public static void setHandlers(BiConsumer<UUID, Integer> taskUse,
                                    BiConsumer<UUID, Integer> taskActivate,
+                                   Consumer<UUID> penUse,
                                    Consumer<String> logger) {
         taskUseHandler = taskUse;
         taskActivateHandler = taskActivate;
+        penUseHandler = penUse;
         if (logger != null) {
             log = logger;
         }
@@ -88,10 +93,6 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
     @Override
     protected void firstRun(@Nonnull InteractionType type, @Nonnull InteractionContext context,
                             @Nonnull CooldownHandler cooldown) {
-        if (this instanceof PenUse) {
-            // Rescue hold does the work; see the header note.
-            return;
-        }
         Ref<EntityStore> ref = context.getEntity();
         if (ref == null || !ref.isValid()) {
             return;
@@ -102,6 +103,19 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
             return;
         }
         UUID playerId = playerRef.getUuid();
+        if (this instanceof PenUse) {
+            Consumer<UUID> handler = penUseHandler;
+            if (handler != null) {
+                store.getExternalData().getWorld().execute(() -> {
+                    try {
+                        handler.accept(playerId);
+                    } catch (RuntimeException error) {
+                        log.accept("Haywire: a pen gate interaction could not be handled: " + error);
+                    }
+                });
+            }
+            return;
+        }
         int stationIndex = stationIndexOf(context);
         boolean activate = this instanceof TaskActivate;
         BiConsumer<UUID, Integer> handler = activate ? taskActivateHandler : taskUseHandler;
@@ -154,7 +168,7 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
         }
     }
 
-    // F on the pen gate: nothing (rescue is the hold).
+    // F on the pen gate: lobby toggles it; match = rescue hold only.
     public static final class PenUse extends HaywireTaskInteraction {
         public static final String ID = "Haywire_PenUse";
         public static final BuilderCodec<PenUse> CODEC = BuilderCodec

@@ -725,7 +725,8 @@ public final class WorldBridge implements MatchListener {
     // knows where the head points whatever the camera does,
     // while the vanilla hover prompt depends on the client
     // crosshair ray that morphed chickens could not land.
-    // Boxes are generous (see AimMath) so pointing feels fair.
+    // Boxes match the model (see AimMath): prompt only when
+    // hovering the sign/gate/chicken itself, door-style.
     public void pollAim() {
         GameState state = game.getState();
         if (state != GameState.PLAYING && state != GameState.SCRAMBLE) {
@@ -783,7 +784,7 @@ public final class WorldBridge implements MatchListener {
             double hit = AimMath.rayBoxHit(feet.x(), eyeY, feet.z(),
                     look.x(), look.y(), look.z(),
                     station.x(), station.y() + 0.5, station.z(),
-                    0.9, 1.1, 0.9, range);
+                    AimMath.SIGN_HALF, AimMath.SIGN_HALF, AimMath.SIGN_HALF, range);
             if (hit >= 0 && hit < bestStationHit) {
                 bestStationHit = hit;
                 bestStation = station.index();
@@ -792,10 +793,23 @@ public final class WorldBridge implements MatchListener {
         boolean atGate = false;
         org.joml.Vector3d pen = config.penPosition();
         if (pen != null) {
+            // Thin panel box, oriented by the gate's interior
+            // direction: wide along the fence, thin through it
+            // (posts at the ends are inside the width). Without
+            // a known direction, fall back to the gate cell.
+            org.joml.Vector3d interiorDir = config.penInteriorDirection();
+            double gateHalfX = AimMath.SIGN_HALF;
+            double gateHalfZ = AimMath.SIGN_HALF;
+            if (interiorDir != null) {
+                boolean normalIsX = Math.abs(interiorDir.x()) > 0.5;
+                gateHalfX = normalIsX ? AimMath.GATE_HALF_DEPTH : AimMath.GATE_HALF_WIDTH;
+                gateHalfZ = normalIsX ? AimMath.GATE_HALF_WIDTH : AimMath.GATE_HALF_DEPTH;
+            }
             atGate = AimMath.isAimingAt(feet.x(), eyeY, feet.z(),
                     look.x(), look.y(), look.z(),
-                    pen.x(), pen.y() + 0.7, pen.z(),
-                    0.9, 1.2, 0.9, Math.max(range, config.rescueRange));
+                    pen.x(), pen.y() + 0.55, pen.z(),
+                    gateHalfX, AimMath.GATE_HALF_HEIGHT, gateHalfZ,
+                    Math.max(range, config.rescueRange));
         }
         String bestAnimal = null;
         double bestAnimalHit = Double.MAX_VALUE;
@@ -812,8 +826,9 @@ public final class WorldBridge implements MatchListener {
                 }
                 double hit = AimMath.rayBoxHit(feet.x(), eyeY, feet.z(),
                         look.x(), look.y(), look.z(),
-                        animalPos.x(), animalPos.y() + 0.45, animalPos.z(),
-                        0.6, 0.6, 0.6, config.farmerGrabRange + 0.6);
+                        animalPos.x(), animalPos.y() + AimMath.CHICKEN_CENTRE_HEIGHT, animalPos.z(),
+                        AimMath.CHICKEN_HALF_WIDTH, AimMath.CHICKEN_HALF_HEIGHT,
+                        AimMath.CHICKEN_HALF_WIDTH, config.farmerGrabRange);
                 if (hit >= 0 && hit < bestAnimalHit) {
                     bestAnimalHit = hit;
                     bestAnimal = animalId;
@@ -1421,10 +1436,10 @@ public final class WorldBridge implements MatchListener {
                         if (approach == null) {
                             approach = dummySpawner.bodyPosition(event.farmerId());
                         }
-                        // Set down RIGHT after the gate (~1
-                        // block inside, config PenInteriorOffset),
-                        // as if dropped in the cage (Alayna,
-                        // 2026-12-11 — 2+ blocks was too far).
+                        // Set down half a block over the gate
+                        // (config PenInteriorOffset), falling
+                        // directly on the other side (Alayna,
+                        // 2026-12-11 — 3/4 block was too far).
                         org.joml.Vector3d interior = config.penInteriorPosition(
                                 event.pennedCount() - 1, approach);
                         removeCarryEffects(event.farmerId(), event.animalId());
@@ -1451,7 +1466,7 @@ public final class WorldBridge implements MatchListener {
                             if (interior != null
                                     && (animalPosition == null
                                             || !config.hasPenGateDirection()
-                                            || Double.isNaN(signed) || signed < 0.85 || signed > 2.5)) {
+                                            || Double.isNaN(signed) || signed < 0.35 || signed > 2.5)) {
                                 teleportPlayerTo(event.animalId(), interior);
                             }
                         }
@@ -1711,6 +1726,21 @@ public final class WorldBridge implements MatchListener {
     // (right-click starts work). F on a sign you are not
     // working is silent — the aim prompt already says
     // right-click to start.
+    // F on the pen gate. Lobby: swing it open/shut like a
+    // vanilla gate (setup/testing). Match: nothing — rescue
+    // is the 5-second hold, and a tap must never swing it.
+    public void penGateUse(UUID playerId) {
+        if (game.getState() != GameState.LOBBY) {
+            return;
+        }
+        World world = stationMarkerWorld(playerId.toString());
+        if (penGate.isOpen()) {
+            penGate.close(world, config);
+        } else {
+            penGate.open(world, config);
+        }
+    }
+
     public void pressFromStationUse(UUID playerId, int stationIndex) {
         if (playerId == null) {
             return;
@@ -1959,9 +1989,11 @@ public final class WorldBridge implements MatchListener {
     // Grab the free animal the farmer is LOOKING DIRECTLY at
     // (Alayna, 2026-12-11: "Farmer should have to look
     // directly at the chicken to be able to grab it" — no
-    // nearest-in-radius grab any more). Server look ray vs a
-    // generous box around each free chicken, within
+    // nearest-in-radius grab any more). Server look ray vs
+    // the chicken-model-sized box (AimMath), within
     // FarmerGrabRange. Shared by left-click and Q, same rule.
+    // Alayna, 2026-12-11: the old 1.2-cube box grabbed when
+    // missing by half a chicken width — too generous.
     private void pickupLookedAt(PlayerRef farmerRef) {
         String farmerId = farmerRef.getUuid().toString();
         if (game.getState() != GameState.PLAYING || !farmerId.equals(game.getFarmerId())) {
@@ -2046,20 +2078,24 @@ public final class WorldBridge implements MatchListener {
             double hit = AimMath.rayBoxHit(
                     feet.x(), feet.y() + 1.62, feet.z(),
                     look.x(), look.y(), look.z(),
-                    animalPosition.x(), animalPosition.y() + 0.45, animalPosition.z(),
-                    0.6, 0.6, 0.6, config.farmerGrabRange + 0.6);
+                    animalPosition.x(), animalPosition.y() + AimMath.CHICKEN_CENTRE_HEIGHT,
+                    animalPosition.z(),
+                    AimMath.CHICKEN_HALF_WIDTH, AimMath.CHICKEN_HALF_HEIGHT,
+                    AimMath.CHICKEN_HALF_WIDTH, config.farmerGrabRange);
             if (hit >= 0 && hit < bestHit) {
                 bestHit = hit;
                 lookedAtId = animalId;
             }
             // Cached prompt target: same box/range the prompt
-            // used, still free — trust it even if this fresh
-            // ray narrowly misses (head moved a fraction
-            // between poll and click).
+            // used, still free — trust it only if the farmer
+            // is still looking almost straight at it (head
+            // moved a fraction between poll and click). The
+            // old facing > 0.3 (~72 degrees off-axis) made the
+            // grab far more generous than the prompt box.
             double facing = distance < 0.01 ? 1.0
                     : (look.x() * dx + look.z() * dz) / distance;
-            if (animalId.equals(cached) && distance <= config.farmerGrabRange + 0.6
-                    && facing > 0.3) {
+            if (animalId.equals(cached) && distance <= config.farmerGrabRange
+                    && facing > 0.92) {
                 lookedAtId = animalId;
                 bestHit = Math.min(bestHit, distance);
             }
@@ -2548,6 +2584,7 @@ public final class WorldBridge implements MatchListener {
         // guard + diagnostic stay as the labelled bandage
         // until a live test proves it.
         List<String> morphIds = List.copyOf(animalIds);
+        String scrambleFarmerId = farmerId;
         java.util.concurrent.CompletableFuture.delayedExecutor(
                 1, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
             if (game.getState() == GameState.SCRAMBLE
@@ -2557,6 +2594,35 @@ public final class WorldBridge implements MatchListener {
                         morphAnimal(animalId);
                     }
                 }
+                // Mouse-click overrides go on LAST, with the
+                // morph — not in the teleport tick. They were
+                // the only client-context change with no delay,
+                // so their InteractionsUpdate could land in the
+                // same network sync as the ClientTeleport and
+                // rebuild the client's interaction origin at
+                // the pad (block-origin bug, 2026-12-11).
+                setFarmerClicks(scrambleFarmerId);
+                for (String animalId : morphIds) {
+                    setAnimalClicks(animalId);
+                }
+                // Re-anchor: ~1s after morph+camera, one
+                // in-place teleport at the player's CURRENT
+                // position/rotation (EntitysRealm ArrivalFacing
+                // pattern). The fresh ClientTeleport forces the
+                // client to rebuild its targeting origin where
+                // the chicken actually is, with model + locked
+                // camera already in place. No visible move.
+                java.util.concurrent.CompletableFuture.delayedExecutor(
+                        1, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
+                    if (game.getState() == GameState.SCRAMBLE
+                            || game.getState() == GameState.PLAYING) {
+                        for (String animalId : morphIds) {
+                            if (game.getAnimalIds().contains(animalId)) {
+                                reanchorPlayer(animalId);
+                            }
+                        }
+                    }
+                });
             }
         });
         // Farmer speed: the farmer walks 15% faster than the
@@ -2564,12 +2630,9 @@ public final class WorldBridge implements MatchListener {
         // Applied at scramble, removed at match end — the
         // farmer's speed is normal in the lobby.
         applyFarmerSpeed(farmerId);
-        // Mouse clicks for the match: left-click grabs,
-        // right-click drops (see setFarmerClicks).
-        setFarmerClicks(farmerId);
-        for (String animalId : animalIds) {
-            setAnimalClicks(animalId);
-        }
+        // Mouse clicks for the match are set with the morph,
+        // ~1s after the teleport (see above) — never in the
+        // teleport tick itself.
         dummySpawner.moveBodiesToFarmSpawn();
         // Hover prompts at the active stations, so animals can
         // find them during the scramble (pressing F there gets
@@ -2830,13 +2893,23 @@ public final class WorldBridge implements MatchListener {
                 }
                 if (effects.addEffect(ref, effect, store)) {
                     morphTracker.markMorphed(playerId);
+                    // Camera lock is split from the morph by
+                    // half a second (block-origin bug: model
+                    // rebuild + locked camera in the same tick
+                    // could anchor client targeting at spawn).
                     log.accept("Haywire: " + playerRef.getUsername() + " is now a chicken.");
                     // The chicken needs to be SEEN: lock their
                     // camera into third person now that the morph
-                    // is really on (see forceThirdPersonCamera).
-                    // If the packet fails, they stay a chicken in
+                    // is really on (see forceThirdPersonCamera),
+                    // half a second after the model rebuild. If
+                    // the packet fails, they stay a chicken in
                     // first person — the match still works.
-                    forceThirdPersonCamera(playerRef, playerId);
+                    java.util.concurrent.CompletableFuture.delayedExecutor(
+                            500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                        if (morphTracker.isMorphed(playerId)) {
+                            forceThirdPersonCamera(playerRef, playerId);
+                        }
+                    });
                 } else {
                     log.accept("Haywire: could not morph " + playerRef.getUsername()
                             + " — the effect would not apply. They stay human; the match still works.");
@@ -3977,6 +4050,59 @@ public final class WorldBridge implements MatchListener {
             }
         }
         return false;
+    }
+
+    // Re-anchor a morphed animal's client targeting: one
+    // in-place teleport at their CURRENT position and
+    // rotation, head rotation included, ~1s after morph +
+    // camera lock. The client targeting origin was sticking
+    // at the farm spawn (block outlines/breaking anchored
+    // there while the server position was correct); a fresh
+    // ClientTeleport with model + locked camera already in
+    // place forces the client to rebuild that origin where
+    // the chicken actually stands. No visible move or turn.
+    private void reanchorPlayer(String playerId) {
+        if (playerId == null || game.isDummy(playerId)) {
+            return;
+        }
+        PlayerRef playerRef = playerRefOf(playerId);
+        Universe universe = Universe.get();
+        if (playerRef == null || universe == null) {
+            return;
+        }
+        World currentWorld = universe.getWorld(playerRef.getWorldUuid());
+        if (currentWorld == null) {
+            return;
+        }
+        currentWorld.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid() || ref.getStore() == null) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                TransformComponent transform = store.getComponent(
+                        ref, TransformComponent.getComponentType());
+                HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
+                if (transform == null) {
+                    return;
+                }
+                org.joml.Vector3d position = new org.joml.Vector3d(transform.getPosition());
+                Rotation3f rotation = new Rotation3f(transform.getRotation());
+                Teleport teleport = Teleport.createForPlayer(currentWorld, position, rotation);
+                if (head != null) {
+                    teleport.setHeadRotation(new Rotation3f(head.getRotation()));
+                }
+                store.addComponent(ref, Teleport.getComponentType(), teleport);
+                log.accept("Haywire: re-anchored " + playerRef.getUsername()
+                        + " at (" + Math.round(position.x() * 10.0) / 10.0 + ", "
+                        + Math.round(position.y() * 10.0) / 10.0 + ", "
+                        + Math.round(position.z() * 10.0) / 10.0
+                        + ") after morph (block-origin fix).");
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not re-anchor " + playerRef.getUsername() + ": " + error);
+            }
+        });
     }
 
     // One placement of a real player to a point in their

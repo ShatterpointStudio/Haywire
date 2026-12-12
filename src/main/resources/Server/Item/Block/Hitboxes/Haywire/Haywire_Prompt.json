@@ -1,9 +1,17 @@
 {
-  "$Comment": "Generous interaction hitbox for Haywire task signs and the pen gate (Alayna, 2026-12-11: the farmer saw the hover prompt, the chickens did not). The vanilla sign/gate interaction hitboxes are thin, and a morphed chicken in locked third person aims from a low eye height — a full-cube target gives its crosshair ray something to land on. Animals ALSO get a HUD proximity prompt (WorldBridge), so the prompt no longer depends on aiming alone.",
+  "$Comment": "Interaction hitbox for Haywire task signs and the pen gate (Alayna, 2026-12-11: hover the collision box like a door \u2014 the old full-cube box made prompts/clicks land half a block early). Thin panel across the cell: full width/height, 0.4 deep through the middle, matching a sign/gate panel. The HUD aim prompt uses the same model-sized boxes server-side (AimMath).",
   "Boxes": [
     {
-      "Min": { "X": 0.0, "Y": 0.0, "Z": 0.0 },
-      "Max": { "X": 1.0, "Y": 1.0, "Z": 1.0 }
+      "Min": {
+        "X": 0.0,
+        "Y": 0.0,
+        "Z": 0.3
+      },
+      "Max": {
+        "X": 1.0,
+        "Y": 1.0,
+        "Z": 0.7
+      }
     }
   ]
 }

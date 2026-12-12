@@ -1,5 +1,5 @@
 {
-  "$Comment": "Pen gate (Alayna, 2026-12-11): perfect copy of the current hardwood gate via Parent, so it looks exactly like the vanilla gate. Only adds the rescue hover prompt and a no-op Use (rescue is holding F for 5 seconds; tapping F must not swing the gate or reset the hold). Given by /haywirepen gate; placing it in the lobby sets the coop.",
+  "$Comment": "Pen gate (Alayna, 2026-12-11): perfect copy of the current hardwood gate via Parent. State definitions are REDECLARED here because vanilla gate children redeclare them (generated state blocks are per-item; Parent alone may not carry them). Open states use the vanilla swung-panel hitboxes, so the real gate swings, collision changes, and the post stays solid. Use is Haywire_PenUse: in the lobby it toggles the gate like vanilla; in a match it does nothing (rescue is the 5s hold). Given by /haywirepen gate; placing it sets the coop.",
   "Parent": "Wood_Hardwood_Fence_Gate",
   "TranslationProperties": {
     "Name": "server.items.Haywire_PenGate.name",
@@ -16,6 +16,21 @@
         ]
       }
     },
-    "InteractionHitboxType": "Haywire_Prompt"
+    "InteractionHitboxType": "Haywire_Prompt",
+    "State": {
+      "Definitions": {
+        "CloseDoorIn": {},
+        "CloseDoorOut": {},
+        "DoorBlocked": {},
+        "OpenDoorIn": {
+          "HitboxType": "Fence_Gate_Open_In",
+          "InteractionHitboxType": "Haywire_Prompt"
+        },
+        "OpenDoorOut": {
+          "HitboxType": "Fence_Gate_Open_Out",
+          "InteractionHitboxType": "Haywire_Prompt"
+        }
+      }
+    }
   }
 }

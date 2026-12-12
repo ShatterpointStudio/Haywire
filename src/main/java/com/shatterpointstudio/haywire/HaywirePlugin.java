@@ -321,8 +321,8 @@ public class HaywirePlugin extends JavaPlugin {
         // working it (animal) / messes it up (farmer); F on a
         // sign is one skill-check press while working (deduped
         // against the F input action in WorldBridge); F on the
-        // gate deliberately does nothing (rescue is the hold,
-        // aimed at the gate). See HaywireTaskInteraction.
+        // gate toggles it in the lobby, and in a match rescue
+        // is the hold aimed at the gate. See HaywireTaskInteraction.
         getCodecRegistry(Interaction.CODEC).register(
                 HaywireTaskInteraction.TaskUse.ID, HaywireTaskInteraction.TaskUse.class,
                 HaywireTaskInteraction.TaskUse.CODEC);
@@ -333,7 +333,8 @@ public class HaywirePlugin extends JavaPlugin {
                 HaywireTaskInteraction.TaskActivate.ID, HaywireTaskInteraction.TaskActivate.class,
                 HaywireTaskInteraction.TaskActivate.CODEC);
         HaywireTaskInteraction.setHandlers(worldBridge::pressFromStationUse,
-                worldBridge::activateFromStationRightClick, log);
+                worldBridge::activateFromStationRightClick,
+                worldBridge::penGateUse, log);
 
         // Physical setup: placing a pen gate / task sign
         // registers the coop / station (lobby only). See

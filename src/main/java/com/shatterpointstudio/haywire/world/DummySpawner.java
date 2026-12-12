@@ -229,6 +229,16 @@ public final class DummySpawner {
     private final Set<String> warnedBadAssets = new HashSet<>();
     private boolean warnedNoModel = false;
 
+    // Spawn generation (second-match testpen bug, 2026-12-11):
+    // spawnDummy QUEUES the spawn on the world thread. If the
+    // match ended / dummies were cleared before that queued
+    // spawn ran, the body still appeared afterwards — a free-
+    // roaming chicken belonging to no match, which testpen
+    // could never pen ("no free dummy" with 4 chickens loose).
+    // Each queued spawn captures the generation; clearAll and
+    // removeDummy bump it, and a stale spawn aborts.
+    private volatile int spawnGeneration = 0;
+
     public DummySpawner(GameConfig config, Consumer<String> log) {
         this.config = config;
         this.log = log;
@@ -238,6 +248,12 @@ public final class DummySpawner {
     // log and by tests on the live server — not by game logic.
     public int bodyCount() {
         return bodies.size();
+    }
+
+    // Does this dummy currently have a visible body? Used by
+    // the testpen diagnostic when logic and bodies disagree.
+    public boolean hasBody(String dummyId) {
+        return bodies.containsKey(dummyId);
     }
 
     // Give a dummy a body at its role's pad, in the lobby world.
@@ -255,7 +271,15 @@ public final class DummySpawner {
         double x = preference == RolePreference.FARMER ? config.lobbyFarmerPadX : config.lobbyAnimalPadX;
         double y = preference == RolePreference.FARMER ? config.lobbyFarmerPadY : config.lobbyAnimalPadY;
         double z = preference == RolePreference.FARMER ? config.lobbyFarmerPadZ : config.lobbyAnimalPadZ;
-        lobbyWorld.execute(() -> spawnNow(dummyId, preference, lobbyWorld, new Vector3d(x, y, z)));
+        int generation = spawnGeneration;
+        lobbyWorld.execute(() -> {
+            if (generation != spawnGeneration) {
+                log.accept("Haywire: skipped stale dummy spawn for " + dummyId
+                        + " (dummies were cleared before it landed).");
+                return;
+            }
+            spawnNow(dummyId, preference, lobbyWorld, new Vector3d(x, y, z));
+        });
     }
 
     // The actual spawn, on the world thread. Separated out so the
@@ -466,6 +490,7 @@ public final class DummySpawner {
     // Remove one dummy's body, if it has one. Called when a dummy
     // is removed (HaywireDummyCommand).
     public void removeDummy(String dummyId) {
+        spawnGeneration++;
         Body body = bodies.remove(dummyId);
         bodyPositions.remove(dummyId);
         if (body == null) {
@@ -488,6 +513,7 @@ public final class DummySpawner {
     // is still standing when the world saves has no saved model
     // reference to come back with on the next start.
     public void clearAll() {
+        spawnGeneration++;
         if (bodies.isEmpty()) {
             bodyPositions.clear();
             return;

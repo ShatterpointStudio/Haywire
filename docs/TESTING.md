@@ -15,6 +15,51 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: real gate, model-sized prompts, half-block pen, block origin (2026-12-11 night round)
+
+Fresh server reboot first. Boot-check as above — especially no
+asset validation failure (the pen gate now redeclares its door
+states). If the gate was placed before this build, re-place it
+once with `/haywirepen gate` standing outside the coop, so the
+real gate block is in the cell. Then, in order:
+
+1. **Real gate in the lobby:** aim at the pen gate and press F —
+   it should swing open like a vanilla gate, post still solid,
+   walk through the opening. F again swings it shut. Log should
+   say "pen gate swung open (real gate state ...)". If it says
+   "no door states ... walk-through fallback", send that log
+   line with the state list.
+2. **Prompt = hover the model:** as chicken in a match, slide
+   your cursor toward a task sign and the gate. The prompt
+   should appear only when the cursor is on the sign/gate
+   itself — not half a block early. Same for the farmer grab
+   prompt on a chicken.
+3. **Grab = look at the model:** as farmer, miss a chicken by
+   half its width and left-click/Q — no grab. Look straight at
+   the chicken model — grab works, prompt and grab agree.
+4. **Half-block pen:** pen a chicken (carry or
+   `/haywirepen testpen` with at least 2 dummy animals). It
+   should land half a block over the gate, right on the other
+   side, not stuck in the gate, and wander the pen. Gate swings
+   shut behind it. Rescue: gate swings open, stays open, walk
+   through; pen another chicken and it shuts.
+5. **Second match testpen:** finish the match, start a second
+   one the same way, run `/haywirepen testpen` again — it
+   should pen a free dummy. If it refuses, the chat now lists
+   every animal's dummy/real + state — send that line.
+6. **Block origin:** as chicken, walk FAR from the farm animal
+   spawn. Block outline should follow your cursor, and
+   breaking/placing should happen where you point, facing
+   north/south/east/west. Log should show "re-anchored ...
+   after morph" about 2 seconds into the scramble. If breaks
+   still land around spawn, they will cancel + log — send
+   those lines. Note: clicks/morph/camera now land in stages
+   over ~2 seconds at scramble start; that sequencing is the
+   fix being tested.
+7. **Regression:** right-click task start + PRESS NOW on screen,
+   F doors in lobby, carry height/pose/rotation, rescue hold,
+   lobby right-click normal after match.
+
 ## Retest: right-click/coop/grab/block-origin fixes (2026-12-11 late round)
 
 Fresh server reboot first (the block-breaking bug returned after a

@@ -338,10 +338,10 @@ pen_interior_side: 0
 pen_has_gate_block: false
 
 # How far behind the gate penned animals are set down, in blocks:
-# right after the gate, as if dropped in the cage. They can then
-# freely wander the pen while trapped.
-# Default: 1.0 (clamped to 0.75-1.25)
-pen_interior_offset: 1.0
+# half a block over the gate, falling directly on the other side.
+# They can then freely wander the pen while trapped.
+# Default: 0.5 (clamped to 0.4-0.65; old saved values migrate)
+pen_interior_offset: 0.5
 
 # LEGACY, unused since aim-only prompts (see rescue_range above).
 # Kept so old config.json files still load.

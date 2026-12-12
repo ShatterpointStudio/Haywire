@@ -265,9 +265,23 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
                 }
             }
             if (target == null) {
+                // Say exactly what the match thinks, so a
+                // logic-vs-body mismatch is visible in chat
+                // instead of a mystery (2026-12-11: 4 chickens
+                // free-roaming, testpen said none free).
+                StringBuilder states = new StringBuilder();
+                for (String animalId : game.getAnimalIds()) {
+                    if (states.length() > 0) {
+                        states.append(", ");
+                    }
+                    states.append(animalId).append("=")
+                            .append(game.isDummy(animalId) ? "dummy/" : "real/")
+                            .append(game.getPenManager().stateOf(animalId));
+                }
                 CommandReplies.reply(context, "Haywire: no free dummy animal to pen — "
-                        + "add dummy animals first (/haywiredummy add --role=animal --count=3), "
-                        + "or wait for a carried dummy to be dropped.");
+                        + "match animals: [" + states + "]. Add dummy animals first "
+                        + "(/haywiredummy add --role=animal --count=3) in the lobby, "
+                        + "or wait for a carried/penned dummy to be freed.");
                 return;
             }
         }

@@ -1010,16 +1010,18 @@ public final class GameConfig {
     //     placing a gate block, so gate open/close only ever
     //     touches a real gate cell.
     //   penInteriorOffset — how far behind the gate penned
-    //     animals are set down, in blocks: right after the
-    //     gate, as if dropped in the cage (Alayna, 2026-12-11).
-    //     Default 1.0, clamped 0.75-1.25.
+    //     animals are set down, in blocks: half a block over
+    //     the gate, falling directly on the other side
+    //     (Alayna, 2026-12-11: ~3/4 block was still too far).
+    //     Default 0.5, clamped 0.4-0.65. Saved values from
+    //     the old 0.75-1.25 range migrate to 0.5 on load.
     //   penGateOpenSeconds — LEGACY, unused since 2026-12-11:
     //     the gate now stays open until a new chicken is
     //     penned. Kept so old config files still load.
     public int penGateYawDegrees = -1;
     public int penInteriorSide = 0;
     public boolean penHasGateBlock = false;
-    public double penInteriorOffset = 1.0;
+    public double penInteriorOffset = 0.5;
     // Rescue prompt/hold radius at the gate. Alayna asked for
     // this a little lower than the 2.0 pen-arrival radius, so
     // the prompt only appears when really at the gate. A new
@@ -1068,10 +1070,10 @@ public final class GameConfig {
     // the gate facing was never captured (legacy gate): the
     // interior is then opposite the approach, so a penned
     // chicken still lands BEHIND the gate instead of inside
-    // its block. Effective offset is clamped to 0.85-1.15
-    // blocks: right after the gate (Alayna, 2026-12-11 said
-    // 2+ blocks was too far), but never inside the gate block
-    // itself. A saved older value (1.5) is pulled into range.
+    // its block. Effective offset is clamped to 0.4-0.65
+    // blocks: half a block over the gate, falling directly
+    // on the other side (Alayna, 2026-12-11), clear of the
+    // gate panel but not deep into the pen.
     public Vector3d penInteriorPosition(int spreadIndex, Vector3d approachPosition) {
         Vector3d gate = penPosition();
         if (gate == null) {
@@ -1083,13 +1085,18 @@ public final class GameConfig {
             double dz = gate.z() - approachPosition.z();
             double length = Math.sqrt(dx * dx + dz * dz);
             if (length > 0.5) {
-                direction = new Vector3d(dx / length, 0.0, dz / length);
+                // Snap to the dominant axis: half a block along
+                // a diagonal would still be inside the gate
+                // cell (the offset is measured from its centre).
+                direction = Math.abs(dx) >= Math.abs(dz)
+                        ? new Vector3d(Math.signum(dx), 0.0, 0.0)
+                        : new Vector3d(0.0, 0.0, Math.signum(dz));
             }
         }
         if (direction == null) {
             direction = new Vector3d(0.0, 0.0, 1.0);
         }
-        double offset = Math.min(1.15, Math.max(0.85, penInteriorOffset));
+        double offset = Math.min(0.65, Math.max(0.4, penInteriorOffset));
         double spread = spreadOffset(spreadIndex);
         // Sideways = perpendicular to the interior direction.
         double sideX = -direction.z();
@@ -1306,11 +1313,19 @@ public final class GameConfig {
         if (penGatePromptRadius > 10) {
             penGatePromptRadius = 10;
         }
-        if (penInteriorOffset < 0.75) {
-            penInteriorOffset = 0.75;
+        // Migration: every value the old range allowed
+        // (0.75-1.25, and older 1.5) meant "too far into the
+        // pen" — Alayna wants half a block over the gate, so
+        // an old saved value becomes the new default instead
+        // of silently keeping the old distance.
+        if (penInteriorOffset >= 0.75) {
+            penInteriorOffset = 0.5;
         }
-        if (penInteriorOffset > 1.25) {
-            penInteriorOffset = 1.25;
+        if (penInteriorOffset < 0.4) {
+            penInteriorOffset = 0.4;
+        }
+        if (penInteriorOffset > 0.65) {
+            penInteriorOffset = 0.65;
         }
         if (taskMaxWorkers < 1) {
             taskMaxWorkers = 1;

@@ -15,18 +15,40 @@ package com.shatterpointstudio.haywire.game;
 // So Haywire checks aiming on the SERVER: take the player's
 // head position and look direction (both known server-side,
 // camera mode does not matter), cast a ray, and test it
-// against a generous box around the sign / gate / chicken.
+// against a model-sized box around the sign / gate / chicken.
 // Pointing at the thing = ray hits its box within range.
 // Standing near it is NOT enough any more.
 //
-// Boxes are deliberately generous (a bit bigger than the
-// model) so aiming in third person feels fair, and the ray
-// starts at the head — in third person the crosshair sits
-// over what the head ray hits closely enough for a sign-sized
-// target, which the live test will confirm or tune.
+// Boxes match the MODEL, door-style (Alayna, 2026-12-11:
+// prompt showed "about half a block before i hover" and the
+// grab still worked missing the chicken by half its width).
+// The first version used generous boxes (sign/gate 1.8 wide,
+// chicken 1.2 cube) — that early prompt was the box sticking
+// 0.4 blocks past the block cell on every side. Now: sign =
+// its cell, gate = thin panel in its cell (posts included in
+// the width), chicken = roughly the chicken model. The ray
+// starts at the head; in third person the crosshair sits over
+// what the head ray hits closely enough for these targets.
 //
 // Pure maths, no Hytale types: the harness tests it directly.
 public final class AimMath {
+
+    // Aim box half-extents, shared by prompt and grab so the
+    // two can never drift apart (prompt showing must mean the
+    // action works, and neither may be more generous).
+    // Sign: its block cell (yaw is not stored, so no thin
+    // panel yet — the cell is the door-like hover target).
+    public static final double SIGN_HALF = 0.5;
+    // Gate: panel across the cell, thin through it. Width
+    // includes the posts at both ends; depth is the panel.
+    public static final double GATE_HALF_WIDTH = 0.5;
+    public static final double GATE_HALF_DEPTH = 0.2;
+    public static final double GATE_HALF_HEIGHT = 0.6;
+    // Chicken model: about 0.6 wide, 0.8 tall. Centre sits
+    // 0.4 above the feet (see WorldBridge).
+    public static final double CHICKEN_HALF_WIDTH = 0.32;
+    public static final double CHICKEN_HALF_HEIGHT = 0.42;
+    public static final double CHICKEN_CENTRE_HEIGHT = 0.4;
 
     private AimMath() {
     }

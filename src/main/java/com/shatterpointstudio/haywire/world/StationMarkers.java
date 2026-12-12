@@ -162,7 +162,7 @@ public final class StationMarkers {
                 + (placedSigns > 0
                         ? " (" + placedSigns + " station(s) already have a placed sign block)"
                         : "")
-                + " — aim at a sign to see the BREAK IT prompt, press F on it to press the skill-check.");
+                + " — aim at a sign for its prompt, right-click to start, F for PRESS NOW.");
     }
 
     private void placeSign(World world, TaskManager.StationView station,
