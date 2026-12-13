@@ -123,11 +123,15 @@ public final class InstanceSpike {
     // apart (edit = setup writes back to the template).
     static String describeWorld(World world) {
         InstanceWorldConfig instance = InstanceWorldConfig.get(world.getWorldConfig());
-        if (instance == null || instance.getInstanceName() == null) {
+        if (instance == null || (!instance.isEditMode() && instance.getInstanceName() == null)) {
             return " (not an instance world)";
         }
+        // Edit worlds carry NO instanceName (loadInstanceAssetForEdit
+        // does not set it — verified in the 0.8.1 JAR); they are
+        // identified by editMode + the "instance-edit-<name>" world
+        // name. Live copies carry the template name, editMode false.
         return instance.isEditMode()
-                ? " (template '" + instance.getInstanceName() + "' EDIT world — setup here writes to the template)"
+                ? " (template EDIT world — setup here writes to the template)"
                 : " (live copy of template '" + instance.getInstanceName() + "')";
     }
 
@@ -187,8 +191,11 @@ public final class InstanceSpike {
     // this wrong-world refusal to all setup commands).
     public void setArrival(PlayerRef playerRef, World world, Runnable saveConfig) {
         InstanceWorldConfig instance = InstanceWorldConfig.get(world.getWorldConfig());
+        // Edit worlds have no instanceName; the world name is
+        // "instance-edit-" + safeName(template) (JAR-verified).
+        String editWorldName = "instance-edit-" + InstancesPlugin.safeName(templateName());
         if (instance == null || !instance.isEditMode()
-                || !templateName().equals(instance.getInstanceName())) {
+                || !editWorldName.equals(world.getName())) {
             chat(playerRef, "Haywire: setarrival only works in the '" + templateName()
                     + "' template EDIT world. You are in '" + world.getName() + "'" + describeWorld(world)
                     + ". Go there with /haywireinstance edit first.");
@@ -269,7 +276,9 @@ public final class InstanceSpike {
         Transform engineReturn = new Transform(returnPoint.x(), returnPoint.y(), returnPoint.z());
         CompletableFuture<World> spawned;
         try {
-            spawned = plugin.spawnInstance(template, lobbyWorld, engineReturn);
+            spawned = plugin.spawnInstance(template, null, lobbyWorld, engineReturn,
+                    cfg -> InstanceWorldConfig.ensureAndGet(cfg).setRemovalConditions(
+                            com.hypixel.hytale.builtin.instances.removal.WorldEmptyCondition.REMOVE_WHEN_EMPTY));
         } catch (RuntimeException error) {
             failStart(playerRef, playerId, "spawnInstance threw: " + error);
             return;
@@ -323,6 +332,9 @@ public final class InstanceSpike {
             return;
         }
         Transform target = new Transform(arrival.x(), arrival.y(), arrival.z());
+        org.joml.Vector3d returnPoint = config.lobbyReturnSpawnPosition();
+        Transform overrideReturn = returnPoint == null ? null
+                : new Transform(returnPoint.x(), returnPoint.y(), returnPoint.z());
         from.execute(() -> {
             Ref<EntityStore> ref = current.getReference();
             if (ref == null || !ref.isValid() || ref.getStore() == null) {
@@ -330,7 +342,13 @@ public final class InstanceSpike {
                 return;
             }
             Store<EntityStore> store = ref.getStore();
-            InstancesPlugin.teleportPlayerToInstance(ref, store, copy, target);
+            // NOT teleportPlayerToInstance: its Transform is the
+            // return override, arrival comes from the template
+            // spawn provider (and throws if there is none). The
+            // loading variant takes an explicit arrival — pass an
+            // already-completed future since the copy is ready.
+            InstancesPlugin.teleportPlayerToLoadingInstance(ref, store,
+                    CompletableFuture.completedFuture(copy), overrideReturn, target);
             log.accept("Haywire spike: transferred " + current.getUsername()
                     + " into copy '" + copy.getName() + "' at arrival ("
                     + arrival.x() + ", " + arrival.y() + ", " + arrival.z() + ").");
