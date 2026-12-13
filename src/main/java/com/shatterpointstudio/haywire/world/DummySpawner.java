@@ -416,11 +416,53 @@ public final class DummySpawner {
                 }
                 Store<EntityStore> store = ref.getStore();
                 StateSupport support = store.getComponent(ref, StateSupport.getComponentType());
-                if (support != null) {
+                if (support == null) {
+                    log.accept("Haywire: dummy " + dummyId + " has no state support — "
+                            + "could not set state " + state + ".");
+                } else {
                     support.setState(ref, state, null, store);
+                    if (STATE_PENNED.equals(state)) {
+                        log.accept("Haywire: dummy " + dummyId
+                                + " is in Penned state (wanders the pen).");
+                    }
                 }
             } catch (RuntimeException error) {
                 log.accept("Haywire: could not set dummy " + dummyId + " to state " + state + ": " + error);
+            }
+        });
+    }
+
+    // Re-assert a state only when the body is not already in
+    // it (pen containment sweep): re-setting Penned every
+    // second would restart the wander search and could itself
+    // stop the chicken walking, but a lost transition must
+    // not leave it standing still forever.
+    public void ensureBodyState(String dummyId, String state) {
+        Body body = bodies.get(dummyId);
+        if (body == null || !body.npc() || state == null) {
+            return;
+        }
+        World world = body.ref() != null && body.ref().isValid()
+                ? body.ref().getStore().getExternalData().getWorld() : body.world();
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = body.ref();
+                if (ref == null || !ref.isValid()) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                StateSupport support = store.getComponent(ref, StateSupport.getComponentType());
+                if (support == null) {
+                    log.accept("Haywire: dummy " + dummyId + " has no state support — "
+                            + "could not ensure state " + state + ".");
+                } else if (!support.inState(state, null)) {
+                    log.accept("Haywire: dummy " + dummyId + " was in state "
+                            + support.getStateName() + " while penned — restoring "
+                            + state + " so it wanders the pen.");
+                    support.setState(ref, state, null, store);
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not ensure dummy " + dummyId + " state " + state + ": " + error);
             }
         });
     }

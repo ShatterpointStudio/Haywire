@@ -146,7 +146,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                 config.penGatePanelBY = target.y();
                 config.penGatePanelBZ = panelBZ;
                 // Coop point = centre between the panels, so
-                // penned animals sit half a block inside the
+                // penned animals sit just over half a block inside the
                 // centre of the wide opening.
                 config.penX = (target.x() + panelBX) / 2.0 + 0.5;
                 config.penY = y;

@@ -15,6 +15,31 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: emissive sparkle glow + penned wander (2026-12-12)
+
+Fresh reboot, boot-check as above (new particle system asset
+must validate). No re-place needed.
+
+1. **Station glow (riskiest):** no glow in scramble; at
+   farmer release active signs sparkle faint amber around
+   the sign itself (a block or two, no light pool — chickens
+   standing by a sign keep normal entity lighting);
+   completed station stops sparkling; match end clears it.
+   Log: "station glow on — N active sign(s) sparkling".
+2. **Gate prompt:** hover gate with someone penned:
+   "Hold [F] to rescue" with blue keycap, NO "(N penned)".
+3. **Gate approach:** approach the gate with nobody penned:
+   no approach line. With someone penned: rescue approach
+   line shows.
+4. **Penned chicken:** pen a dummy (`/haywirepen testpen`
+   with at least 2 dummy animals): it lands just over half
+   a block inside the double-gate centre, facing into the
+   pen, and WANDERS the pen (log "is in Penned state").
+   Rescue: gate opens, chicken runs out.
+5. **Regression:** hover name prompts, rescue/damage/task
+   bars, grab perfect, mirrored gate, first-person camera,
+   second match correct again.
+
 ## Retest: hover delivery + bars + softer glow (2026-12-12)
 
 Fresh reboot, boot-check as above. No re-place needed.

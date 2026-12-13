@@ -1,0 +1,14 @@
+{
+  "$Comment": "Faint amber sparkle around an active task sign (Alayna, 2026-12-12): emissive-outline feel without a Light pool lighting entities strangely. References the vanilla decorative sparks spawner; the sign On block state carries this system, Off carries none.",
+  "Spawners": [
+    {
+      "SpawnerId": "Goblin_Decorative_Sparks_Burst",
+      "TotalSpawners": -1,
+      "MaxConcurrent": 1,
+      "WaveDelay": {
+        "Min": 0.4,
+        "Max": 1.2
+      }
+    }
+  ]
+}

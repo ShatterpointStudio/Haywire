@@ -1051,7 +1051,7 @@ public final class WorldBridge implements MatchListener {
         } else if (isFarmer) {
             gateKey = PromptHints.GATE_FARMER;
         } else if (state == GameState.PLAYING && penManager.pennedCount() > 0) {
-            gateKey = PromptHints.gateRescueKey(penManager.pennedCount());
+            gateKey = PromptHints.gateRescueKey();
         } else {
             gateKey = PromptHints.GATE_NOBODY_PENNED;
         }
@@ -1103,7 +1103,11 @@ public final class WorldBridge implements MatchListener {
         org.joml.Vector3d pen = config.penPosition();
         double gateDistance = pen == null ? Double.MAX_VALUE
                 : distance(feet, pen.x(), pen.y(), pen.z());
-        boolean nearGate = gateDistance <= range;
+        // Gate approach line only when an animal is penned
+        // (Alayna, 2026-12-12) — otherwise the gate needs no
+        // approach message at all, for either role.
+        boolean nearGate = gateDistance <= range
+                && penManager.pennedCount() > 0;
         if (nearStation == null && !nearGate) {
             return null;
         }
@@ -1143,15 +1147,12 @@ public final class WorldBridge implements MatchListener {
             if (penManager.isCarrying()) {
                 return "Carry the chicken to the coop gate to pen it";
             }
-            return penManager.pennedCount() > 0
-                    ? "Coop gate — " + penManager.pennedCount() + " penned"
-                    : "Coop gate — pen animals here";
+            return "Coop gate";
         }
         if (state == GameState.PLAYING && penManager.pennedCount() > 0) {
-            return "Hold F at the coop gate to rescue ("
-                    + penManager.pennedCount() + " penned)";
+            return "Hold F at the coop gate to rescue";
         }
-        return "Coop gate — nobody penned yet";
+        return null; // Nobody penned: no gate approach line.
     }
 
     private static double distance(org.joml.Vector3d feet,
@@ -1413,8 +1414,14 @@ public final class WorldBridge implements MatchListener {
                     org.joml.Vector3d bodyPosition = dummySpawner.bodyPosition(animalId);
                     if (interior != null && bodyPosition != null
                             && config.signedPenDistance(bodyPosition) < -0.25) {
-                        dummySpawner.moveBodyTo(animalId, interior);
+                        dummySpawner.moveBodyTo(animalId, interior,
+                                penFacingRotation(config.penInteriorDirection()));
+                        dummySpawner.setLeashPoint(animalId, interior);
                     }
+                    // A lost Penned transition would leave the
+                    // chicken standing still; restore it only
+                    // if wrong (never restart a live wander).
+                    dummySpawner.ensureBodyState(animalId, DummySpawner.STATE_PENNED);
                     continue;
                 }
                 org.joml.Vector3d animalPosition = playerPosition(animalId);
@@ -1774,10 +1781,13 @@ public final class WorldBridge implements MatchListener {
                         if (approach == null) {
                             approach = dummySpawner.bodyPosition(event.farmerId());
                         }
-                        // Set down half a block over the gate
-                        // (config PenInteriorOffset), falling
-                        // directly on the other side (Alayna,
-                        // 2026-12-11 — 3/4 block was too far).
+                        // Set down just over half a block past
+                        // the gate centre (config
+                        // PenInteriorOffset, 0.55 since the
+                        // double gate), falling directly on
+                        // the other side, facing INTO the pen
+                        // so its first wander headings point
+                        // away from the gate panels.
                         org.joml.Vector3d interior = config.penInteriorPosition(
                                 event.pennedCount() - 1, approach);
                         removeCarryEffects(event.farmerId(), event.animalId());
@@ -1789,7 +1799,8 @@ public final class WorldBridge implements MatchListener {
                         }
                         if (game.isDummy(event.animalId())) {
                             if (interior != null) {
-                                dummySpawner.moveBodyTo(event.animalId(), interior);
+                                dummySpawner.moveBodyTo(event.animalId(), interior,
+                                        penFacingRotation(config.penInteriorDirection()));
                                 dummySpawner.setLeashPoint(event.animalId(), interior);
                             }
                             // Wander the pen freely while trapped.
@@ -3557,6 +3568,22 @@ public final class WorldBridge implements MatchListener {
     // pitch() reads x, yaw() reads y and roll() reads z.
     public static Rotation3f carryRotation(float farmerYaw) {
         return new Rotation3f(0f, farmerYaw, 0f);
+    }
+
+    // Yaw facing along a horizontal direction (into the pen
+    // on set-down). Engine convention (AimMath.lookDirection):
+    // yaw 0 faces -z, yaw pi faces +z, so yaw for direction
+    // (x,z) is atan2(-x, -z). Null direction = identity.
+    // Pure maths, harness-tested.
+    public static Rotation3f penFacingRotation(org.joml.Vector3d direction) {
+        if (direction == null) {
+            return new Rotation3f();
+        }
+        float yaw = (float) Math.atan2(-direction.x(), -direction.z());
+        if (yaw <= -Math.PI) {
+            yaw = (float) Math.PI; // -pi and pi are the same facing
+        }
+        return new Rotation3f(0f, yaw, 0f);
     }
 
     // Which farmer yaw should the chicken wear: the BODY

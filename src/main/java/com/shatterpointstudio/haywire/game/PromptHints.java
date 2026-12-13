@@ -96,13 +96,10 @@ public final class PromptHints {
         return "server.haywire.hint.task." + who + ".name";
     }
 
-    // Gate rescue text with the penned count (1..8 animals):
-    // "Hold [{key}] to rescue (2 penned)" — the client draws
-    // the blue keycap for [{key}].
-    public static String gateRescueKey(int pennedCount) {
-        if (pennedCount >= 1 && pennedCount <= 8) {
-            return GATE_RESCUE + "." + pennedCount;
-        }
+    // Gate rescue text: "Hold [{key}] to rescue" — no penned
+    // count (Alayna, 2026-12-12). The client draws the blue
+    // keycap for [{key}].
+    public static String gateRescueKey() {
         return GATE_RESCUE;
     }
 }

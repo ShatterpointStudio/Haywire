@@ -626,8 +626,10 @@ public final class GameConfig {
     // Default 4.5, clamped 2-8.
     public double approachPromptRange = 4.5;
     // Station glow (Alayna, 2026-12-12): active task signs
-    // glow warm amber while PLAYING (Light on the sign itself,
-    // radius 6 (softened; radius 10 made entity lighting look strange) — the invisible block above was not visible in
+    // sparkle faint amber while PLAYING (particles on the
+    // sign On state, no Light — light pools made entity
+    // lighting look strange, Alayna 2026-12-12; the invisible
+    // block above was not visible in
     // daylight), completed stations stop. Everyone sees it,
     // farmer included — it marks live stations. Default: true.
     public boolean stationGlowEnabled = true;
@@ -1079,18 +1081,20 @@ public final class GameConfig {
     //     placing a gate block, so gate open/close only ever
     //     touches a real gate cell.
     //   penInteriorOffset — how far behind the gate penned
-    //     animals are set down, in blocks: half a block over
-    //     the gate, falling directly on the other side
-    //     (Alayna, 2026-12-11: ~3/4 block was still too far).
-    //     Default 0.5, clamped 0.4-0.65. Saved values from
-    //     the old 0.75-1.25 range migrate to 0.5 on load.
+    //     animals are set down, in blocks: just over half a
+    //     block past the gate centre, falling directly on the
+    //     other side (Alayna, 2026-12-12: with the double
+    //     gate 0.5 felt too close, so 10% farther back).
+    //     Default 0.55, clamped 0.45-0.7. A saved 0.5 (the
+    //     old default) and old 0.75-1.25 values migrate to
+    //     0.55 on load.
     //   penGateOpenSeconds — LEGACY, unused since 2026-12-11:
     //     the gate now stays open until a new chicken is
     //     penned. Kept so old config files still load.
     public int penGateYawDegrees = -1;
     public int penInteriorSide = 0;
     public boolean penHasGateBlock = false;
-    public double penInteriorOffset = 0.5;
+    public double penInteriorOffset = 0.55;
     // Rescue prompt/hold radius at the gate. Alayna asked for
     // this a little lower than the 2.0 pen-arrival radius, so
     // the prompt only appears when really at the gate. A new
@@ -1101,8 +1105,8 @@ public final class GameConfig {
     // Double gate panels (see codec note). Panel A is the
     // block the operator placed; panel B is auto-placed to
     // their right as they face the coop. PenX/Z is the
-    // centre between them, so penned animals sit half a
-    // block inside the CENTRE of the wide opening.
+    // centre between them, so penned animals sit just over
+    // half a block inside the CENTRE of the wide opening.
     public boolean penGateDouble = false;
     public int penGatePanelAX = 0;
     public int penGatePanelAY = 0;
@@ -1192,9 +1196,9 @@ public final class GameConfig {
     // the gate facing was never captured (legacy gate): the
     // interior is then opposite the approach, so a penned
     // chicken still lands BEHIND the gate instead of inside
-    // its block. Effective offset is clamped to 0.4-0.65
-    // blocks: half a block over the gate, falling directly
-    // on the other side (Alayna, 2026-12-11), clear of the
+    // its block. Effective offset is clamped to 0.45-0.7
+    // blocks: just over half a block past the gate centre,
+    // falling directly on the other side, clear of the
     // gate panel but not deep into the pen.
     public Vector3d penInteriorPosition(int spreadIndex, Vector3d approachPosition) {
         Vector3d gate = penPosition();
@@ -1218,7 +1222,7 @@ public final class GameConfig {
         if (direction == null) {
             direction = new Vector3d(0.0, 0.0, 1.0);
         }
-        double offset = Math.min(0.65, Math.max(0.4, penInteriorOffset));
+        double offset = Math.min(0.7, Math.max(0.45, penInteriorOffset));
         double spread = spreadOffset(spreadIndex);
         // Sideways = perpendicular to the interior direction.
         double sideX = -direction.z();
@@ -1435,19 +1439,22 @@ public final class GameConfig {
         if (penGatePromptRadius > 10) {
             penGatePromptRadius = 10;
         }
-        // Migration: every value the old range allowed
+        // Migration: the old default 0.5 felt too close to
+        // the double gate (Alayna, 2026-12-12: 10% farther
+        // back), and every value the older range allowed
         // (0.75-1.25, and older 1.5) meant "too far into the
-        // pen" — Alayna wants half a block over the gate, so
-        // an old saved value becomes the new default instead
-        // of silently keeping the old distance.
-        if (penInteriorOffset >= 0.75) {
-            penInteriorOffset = 0.5;
+        // pen" — both become the new 0.55 default instead of
+        // silently keeping the old distance. A deliberately
+        // customised value in between is left alone.
+        if (penInteriorOffset >= 0.75
+                || Math.abs(penInteriorOffset - 0.5) < 1e-9) {
+            penInteriorOffset = 0.55;
         }
-        if (penInteriorOffset < 0.4) {
-            penInteriorOffset = 0.4;
+        if (penInteriorOffset < 0.45) {
+            penInteriorOffset = 0.45;
         }
-        if (penInteriorOffset > 0.65) {
-            penInteriorOffset = 0.65;
+        if (penInteriorOffset > 0.7) {
+            penInteriorOffset = 0.7;
         }
         if (taskMaxWorkers < 1) {
             taskMaxWorkers = 1;

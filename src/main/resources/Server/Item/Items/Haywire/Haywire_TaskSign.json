@@ -27,13 +27,19 @@
     "State": {
       "Definitions": {
         "Off": {
-          "Light": null
+          "Light": null,
+          "Particles": []
         },
         "On": {
-          "Light": {
-            "Color": "#f2b25c",
-            "Radius": 6
-          }
+          "Light": null,
+          "Particles": [
+            {
+              "SystemId": "Haywire_StationGlow",
+              "PositionOffset": {
+                "Y": 0.5
+              }
+            }
+          ]
         }
       }
     }

@@ -83,8 +83,8 @@ aim_prompt_range: 6.0
 # with just the station name. Default: 4.5
 approach_prompt_range: 4.5
 
-# Station glow: active task signs glow warm amber while PLAYING
-# (amber light on the sign itself, radius 6 (softened; radius 10 made entity lighting look strange); completed stop).
+# Station glow: active task signs sparkle faint amber while PLAYING
+# (particles on the sign, no light on entities; completed stop).
 # Everyone sees it, farmer included. Default: true
 station_glow_enabled: true
 
@@ -350,10 +350,10 @@ pen_interior_side: 0
 pen_has_gate_block: false
 
 # How far behind the gate penned animals are set down, in blocks:
-# half a block over the gate, falling directly on the other side.
+# just over half a block past the gate centre, on the other side.
 # They can then freely wander the pen while trapped.
-# Default: 0.5 (clamped to 0.4-0.65; old saved values migrate)
-pen_interior_offset: 0.5
+# Default: 0.55 (clamped to 0.45-0.7; old saved values migrate)
+pen_interior_offset: 0.55
 
 # LEGACY, unused since aim-only prompts (see rescue_range above).
 # Kept so old config.json files still load.

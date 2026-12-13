@@ -36,8 +36,11 @@ import java.util.function.Consumer;
 // was an invisible light block above the sign and she could not
 // see it in daylight. Each variant now has On/Off block states
 // (the EntitysRealm Generator_Light mechanism, learned not
-// copied): On carries amber Light radius 6 (softened; radius 10 made entity lighting look strange) on the sign block,
-// Off carries Light null. Farmer release switches active signs
+// copied): On carries faint amber sparkle particles around
+// the sign (Haywire_StationGlow system, no Light — light
+// pools lit entities strangely, Alayna 2026-12-12; there is
+// no emissive/outline field for blocks in 0.8.1, particles
+// are the faint-outline feel), Off carries none. Farmer release switches active signs
 // On; completion and match end switch them Off. Leftover legacy
 // glow blocks above signs are removed during cleanup.
 //
@@ -222,8 +225,8 @@ public final class StationMarkers {
         }, "migrate the sign for task station " + station.index());
     }
 
-    // Farmer released: active incomplete signs glow amber
-    // (On state, Light radius 6 (softened; radius 10 made entity lighting look strange) on the sign itself).
+    // Farmer released: active incomplete signs sparkle amber
+    // (On state particles, no Light on entities).
     // Inactive/completed signs are switched Off. Daylight
     // visibility is the live check — log says exactly what
     // was lit so a dark sign can be pinpointed.
@@ -246,7 +249,7 @@ public final class StationMarkers {
             setSignGlow(world, station, pos, on, glowGeneration);
         }
         log.accept("Haywire: station glow " + (enabled ? "on" : "disabled")
-                + " — " + lit + " active sign(s) lit soft amber (radius 6, on the sign itself).");
+                + " — " + lit + " active sign(s) sparkling faint amber (particles, no light).");
     }
 
     private void setSignGlow(World world, TaskManager.StationView station,
