@@ -504,6 +504,19 @@ public final class GameConfig {
                     (config, value) -> config.penGatePanelBZ = value,
                     config -> config.penGatePanelBZ)
             .add()
+            // MIRRORED double gate (Alayna, 2026-12-12): panel
+            // B faces the OPPOSITE way to panel A (yaw + 180),
+            // exactly how vanilla pairs double gates
+            // (DoorInteraction.getDoubleDoor looks for the
+            // partner at yaw.flip(), verified in the 0.8.1
+            // JAR), so the panels swing outwards as one solid
+            // gate leaving the wide centre pathway. Old
+            // double gates load mirrored=false (two identical
+            // panels) and keep their old swing until re-placed.
+            .append(new KeyedCodec<>("PenGateMirrored", Codec.BOOLEAN),
+                    (config, value) -> config.penGateMirrored = value,
+                    config -> config.penGateMirrored)
+            .add()
             // Which model a test dummy's visible body uses, per
             // role. Dummy animals are chickens now (the Chicken
             // model id is proven live for player morphs), dummy
@@ -1076,6 +1089,9 @@ public final class GameConfig {
     public int penGatePanelBX = 0;
     public int penGatePanelBY = 0;
     public int penGatePanelBZ = 0;
+    // True when panel B was placed mirrored (yaw + 180, the
+    // vanilla double-gate pairing). See codec note.
+    public boolean penGateMirrored = false;
 
     // The gate panel cells to open/close/prompt: both panels
     // for a double gate, the single placed cell for a legacy
@@ -1103,6 +1119,16 @@ public final class GameConfig {
         double dx = Math.round(Math.sin(yawRadians) * interiorSide);
         double dz = Math.round(Math.cos(yawRadians) * interiorSide);
         return new int[]{(int) -dz, (int) dx};
+    }
+
+    // Panel B's yaw for a mirrored double gate: panel A's
+    // yaw flipped 180 degrees (Rotation.flip() in the
+    // engine; vanilla places double gates facing opposite
+    // ways — north for one, south for the other — and they
+    // pair and swing outwards as one solid gate, Alayna
+    // 2026-12-12). Pure, harness-tested.
+    public static int mirroredGateYawDegrees(int panelAYawDegrees) {
+        return ((panelAYawDegrees % 360) + 540) % 360;
     }
 
     // Do we know which way the pen interior is? Only when a

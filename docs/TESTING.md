@@ -15,6 +15,37 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: mirrored double gate + instant hover prompt (2026-12-12)
+
+Fresh reboot, boot-check as above. **Re-place the pen gate
+once** (`/haywirepen gate`, stand OUTSIDE the coop facing in,
+two blocks of clear fence line): panel B now auto-places
+MIRRORED — facing the opposite way to panel A, exactly how
+vanilla double gates pair (one facing north, the other
+south). Chat/log say "mirrored"; `/haywirepen where` shows
+"DOUBLE gate (mirrored panels, vanilla pairing)". An old
+double gate keeps its identical-panel swing until re-placed.
+Separate lobby/farm worlds are the NEXT focused update, not
+this one.
+
+1. **Mirrored swing:** lobby F on either panel — both panels
+   swing OUTWARDS as one solid gate, large pathway in the
+   middle, posts solid, walk through the centre. F again
+   shuts both. In a match: rescue opens both and they stay
+   open; penning a chicken shuts both; penned chicken lands
+   half a block inside the centre (unchanged, perfect).
+2. **Instant hover prompt:** in a match, slide the cursor
+   onto/off the gate (either panel, edges/posts/top/bottom,
+   open panel too) and a task sign. Prompt appears the
+   MOMENT the cursor hovers the hitbox, like vanilla, and
+   disappears off it — no quarter-second lag, not only the
+   middle, not before hovering. One prompt only.
+3. **Regression:** camera from first person no V (unlocked
+   prime, outlines far from spawn, first person after
+   match), grab perfect, task right-click + PRESS NOW,
+   regular hardwood gate still just building, second match
+   clean, farmer view never changes.
+
 ## Retest: unlocked prime revert + whole-hitbox prompt (2026-12-12)
 
 Fresh reboot, boot-check as above. No gate re-place needed.

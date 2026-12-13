@@ -60,8 +60,13 @@ public final class AimMath {
     // at prompt range. Without this the gate prompt only
     // fired in the very middle of the block (live,
     // 2026-12-12); with it the whole hitbox prompts, like
-    // vanilla. NOT applied to the chicken grab box (perfect).
-    public static final double HOVER_TOLERANCE = 0.12;
+    // vanilla. Raised 0.12 -> 0.18 (2026-12-12, gate still
+    // felt worse than vanilla): the camera crosshair ray is
+    // offset up/back from the head ray in third person, and
+    // at gate range that parallax is a few tenths. Still far
+    // under the old half-block-early generous box. NOT
+    // applied to the chicken grab box (perfect).
+    public static final double HOVER_TOLERANCE = 0.18;
 
     private AimMath() {
     }

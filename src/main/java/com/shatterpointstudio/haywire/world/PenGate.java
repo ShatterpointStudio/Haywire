@@ -126,7 +126,17 @@ public final class PenGate {
         // together; legacy single gate = one cell. Each
         // panel is applied independently — one panel missing
         // or blocked logs and leaves the other working.
-        for (int[] cell : config.penGatePanelCells()) {
+        // MIRRORED panel B (faces opposite panel A, vanilla
+        // pairing) takes the OPPOSITE door state, exactly
+        // like vanilla DoorInteraction activates the partner
+        // with getOppositeDoorState (0.8.1 JAR): opposite
+        // state on a flipped panel swings it the same world
+        // way as panel A, hinges at the outer posts, wide
+        // centre pathway clear.
+        java.util.List<int[]> panelCells = config.penGatePanelCells();
+        for (int panel = 0; panel < panelCells.size(); panel++) {
+            int[] cell = panelCells.get(panel);
+            boolean mirroredPanel = config.penGateDouble && config.penGateMirrored && panel == 1;
             int blockX = cell[0];
             int blockY = cell[1];
             int blockZ = cell[2];
@@ -135,7 +145,7 @@ public final class PenGate {
                 chunks.getChunkSectionReferenceAtBlockAsync(blockX, blockY, blockZ)
                         .thenAccept(section -> world.execute(() -> {
                             try {
-                                applyGateState(chunks, section, blockX, blockY, blockZ, wantOpen);
+                                applyGateState(chunks, section, blockX, blockY, blockZ, wantOpen, mirroredPanel);
                             } catch (RuntimeException error) {
                                 log.accept("Haywire: could not " + (wantOpen ? "open" : "close")
                                         + " the pen gate panel at (" + blockX + "," + blockY
@@ -157,7 +167,8 @@ public final class PenGate {
     }
 
     private void applyGateState(ChunkStore chunks, Ref<ChunkStore> section,
-                                int blockX, int blockY, int blockZ, boolean wantOpen) {
+                                int blockX, int blockY, int blockZ, boolean wantOpen,
+                                boolean mirroredPanel) {
         if (section == null) {
             return;
         }
@@ -180,13 +191,13 @@ public final class PenGate {
         }
         int rotationIndex = cells == null ? 0 : cells.getRotationIndex(blockX, blockY, blockZ);
         int filler = cells == null ? 0 : cells.getFiller(blockX, blockY, blockZ);
-        if (tryRealGateState(chunks, section, blockX, blockY, blockZ, current, wantOpen)) {
+        if (tryRealGateState(chunks, section, blockX, blockY, blockZ, current, wantOpen, mirroredPanel)) {
             return;
         }
         if (wantOpen) {
-            openGate(chunks, section, blockX, blockY, blockZ, current, rotationIndex, filler);
+            openGate(chunks, section, blockX, blockY, blockZ, current, rotationIndex, filler, mirroredPanel);
         } else {
-            closeGate(chunks, section, blockX, blockY, blockZ, current, rotationIndex);
+            closeGate(chunks, section, blockX, blockY, blockZ, current, rotationIndex, mirroredPanel);
         }
     }
 
@@ -195,7 +206,7 @@ public final class PenGate {
     // falls back to the walk-through variant swap.
     private boolean tryRealGateState(ChunkStore chunks, Ref<ChunkStore> section,
                                      int blockX, int blockY, int blockZ,
-                                     BlockType current, boolean wantOpen) {
+                                     BlockType current, boolean wantOpen, boolean mirroredPanel) {
         if (OPEN_GATE_ID.equals(current.getId())) {
             return false; // Fallback variant standing open: restore path handles it.
         }
@@ -220,8 +231,13 @@ public final class PenGate {
             }
             // Prefer swinging out of the pen; if that swing is
             // blocked, try the other way, like vanilla does.
-            for (DoorBlockUtils.DoorState to : new DoorBlockUtils.DoorState[]{
-                    DoorBlockUtils.DoorState.OPENED_OUT, DoorBlockUtils.DoorState.OPENED_IN}) {
+            // Mirrored panel B prefers the opposite state (see
+            // setOpen): same world swing as panel A.
+            DoorBlockUtils.DoorState preferred = mirroredPanel
+                    ? DoorBlockUtils.DoorState.OPENED_IN : DoorBlockUtils.DoorState.OPENED_OUT;
+            DoorBlockUtils.DoorState other = mirroredPanel
+                    ? DoorBlockUtils.DoorState.OPENED_OUT : DoorBlockUtils.DoorState.OPENED_IN;
+            for (DoorBlockUtils.DoorState to : new DoorBlockUtils.DoorState[]{preferred, other}) {
                 String state = DoorBlockUtils.getInteractionState(from, to);
                 if (current.getBlockForState(state) != null
                         && DoorBlockUtils.canOpenDoor(chunks, new org.joml.Vector3i(blockX, blockY, blockZ), state)) {
@@ -249,7 +265,8 @@ public final class PenGate {
 
     private void openGate(ChunkStore chunks, Ref<ChunkStore> section,
                           int blockX, int blockY, int blockZ,
-                          BlockType current, int rotationIndex, int filler) {
+                          BlockType current, int rotationIndex, int filler,
+                          boolean mirroredPanel) {
         if (OPEN_GATE_ID.equals(current.getId())) {
             return; // Already standing open.
         }
@@ -264,7 +281,10 @@ public final class PenGate {
         savedRotationIndex = rotationIndex;
         savedFiller = filler;
         RotationTuple rotation = RotationTuple.get(rotationIndex);
-        int openYaw = (rotation.yaw().getDegrees() + 90) % 360;
+        // Fallback variant only: mirrored panel turns the
+        // other quarter so both panels lie along the fence
+        // outwards, centre pathway clear.
+        int openYaw = (rotation.yaw().getDegrees() + (mirroredPanel ? 270 : 90)) % 360;
         int openRotation = RotationTuple.index(
                 Rotation.ofDegrees(openYaw), rotation.pitch(), rotation.roll());
         BlockOperations.setBlock(chunks, section, blockX, blockY, blockZ,
@@ -275,7 +295,7 @@ public final class PenGate {
 
     private void closeGate(ChunkStore chunks, Ref<ChunkStore> section,
                            int blockX, int blockY, int blockZ,
-                           BlockType current, int rotationIndex) {
+                           BlockType current, int rotationIndex, boolean mirroredPanel) {
         if (!OPEN_GATE_ID.equals(current.getId())) {
             return; // Already the normal (shut) gate.
         }
@@ -287,7 +307,7 @@ public final class PenGate {
             // the normal Haywire gate, turned back a quarter.
             restoreId = SetupItems.PEN_GATE_ITEM;
             RotationTuple rotation = RotationTuple.get(rotationIndex);
-            int shutYaw = (rotation.yaw().getDegrees() + 270) % 360;
+            int shutYaw = (rotation.yaw().getDegrees() + (mirroredPanel ? 90 : 270)) % 360;
             restoreRotation = RotationTuple.index(
                     Rotation.ofDegrees(shutYaw), rotation.pitch(), rotation.roll());
             restoreFiller = 0;

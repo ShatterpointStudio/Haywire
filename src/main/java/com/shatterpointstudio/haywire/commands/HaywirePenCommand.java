@@ -187,6 +187,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         // the behind-the-gate pen + opening gate.
         config.penHasGateBlock = false;
         config.penGateDouble = false;
+        config.penGateMirrored = false;
         config.penGateYawDegrees = -1;
         config.penInteriorSide = 0;
         // Save in the background — see HaywireSpawnCommand for why
@@ -206,7 +207,10 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         if (config.hasPenGateDirection()) {
             org.joml.Vector3d interior = config.penInteriorPosition(0);
             CommandReplies.reply(context, "  pen gate: " + (config.penGateDouble
-                    ? "DOUBLE gate, panels (" + config.penGatePanelAX + "," + config.penGatePanelAY + "," + config.penGatePanelAZ
+                    ? "DOUBLE gate" + (config.penGateMirrored
+                            ? " (mirrored panels, vanilla pairing)"
+                            : " (legacy identical panels — re-place with /haywirepen gate for the mirrored double gate)")
+                            + ", panels (" + config.penGatePanelAX + "," + config.penGatePanelAY + "," + config.penGatePanelAZ
                             + ") + (" + config.penGatePanelBX + "," + config.penGatePanelBY + "," + config.penGatePanelBZ + ")"
                     : "single gate (legacy — re-place with /haywirepen gate for the double gate)")
                     + ", yaw " + config.penGateYawDegrees

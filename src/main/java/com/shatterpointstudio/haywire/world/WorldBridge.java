@@ -1319,10 +1319,16 @@ public final class WorldBridge implements MatchListener {
             return;
         }
         carryTickCount++;
-        // Aim prompts a few times a second (every 10th fast
-        // tick = 250 ms), scramble included so animals can
-        // find stations before the farmer is released.
-        if (carryTickCount % 10 == 0) {
+        // Aim prompts every other fast tick (50 ms), scramble
+        // included so animals can find stations before the
+        // farmer is released. Was every 10th tick (250 ms):
+        // Alayna (2026-12-12) wants the prompt the MOMENT the
+        // cursor hovers the hitbox, like vanilla — a quarter
+        // second of lag is exactly what made the gate prompt
+        // feel worse than vanilla. 50 ms is one server tick
+        // pair; the raycasts are a handful of boxes per
+        // player, cheap at match size (max 9).
+        if (carryTickCount % 2 == 0) {
             pollAim();
         }
         if (state != GameState.PLAYING) {

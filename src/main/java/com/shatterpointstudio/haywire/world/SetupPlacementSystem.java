@@ -107,11 +107,18 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                 // DOUBLE GATE (Alayna, 2026-12-12: single gate
                 // too narrow): the placed block is panel A;
                 // panel B is auto-placed one block to the
-                // placer's RIGHT as they face the coop, same
-                // rotation, so both panels swing together and
-                // the opening is two blocks wide (posts solid).
-                // Stand OUTSIDE the coop facing in, with two
-                // blocks of clear fence line.
+                // placer's RIGHT as they face the coop,
+                // MIRRORED — facing the opposite way (yaw +
+                // 180), exactly how vanilla double gates pair
+                // (place one facing north, the other south;
+                // DoorInteraction.getDoubleDoor looks for the
+                // partner at yaw.flip(), 0.8.1 JAR). Mirrored
+                // panels swing OUTWARDS as one solid gate,
+                // leaving the large centre pathway; two
+                // identical panels (the first double-gate
+                // build) hinged the same way and felt wrong
+                // live. Stand OUTSIDE the coop facing in, with
+                // two blocks of clear fence line.
                 int yawDegrees = event.getRotation() == null ? -1
                         : event.getRotation().yaw().getDegrees();
                 int interiorSide = interiorSideFor(yawDegrees, x, z,
@@ -131,6 +138,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                     return;
                 }
                 config.penGateDouble = true;
+                config.penGateMirrored = true;
                 config.penGatePanelAX = target.x();
                 config.penGatePanelAY = target.y();
                 config.penGatePanelAZ = target.z();
@@ -151,7 +159,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                 config.penGateYawDegrees = yawDegrees;
                 config.penInteriorSide = interiorSide;
                 config.farmWorld = world.getName();
-                placeSecondPanel(world, panelBX, target.y(), panelBZ, event.getRotation());
+                placeSecondPanel(world, panelBX, target.y(), panelBZ, event.getRotation(), yawDegrees);
                 gameConfigFile.save().whenComplete((ignored, error) -> {
                     if (error != null) {
                         log.accept("Haywire: saving placed setup piece failed: " + error);
@@ -161,7 +169,9 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                         + target.x() + ", " + target.y() + ", " + target.z() + ") and ("
                         + panelBX + ", " + target.y() + ", " + panelBZ + "), coop centre ("
                         + config.penX + ", " + config.penY + ", " + config.penZ + ") saved. "
-                        + "Both panels open together on rescue and shut when a chicken is penned. "
+                        + "Panel B is mirrored (faces the opposite way, like a vanilla double gate), "
+                        + "so both panels swing outwards together on rescue, leaving the wide centre "
+                        + "pathway, and shut when a chicken is penned. "
                         + "The coop interior is behind the gate from where you stood; "
                         + "if that is the wrong side, run /haywirepen flip.");
                 log.accept("Haywire: double pen gate placed by "
@@ -232,14 +242,19 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
         }
     }
 
-    // Place panel B: same Haywire gate block, same rotation
-    // as panel A, quiet flags (no neighbour updates, so the
-    // fence line does not re-rotate either panel). Async
-    // chunk load, world thread — the PenGate pattern.
+    // Place panel B: same Haywire gate block, MIRRORED
+    // rotation (yaw flipped 180 degrees from panel A, the
+    // vanilla double-gate pairing), quiet flags (no
+    // neighbour updates, so the fence line does not
+    // re-rotate either panel). Async chunk load, world
+    // thread — the PenGate pattern.
     private void placeSecondPanel(World world, int blockX, int blockY, int blockZ,
-                                  RotationTuple rotation) {
+                                  RotationTuple rotation, int panelAYawDegrees) {
         int rotationIndex = rotation == null ? 0
-                : RotationTuple.index(rotation.yaw(), rotation.pitch(), rotation.roll());
+                : RotationTuple.index(
+                        com.hypixel.hytale.server.core.asset.type.blocktype.config.Rotation
+                                .ofDegrees(GameConfig.mirroredGateYawDegrees(panelAYawDegrees)),
+                        rotation.pitch(), rotation.roll());
         try {
             ChunkStore chunks = world.getChunkStore();
             chunks.getChunkSectionReferenceAtBlockAsync(blockX, blockY, blockZ)
@@ -257,7 +272,9 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                             int quiet = 2 | 64 | 128 | 4 | 1024 | 2048 | 4096;
                             BlockOperations.setBlock(chunks, section, blockX, blockY, blockZ,
                                     index, type, rotationIndex, 0, quiet);
-                            log.accept("Haywire: second pen gate panel placed at ("
+                            log.accept("Haywire: second pen gate panel placed MIRRORED (yaw "
+                                    + GameConfig.mirroredGateYawDegrees(panelAYawDegrees)
+                                    + ") at ("
                                     + blockX + "," + blockY + "," + blockZ + ").");
                         } catch (RuntimeException error) {
                             log.accept("Haywire: placing second pen gate panel failed: " + error);
