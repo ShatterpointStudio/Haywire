@@ -3394,6 +3394,30 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
+    // SLICE 0 SPIKE HOOKS (separate worlds, 2026-12-13).
+    // InstanceSpike drives ONE operator through the exact proven
+    // sequence — unlocked prime in the lobby, settle, transfer,
+    // morph + lock, later unmorph + first person + Haywire-owned
+    // lobby return — without touching match flow. These wrappers
+    // exist so the spike reuses the live-proven code paths instead
+    // of copying them. Remove with the spike command when Slice 3
+    // wires instances into real matches.
+    public void spikePrimeCamera(PlayerRef playerRef, String playerId) {
+        primeThirdPersonCamera(playerRef, playerId);
+    }
+
+    public void spikeMorph(String playerId) {
+        morphAnimal(playerId);
+    }
+
+    public void spikeUnmorph(String playerId) {
+        unmorphPlayer(playerId);
+    }
+
+    public void spikeReturnToLobby(String playerId) {
+        returnPlayerToLobby(playerId);
+    }
+
     // PEN EFFECTS — putting a speed / freeze effect on a player,
     // and taking it off again. Same shape as the morph code
     // above (resolve the player, run on their world thread,

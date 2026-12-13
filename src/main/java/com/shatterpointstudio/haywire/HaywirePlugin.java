@@ -6,6 +6,7 @@ import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.util.Config;
 import com.hypixel.hytale.server.core.util.ConsoleColorUtil;
 import com.shatterpointstudio.haywire.commands.HaywireDummyCommand;
+import com.shatterpointstudio.haywire.commands.HaywireInstanceCommand;
 import com.shatterpointstudio.haywire.commands.HaywireLobbyCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePadCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePenCommand;
@@ -26,6 +27,7 @@ import com.shatterpointstudio.haywire.world.CarryRotationSystem;
 import com.shatterpointstudio.haywire.world.HaywireClickInteraction;
 import com.shatterpointstudio.haywire.world.HaywireTaskInteraction;
 import com.shatterpointstudio.haywire.world.SetupPlacementSystem;
+import com.shatterpointstudio.haywire.world.InstanceSpike;
 import com.shatterpointstudio.haywire.world.WorldBridge;
 
 import javax.annotation.Nonnull;
@@ -123,6 +125,9 @@ public class HaywirePlugin extends JavaPlugin {
     // Created in setup(), registered with the game as its listener.
     private WorldBridge worldBridge;
     private DummySpawner dummySpawner;
+
+    // Slice 0 separate-worlds spike (throwaway operator test).
+    private InstanceSpike instanceSpike;
 
     // The once-a-second timer that drives the match. It runs on
     // Hytale's TaskRegistry if that accepts it (see start()), and
@@ -288,6 +293,13 @@ public class HaywirePlugin extends JavaPlugin {
         // TEST ONLY /haywirepen testpen action, which pens one
         // free dummy animal so the rescue hold can be tested solo.
         getCommandRegistry().registerCommand(new HaywirePenCommand(game, gameConfigFile));
+
+        // Slice 0 separate-worlds spike: operator-only test that
+        // a fresh farm-template copy spawns, transfers, morphs,
+        // returns, and removes cleanly. No match flow involved.
+        instanceSpike = new InstanceSpike(game, gameConfig, worldBridge, log);
+        getCommandRegistry().registerCommand(
+                new HaywireInstanceCommand(game, instanceSpike, gameConfigFile));
 
         // The farmer's left-click grab: register the damage
         // system that turns a farmer's melee hit into a grab
@@ -572,6 +584,9 @@ public class HaywirePlugin extends JavaPlugin {
         }
         if (dummySpawner != null) {
             dummySpawner.clearAll();
+        }
+        if (instanceSpike != null) {
+            instanceSpike.shutdown();
         }
         if (worldBridge != null) {
             worldBridge.unmorphAllPlayers();

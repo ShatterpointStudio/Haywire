@@ -15,6 +15,68 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: Slice 0 separate-worlds spike (2026-12-13)
+
+Slice 0 is a throwaway mechanism test, not a match: prove a
+fresh farm-template copy spawns, transfers you in as a chicken
+with working targeting, returns you to the lobby in first
+person, and is removed — twice, with the second copy fresh.
+No match flow changes yet. Decisions baked in: template lives
+on this server (never packed into the plugin, never
+distributed), farm rebuilt from scratch in the template,
+Haywire owns the lobby return (never the engine return point,
+which is the pad you left from).
+
+**One-time template setup (beginner walkthrough):**
+
+1. Fresh reboot, boot-check as above. Make sure the lobby
+   return point is set: stand in the lobby barn, NOT on a pad,
+   `/haywirelobby set`. (The spike refuses to start without it,
+   so you can never be stranded in a copy.)
+2. Create the template with Hytale's built-in command:
+   `/instances edit new HaywireFarm`
+   This only creates the template asset — it does not take you
+   there.
+3. `/haywireinstance edit` — loads the template in edit mode
+   and sends you there. Build a small test farm from scratch:
+   flat ground, a few blocks you can break/place, something to
+   outline far from where you arrive. (Full farm, signs, gate,
+   and spawns come in later slices — keep this tiny.)
+4. Stand where animals should arrive in a fresh copy and run
+   `/haywireinstance setarrival`. It only works in the template
+   edit world; anywhere else it refuses and says where you are.
+5. `/haywireinstance return` — back to the lobby return point.
+6. `/haywireinstance status` — template exists, arrival set,
+   lobby return set, no spike copy live.
+
+**The spike test (start in FIRST PERSON, do not press V):**
+
+1. In the lobby, `/haywireinstance start`. Expect chat/log:
+   spawning fresh copy, copy ready with its world name, camera
+   primed unlocked, transfer after ~1 second, chicken + locked
+   third person ~500ms after transfer.
+2. **Targeting (riskiest):** walk far from arrival. Block
+   outline, break, and place must track the chicken facing
+   north/south/east/west — NOT anchored at arrival. Break a
+   block and place one somewhere obvious; you will check the
+   next copy is fresh.
+3. `/haywireinstance return`. Expect: unmorph, first person,
+   lobby return point (NOT a pad, no instant re-queue), log
+   "verified empty and marked for removal".
+4. `/haywireinstance status` — no spike copy live.
+5. **Fresh-copy proof:** `/haywireinstance start` again. The
+   block you broke/placed in step 2 must be back to template
+   state. Return again.
+6. **Refusals:** try `/haywireinstance setarrival` in the
+   lobby (must refuse, wrong world) and `/haywireinstance
+   start` twice without returning (second must refuse).
+7. **Regression:** normal dummy match still works end to end —
+   pads, countdown, scramble camera, tasks, grab/penned,
+   return to lobby, second match.
+
+If anything fails, send the log lines starting
+"Haywire spike:" plus which step and which world you were in.
+
 ## Retest: ancient-torch spark glow + seam wedge (2026-12-12)
 
 Fresh reboot, boot-check as above (new

@@ -100,6 +100,9 @@ the plugin loaded and Hytale will create them from the defaults.
 | `LobbyFarmerPadX` / `LobbyFarmerPadY` / `LobbyFarmerPadZ` | `lobby_farmer_pad_x` / `_y` / `_z` | 0 | Centre of the farmer pad. Set with `/haywirepad set --role=farmer`. |
 | `LobbyPadRadius` | `lobby_pad_radius` | 2.0 | How far from a pad's centre still counts as "on the pad", in blocks. Clamped to 0.5–10. |
 | `FarmWorld` | `farm_world` | (empty) | World the farm spawns are in. Set by `/haywirespawn set` to the world you stand in. Empty = the world the player is already in. |
+| `FarmTemplateName` | `farm_template_name` | HaywireFarm | Separate-worlds Slice 0 spike: farm template instance-asset name on this server (never packed into the plugin). Create with `/instances edit new HaywireFarm`, build via `/haywireinstance edit`. |
+| `InstanceArrivalX` / `InstanceArrivalY` / `InstanceArrivalZ` | `instance_arrival_x` / `_y` / `_z` | 0 | Where a player arrives inside a fresh farm copy. Only used once `InstanceArrivalSet` is true. Set with `/haywireinstance setarrival` in the template edit world. |
+| `InstanceArrivalSet` | `instance_arrival_set` | false | Has the instance arrival been set? False = the Slice 0 spike refuses to start. |
 | `FarmAnimalSpawnX` / `FarmAnimalSpawnY` / `FarmAnimalSpawnZ` | `farm_animal_spawn_x` / `_y` / `_z` | 0 | Where animals appear on the farm when the match starts. Only used once `FarmAnimalSpawnSet` is true. |
 | `FarmAnimalSpawnSet` | `farm_animal_spawn_set` | false | Has the animal farm spawn been set? False = animals are NOT teleported at match start. Set by `/haywirespawn set --role=animal`. |
 | `FarmFarmerSpawnX` / `FarmFarmerSpawnY` / `FarmFarmerSpawnZ` | `farm_farmer_spawn_x` / `_y` / `_z` | 0 | Where the farmer appears on the farm when the match starts. Only used once `FarmFarmerSpawnSet` is true. |

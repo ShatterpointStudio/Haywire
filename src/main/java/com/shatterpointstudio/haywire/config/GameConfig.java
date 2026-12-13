@@ -359,6 +359,33 @@ public final class GameConfig {
                     (config, value) -> config.farmWorld = value,
                     config -> config.farmWorld)
             .add()
+            // Separate-worlds Slice 0 spike (2026-12-13): the farm
+            // template's instance-asset name on THIS server (never
+            // packed into the plugin — Alayna hosts it herself and
+            // iterates fast), plus where a player arrives inside a
+            // fresh copy. Arrival follows the same "only counts
+            // once set" rule as every spawn: unset = refuse, never
+            // teleport to 0, 0, 0.
+            .append(new KeyedCodec<>("FarmTemplateName", Codec.STRING),
+                    (config, value) -> config.farmTemplateName = value,
+                    config -> config.farmTemplateName)
+            .add()
+            .append(new KeyedCodec<>("InstanceArrivalX", Codec.DOUBLE),
+                    (config, value) -> config.instanceArrivalX = value,
+                    config -> config.instanceArrivalX)
+            .add()
+            .append(new KeyedCodec<>("InstanceArrivalY", Codec.DOUBLE),
+                    (config, value) -> config.instanceArrivalY = value,
+                    config -> config.instanceArrivalY)
+            .add()
+            .append(new KeyedCodec<>("InstanceArrivalZ", Codec.DOUBLE),
+                    (config, value) -> config.instanceArrivalZ = value,
+                    config -> config.instanceArrivalZ)
+            .add()
+            .append(new KeyedCodec<>("InstanceArrivalSet", Codec.BOOLEAN),
+                    (config, value) -> config.instanceArrivalSet = value,
+                    config -> config.instanceArrivalSet)
+            .add()
             .append(new KeyedCodec<>("FarmAnimalSpawnX", Codec.DOUBLE),
                     (config, value) -> config.farmAnimalSpawnX = value,
                     config -> config.farmAnimalSpawnX)
@@ -902,6 +929,32 @@ public final class GameConfig {
     public double lobbyPadRadius = 2.0;
 
     public String farmWorld = "";
+
+    // Separate-worlds Slice 0 spike: name of the farm template
+    // instance asset on this server (created with the built-in
+    // /instances edit new HaywireFarm, edited with
+    // /instances edit load HaywireFarm). Default matches the
+    // docs walkthrough. Blank = spike refuses with a message.
+    public String farmTemplateName = "HaywireFarm";
+
+    // Where a player arrives inside a fresh farm copy (Slice 0
+    // spike; later slices use per-role farm spawns in the
+    // template). Set standing in the template edit world with
+    // /haywireinstance setarrival. Only counts once set.
+    public double instanceArrivalX = 0.0;
+    public double instanceArrivalY = 0.0;
+    public double instanceArrivalZ = 0.0;
+    public boolean instanceArrivalSet = false;
+
+    // Arrival point inside a fresh copy, or null if unset —
+    // callers must refuse, never teleport to 0, 0, 0.
+    public Vector3d instanceArrivalPosition() {
+        if (!instanceArrivalSet) {
+            return null;
+        }
+        return new Vector3d(instanceArrivalX, instanceArrivalY, instanceArrivalZ);
+    }
+
     public double farmAnimalSpawnX = 0.0;
     public double farmAnimalSpawnY = 0.0;
     public double farmAnimalSpawnZ = 0.0;
