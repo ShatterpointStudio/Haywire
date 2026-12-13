@@ -309,6 +309,7 @@ public final class WorldBridge implements MatchListener {
     // 50 ms poll only queues a HUD update on change.
     private final Map<String, String> approachShown = new HashMap<>();
     private final Map<String, String> taskBarShown = new HashMap<>();
+    private final Map<String, String> rescueBarShown = new HashMap<>();
     // Per-player vanilla crosshair prompt text for sign/gate
     // (see VanillaHints): the client draws it anchored to the
     // crosshair like a vanilla gate; we only pick the words.
@@ -730,6 +731,7 @@ public final class WorldBridge implements MatchListener {
         aimPromptShown.clear();
         approachShown.clear();
         taskBarShown.clear();
+        rescueBarShown.clear();
         lastActivateMillis.clear();
     }
 
@@ -1214,6 +1216,47 @@ public final class WorldBridge implements MatchListener {
         return name;
     }
 
+    // Rescue progress bar for the holders (Alayna,
+    // 2026-12-12): bottom-centre bar filling over the hold
+    // seconds, shown only to animals actually holding at
+    // the gate; hidden the moment they let go or the rescue
+    // finishes (progress resets to 0 and holders empty out
+    // next tick). Chat progress line stays as fallback.
+    private void updateRescueBars(Universe universe, Set<String> holders,
+                                  int progressAfter) {
+        String label = "Rescuing — " + progressAfter + "/"
+                + config.rescueHoldSeconds + " seconds";
+        float value = config.rescueHoldSeconds <= 0 ? 0.0f
+                : (float) progressAfter / (float) config.rescueHoldSeconds;
+        String shown = label + "|" + value;
+        for (String holderId : holders) {
+            if (!shown.equals(rescueBarShown.get(holderId))) {
+                rescueBarShown.put(holderId, shown);
+                try {
+                    PlayerRef holderRef = universe.getPlayer(UUID.fromString(holderId));
+                    if (holderRef != null) {
+                        withHud(holderRef, hud -> hud.showRescueBar(label, value));
+                    }
+                } catch (IllegalArgumentException notAUuid) {
+                    // A bad id: skip it.
+                }
+            }
+        }
+        for (String previousId : new java.util.ArrayList<>(rescueBarShown.keySet())) {
+            if (!holders.contains(previousId)) {
+                rescueBarShown.remove(previousId);
+                try {
+                    PlayerRef previousRef = universe.getPlayer(UUID.fromString(previousId));
+                    if (previousRef != null) {
+                        withHud(previousRef, HaywireHud::hideRescueBar);
+                    }
+                } catch (IllegalArgumentException notAUuid) {
+                    // A bad id: skip it.
+                }
+            }
+        }
+    }
+
     // PENS — poll once a second, in PLAYING only (called by the
     // tick in HaywirePlugin, after pollStations). Does nothing
     // unless the match is PLAYING — there is nothing to pen in
@@ -1321,6 +1364,7 @@ public final class WorldBridge implements MatchListener {
             int progressBefore = penManager.rescueProgress();
             game.rescueTick(holders);
             int progressAfter = penManager.rescueProgress();
+            updateRescueBars(universe, holders, progressAfter);
             if (!holders.isEmpty() && progressAfter > progressBefore) {
                 // Tell the holders how far into the 5 seconds they
                 // are — once a second, only to the holders. The
@@ -1338,6 +1382,10 @@ public final class WorldBridge implements MatchListener {
                     }
                 }
             }
+        } else if (!rescueBarShown.isEmpty()) {
+            // Nobody penned (rescue finished) or no coop: the
+            // bar must not linger on the holders' screens.
+            updateRescueBars(universe, Set.of(), 0);
         }
         // 3. (Rescue prompt is aim-only now — see pollAim.
         // No proximity prompts remain anywhere.)

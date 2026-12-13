@@ -84,7 +84,8 @@ public final class HaywireHud extends CustomUIHud {
             "Haywire/HaywirePress.ui",
             "Haywire/HaywireAim.ui",
             "Haywire/HaywireApproach.ui",
-            "Haywire/HaywireTaskBar.ui"
+            "Haywire/HaywireTaskBar.ui",
+            "Haywire/HaywireRescueBar.ui"
     };
 
     // What the HUD last showed, so only changes are sent (the
@@ -100,6 +101,10 @@ public final class HaywireHud extends CustomUIHud {
     private boolean taskShown;
     private String taskLabelShown;
     private float taskValueShown = -1.0f;
+    private boolean rescueShown;
+    private String rescueLabelShown;
+    private float rescueValueShown = -1.0f;
+    private float damageValueShown = -1.0f;
 
     // Creates one player's HUD. WorldBridge adds it with
     // HudManager.addCustomHud — this constructor alone does not
@@ -139,6 +144,13 @@ public final class HaywireHud extends CustomUIHud {
         damageShown = text;
         UICommandBuilder commands = new UICommandBuilder();
         commands.set("#HaywireDamageLabel.Text", text);
+        // Fill bar under the number (Alayna, 2026-12-12).
+        float value = needed <= 0 ? 0.0f
+                : Math.max(0.0f, Math.min(1.0f, (float) completed / (float) needed));
+        if (Math.abs(value - damageValueShown) >= 0.001f) {
+            damageValueShown = value;
+            commands.set("#HaywireDamageBar.Value", value);
+        }
         update(false, commands);
     }
 
@@ -288,6 +300,46 @@ public final class HaywireHud extends CustomUIHud {
         taskValueShown = -1.0f;
         UICommandBuilder commands = new UICommandBuilder();
         commands.set("#HaywireTaskGroup.Visible", false);
+        update(false, commands);
+    }
+
+    // Show the rescue progress bar while holding F at the
+    // coop gate (Alayna, 2026-12-12). Own group, same slot
+    // as the task bar; neither can hide the other, PRESS
+    // NOW, damage, approach, or grab.
+    void showRescueBar(String label, float value) {
+        float clamped = Math.max(0.0f, Math.min(1.0f, value));
+        UICommandBuilder commands = new UICommandBuilder();
+        boolean changed = false;
+        if (!rescueShown) {
+            rescueShown = true;
+            commands.set("#HaywireRescueGroup.Visible", true);
+            changed = true;
+        }
+        if (!Objects.equals(label, rescueLabelShown)) {
+            rescueLabelShown = label;
+            commands.set("#HaywireRescueLabel.Text", label);
+            changed = true;
+        }
+        if (Math.abs(clamped - rescueValueShown) >= 0.001f) {
+            rescueValueShown = clamped;
+            commands.set("#HaywireRescueBar.Value", clamped);
+            changed = true;
+        }
+        if (changed) {
+            update(false, commands);
+        }
+    }
+
+    void hideRescueBar() {
+        if (!rescueShown) {
+            return;
+        }
+        rescueShown = false;
+        rescueLabelShown = null;
+        rescueValueShown = -1.0f;
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireRescueGroup.Visible", false);
         update(false, commands);
     }
 }

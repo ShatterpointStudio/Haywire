@@ -1,0 +1,44 @@
+// The rescue progress bar (Alayna, 2026-12-12): holding F at
+// the coop gate shows the same bottom-centre bar shape as the
+// task bar, filling over the rescue hold seconds. Same slot
+// as the task bar (Bottom 190) — a rescuer is never working
+// a station at the same time. SEPARATE group from task /
+// PRESS NOW / damage / approach / grab, so no poll can hide
+// another element.
+
+Group #HaywireRescueGroup {
+  Anchor: (Bottom: 190, Width: 440, Height: 46);
+  LayoutMode: Top;
+  Visible: false;
+
+  // Every Label MUST have an Anchor (client crash fix,
+  // 2026-12-10/11 — see HaywireDamage.ui).
+  Label #HaywireRescueLabel {
+    Anchor: (Height: 24);
+    Style: (
+      FontSize: 17,
+      TextColor: #ffe9b8,
+      RenderBold: true,
+      RenderUppercase: true,
+      LetterSpacing: 1,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+
+  Group {
+    LayoutMode: Center;
+    Anchor: (Top: 6, Height: 16);
+
+    ProgressBar #HaywireRescueBar {
+      Anchor: (Width: 440, Height: 16);
+      Background: "../Common/ProgressBar.png";
+      BarTexturePath: "../Common/ProgressBar.png";
+      EffectTexturePath: "../Common/ProgressBarEffect.png";
+      EffectWidth: 102;
+      EffectHeight: 58;
+      EffectOffset: 74;
+      Value: 0.0;
+    }
+  }
+}

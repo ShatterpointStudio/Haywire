@@ -5,9 +5,12 @@
 // crosshair prompt with just the station name. This group is
 // SEPARATE from PRESS NOW / damage / repair / grab, so the
 // proximity poll can never hide any of them.
+// Raised to Bottom 152 (Alayna, 2026-12-12): at 118 the
+// health bar covered it; 152 sits above health/hotbar and
+// below the task/rescue bar at 190.
 
 Group #HaywireApproachGroup {
-  Anchor: (Bottom: 118, Width: 560, Height: 34);
+  Anchor: (Bottom: 152, Width: 560, Height: 34);
   LayoutMode: Top;
   Visible: false;
 

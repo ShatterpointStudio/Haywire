@@ -1,5 +1,5 @@
 {
-  "$Comment": "Legacy station glow block. No longer placed: glow now lives on the task sign itself (Lit state, amber radius 10). Kept so leftover glow blocks from older matches load and can be removed by StationMarkers cleanup. Never given to players.",
+  "$Comment": "Legacy station glow block. No longer placed: glow now lives on the task sign itself (Lit state, amber radius 6 (softened; radius 10 made entity lighting look strange)). Kept so leftover glow blocks from older matches load and can be removed by StationMarkers cleanup. Never given to players.",
   "BlockType": {
     "DrawType": "Empty",
     "Gathering": {

@@ -82,7 +82,7 @@ the plugin loaded and Hytale will create them from the defaults.
 | `TaskFarmerRegressCooldownSeconds` | `task_farmer_regress_cooldown_seconds` | 10 | Per-station cooldown between farmer mess-ups. Clamped to 0–120. |
 | `AimPromptRange` | `aim_prompt_range` | 6.0 | Aim checks (grab/rescue): max distance to a sign/gate/chicken you point at. Clamped to 2–8. |
 | `ApproachPromptRange` | `approach_prompt_range` | 4.5 | Approach HUD hint distance for stations/gate. Clamped to 2–8. |
-| `StationGlowEnabled` | `station_glow_enabled` | true | Active task signs glow warm amber while PLAYING (amber light on the sign itself, radius 10); completed stations stop. Everyone sees it. |
+| `StationGlowEnabled` | `station_glow_enabled` | true | Active task signs glow warm amber while PLAYING (amber light on the sign itself, radius 6 (softened; radius 10 made entity lighting look strange)); completed stations stop. Everyone sees it. |
 | `RescueRange` | `rescue_range` | 3.5 | Aim at the gate + hold F within this distance to rescue. Clamped to 1.5–6. |
 | `FarmerGrabRange` | `farmer_grab_range` | 3.0 | Farmer must look directly at a chicken within this distance to grab. Clamped to 1–6. |
 | `MaxBlockBreakReach` | `max_block_break_reach` | 5.0 | During a match, breaks landing farther than this from the player are cancelled (offset-break guard). Setup outside a match untouched. Clamped to 3–8. |

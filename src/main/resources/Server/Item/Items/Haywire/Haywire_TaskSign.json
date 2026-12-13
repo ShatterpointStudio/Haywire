@@ -31,8 +31,8 @@
         },
         "On": {
           "Light": {
-            "Color": "#fcb630",
-            "Radius": 10
+            "Color": "#f2b25c",
+            "Radius": 6
           }
         }
       }

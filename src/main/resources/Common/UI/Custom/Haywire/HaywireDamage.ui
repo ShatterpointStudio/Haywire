@@ -1,10 +1,11 @@
 // The damage meter, top centre of the screen, visible to both teams
-// for the whole match. The text is set from code (HaywireHud):
-// "Damage 0/3", "Damage 2/3", and so on. A real fill bar is a later
-// step (see HaywireHud) — the number is the meter for now.
+// for the whole match. Label plus fill bar (Alayna, 2026-12-12:
+// "make a progress bar for the damage meter as well"), set from
+// code (HaywireHud): "Damage 0/3" and value completed/needed.
+// Own group: no other element can hide it.
 
 Group #HaywireDamageGroup {
-  Anchor: (Top: 20, Width: 440, Height: 30);
+  Anchor: (Top: 20, Width: 440, Height: 52);
   LayoutMode: Top;
 
   // CRASH FIX (2026-12-10/11): this Label MUST have an Anchor.
@@ -25,5 +26,21 @@ Group #HaywireDamageGroup {
       HorizontalAlignment: Center,
       VerticalAlignment: Center
     );
+  }
+
+  Group {
+    LayoutMode: Center;
+    Anchor: (Top: 4, Height: 16);
+
+    ProgressBar #HaywireDamageBar {
+      Anchor: (Width: 440, Height: 16);
+      Background: "../Common/ProgressBar.png";
+      BarTexturePath: "../Common/ProgressBar.png";
+      EffectTexturePath: "../Common/ProgressBarEffect.png";
+      EffectWidth: 102;
+      EffectHeight: 58;
+      EffectOffset: 74;
+      Value: 0.0;
+    }
   }
 }

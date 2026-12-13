@@ -15,6 +15,33 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: hover delivery + bars + softer glow (2026-12-12)
+
+Fresh reboot, boot-check as above. No re-place needed.
+
+1. **Hover prompt delivery (riskiest):** in a match as a
+   chicken, hover an ACTIVE sign: vanilla crosshair prompt
+   shows just its name, exactly with the outline; inactive
+   and completed signs show no prompt. Hover the gate with
+   someone penned: "Hold [F] to rescue (N penned)" with the
+   blue keycap — NOT the default "Press [F] to open" (that
+   text is lobby-only). Right-click start still works.
+2. **Approach HUD position:** approach a station/gate: the
+   styled line sits ABOVE the health bar/hotbar, fully
+   readable, below the task/rescue bar slot.
+3. **Rescue bar:** hold F at the gate with someone penned:
+   bottom-centre "Rescuing" bar fills over the hold
+   seconds; letting go hides it; finishing hides it.
+4. **Damage bar:** top centre label plus fill bar; fill
+   grows as stations complete, both teams see it, full
+   when the meter fills.
+5. **Softer glow:** active signs glow soft amber radius 6
+   at farmer release; chickens near a sign no longer get
+   strange entity lighting; still visible in daylight.
+6. **Regression:** task bar + PRESS NOW unchanged, grab/
+   penned perfect, mirrored gate, first-person camera,
+   second match prompts/bars correct again.
+
 ## Retest: approach HUD + hover name + repair bar + sign glow (2026-12-12)
 
 Fresh reboot, boot-check as above (six per-station sign
@@ -44,7 +71,7 @@ variant at scramble (log "migrated station N sign").
    0/3 -> 3/3 as hits land; PRESS NOW shows above it
    separately; leaving/completing hides the bar.
 5. **Glow on the sign:** no glow in scramble; at farmer
-   release active signs glow amber radius 10 (log "station
+   release active signs glow amber radius 6 (softened; radius 10 made entity lighting look strange) (log "station
    glow on — N active sign(s) lit"); check daylight
    visibility. Completing stops that sign; match end turns
    all off. No invisible block above signs any more.

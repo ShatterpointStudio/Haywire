@@ -627,7 +627,7 @@ public final class GameConfig {
     public double approachPromptRange = 4.5;
     // Station glow (Alayna, 2026-12-12): active task signs
     // glow warm amber while PLAYING (Light on the sign itself,
-    // radius 10 — the invisible block above was not visible in
+    // radius 6 (softened; radius 10 made entity lighting look strange) — the invisible block above was not visible in
     // daylight), completed stations stop. Everyone sees it,
     // farmer included — it marks live stations. Default: true.
     public boolean stationGlowEnabled = true;

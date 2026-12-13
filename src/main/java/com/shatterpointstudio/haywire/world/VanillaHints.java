@@ -41,7 +41,17 @@ import java.util.function.Consumer;
 //     and every generated state variant (open/closed door
 //     states are their own block types on the client —
 //     updating only the base would revert the prompt the
-//     moment the gate swings).
+//     moment the gate swings). State variants are enumerated
+//     EXPLICITLY via getState().getStateNames() +
+//     getBlockForState(name), the EntitysRealm RoleBlockHints
+//     way. Do NOT use assetMap.getSubKeys here: in 0.8.1 its
+//     sub-key map is never populated, so it returns only the
+//     base id — that was the 2026-12-12 hover bug: placed
+//     signs sit in their On/Off state variant (inherited
+//     hint.none, no prompt) and gate panels in a door state
+//     variant (inherited lobby "Press [{key}] to open"),
+//     while the packet only updated base types nobody was
+//     rendering.
 //   - Restore the original block types at match end and
 //     shutdown, so the lobby prompt is the base text again.
 //   - A reconnected player is a new client with base assets:
@@ -66,6 +76,7 @@ public final class VanillaHints {
     private final Map<String, String[]> sentKeys = new HashMap<>();
     private final Map<String, PlayerRef> sentTo = new HashMap<>();
     private boolean warnedFailure;
+    private boolean loggedFirstSend;
 
     public VanillaHints(Consumer<String> log) {
         this.log = log;
@@ -173,6 +184,13 @@ public final class VanillaHints {
             }
             playerRef.getPacketHandler().writeNoCache(new UpdateBlockTypes(
                     UpdateType.AddOrUpdate, updates, false, false, false, false));
+            if (!loggedFirstSend) {
+                loggedFirstSend = true;
+                log.accept("Haywire: vanilla prompt update sent to "
+                        + playerRef.getUsername() + " (" + updates.size()
+                        + " block types incl. state variants, gate key "
+                        + (keys == null ? "base/restore" : keys[6]) + ").");
+            }
             return true;
         } catch (RuntimeException error) {
             if (!warnedFailure) {
@@ -186,39 +204,48 @@ public final class VanillaHints {
     }
 
     // Add every variant of these block ids to the packet map:
-    // the base id plus its generated state variants.
+    // the base type plus each generated state variant,
+    // resolved explicitly per state name (see class comment
+    // for why getSubKeys must not be used here).
     private void collect(Map<Integer, com.hypixel.hytale.protocol.BlockType> updates,
                          String[] baseIds, String hintKey) {
         var assetMap = BlockType.getAssetMap();
-        Set<String> ids = new LinkedHashSet<>();
         for (String baseId : baseIds) {
-            ids.add(baseId);
+            BlockType base = assetMap.getAsset(baseId);
+            if (base == null) {
+                continue;
+            }
+            addType(updates, assetMap.getIndex(base.getId()), base, hintKey);
             try {
-                Set<String> subKeys = assetMap.getSubKeys(baseId);
-                if (subKeys != null) {
-                    ids.addAll(subKeys);
+                if (base.getState() != null
+                        && base.getState().getStateNames() != null) {
+                    for (String stateName : base.getState().getStateNames()) {
+                        BlockType stateType = base.getBlockForState(stateName);
+                        if (stateType != null) {
+                            addType(updates, assetMap.getIndex(stateType.getId()), stateType, hintKey);
+                        }
+                    }
                 }
             } catch (RuntimeException ignored) {
-                // No variants registered: base id only.
+                // No readable states: base type already added.
             }
         }
-        for (String id : ids) {
-            int index = assetMap.getIndex(id);
-            if (index < 0) {
-                continue;
-            }
-            BlockType asset = assetMap.getAsset(index);
-            if (asset == null) {
-                continue;
-            }
-            // Copy before touching: toPacket may return a
-            // cached packet shared with every other player.
-            com.hypixel.hytale.protocol.BlockType copy =
-                    new com.hypixel.hytale.protocol.BlockType(asset.toPacket());
-            if (hintKey != null) {
-                copy.interactionHint = hintKey;
-            }
-            updates.put(index, copy);
+    }
+
+    // Add one block type (base or state variant) under its
+    // own asset index, with this player's hint key on a copy.
+    private void addType(Map<Integer, com.hypixel.hytale.protocol.BlockType> updates,
+                         int index, BlockType type, String hintKey) {
+        if (index < 0) {
+            return;
         }
+        // Copy before touching: toPacket may return a
+        // cached packet shared with every other player.
+        com.hypixel.hytale.protocol.BlockType copy =
+                new com.hypixel.hytale.protocol.BlockType(type.toPacket());
+        if (hintKey != null) {
+            copy.interactionHint = hintKey;
+        }
+        updates.put(index, copy);
     }
 }
