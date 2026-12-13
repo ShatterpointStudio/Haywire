@@ -1,0 +1,1 @@
+{"$Comment":"Tiny centre hitbox for the invisible station glow block, so it never blocks clicks, movement or prompts.","Boxes":[{"Max":{"X":0.51,"Y":0.51,"Z":0.51},"Min":{"X":0.49,"Y":0.49,"Z":0.49}}]}

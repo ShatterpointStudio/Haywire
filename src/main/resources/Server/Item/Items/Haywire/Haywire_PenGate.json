@@ -6,7 +6,7 @@
     "Description": "server.items.Haywire_PenGate.description"
   },
   "BlockType": {
-    "InteractionHint": "server.haywire.hint.none",
+    "InteractionHint": "server.haywire.hint.gate.lobby",
     "Interactions": {
       "Use": "Haywire_PenUse"
     },

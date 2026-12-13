@@ -69,6 +69,12 @@ public final class StationMarkers {
     // Same id as the item /haywiretask sign gives (SetupItems).
     static final String SIGN_BLOCK_ID = SetupItems.TASK_SIGN_ITEM;
 
+    // The invisible warm light block above an active sign
+    // while PLAYING (station glow, Alayna 2026-12-12; pattern
+    // learned from EntitysRealm's LeverGlow). Placed only
+    // into an empty cell, removed on completion/match end.
+    static final String GLOW_BLOCK_ID = "Haywire_StationGlow";
+
     // One temporary sign block's cell.
     public record SignBlockPos(int x, int y, int z) {
     }
@@ -81,6 +87,8 @@ public final class StationMarkers {
 
     // station slot -> temporary sign block we placed/adopted.
     private final Map<Integer, SignBlockPos> signs = new HashMap<>();
+    // station slot -> glow block cell we placed/adopted.
+    private final Map<Integer, SignBlockPos> glows = new HashMap<>();
     private World signWorld;
 
     // Bumped on every spawn/clear, so a queued placement that
@@ -211,11 +219,102 @@ public final class StationMarkers {
         }
     }
 
+    // Light every ACTIVE, incomplete station (farmer released,
+    // PLAYING starts). Glow sits in the cell ABOVE the sign,
+    // like EntitysRealm's lever glow above its bulbs: a light
+    // on the sign itself would also shine from its own cell.
+    // Only into an empty cell (or an adopted leftover glow) —
+    // a blocked cell just means that station does not glow.
+    public void spawnGlowAll(World world, List<TaskManager.StationView> stations,
+                             boolean enabled) {
+        clearGlow();
+        if (!enabled || world == null || stations == null) {
+            return;
+        }
+        signWorld = world;
+        int glowGeneration = generation;
+        int lit = 0;
+        for (TaskManager.StationView station : stations) {
+            if (!station.active() || station.completed()) {
+                continue;
+            }
+            SignBlockPos sign = signBlockPos(station.x(), station.y(), station.z());
+            SignBlockPos glow = new SignBlockPos(sign.x(), sign.y() + 1, sign.z());
+            glows.put(station.index(), glow);
+            placeGlow(world, station, glow, glowGeneration);
+            lit++;
+        }
+        log.accept("Haywire: station glow on at " + lit
+                + " active station(s) (warm light above each sign).");
+    }
+
+    private void placeGlow(World world, TaskManager.StationView station,
+                           SignBlockPos pos, int glowGeneration) {
+        try {
+            ChunkStore chunks = world.getChunkStore();
+            chunks.getChunkSectionReferenceAtBlockAsync(pos.x(), pos.y(), pos.z())
+                    .thenAccept(section -> world.execute(() -> {
+                        if (glowGeneration != generation || section == null
+                                || !pos.equals(glows.get(station.index()))) {
+                            return;
+                        }
+                        try {
+                            String currentId = currentBlockId(chunks, section, pos);
+                            boolean empty = currentId == null || currentId.isEmpty()
+                                    || BlockType.EMPTY_KEY.equals(currentId);
+                            if (!empty && !GLOW_BLOCK_ID.equals(currentId)) {
+                                glows.remove(station.index(), pos);
+                                log.accept("Haywire: no station glow at station "
+                                        + station.index() + " \"" + station.name()
+                                        + "\" — the cell above the sign holds "
+                                        + currentId + ", so nothing was overwritten.");
+                                return;
+                            }
+                            if (!GLOW_BLOCK_ID.equals(currentId)) {
+                                setBlock(chunks, section, pos, GLOW_BLOCK_ID);
+                            }
+                        } catch (RuntimeException error) {
+                            log.accept("Haywire: could not light station "
+                                    + station.index() + ": " + error);
+                        }
+                    }))
+                    .exceptionally(error -> {
+                        log.accept("Haywire: could not light station "
+                                + station.index() + ": " + error);
+                        return null;
+                    });
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not light station "
+                    + station.index() + ": " + error);
+        }
+    }
+
+    // Remove every glow block (match end / shutdown / re-light).
+    public void clearGlow() {
+        if (glows.isEmpty()) {
+            return;
+        }
+        Map<Integer, SignBlockPos> copy = new HashMap<>(glows);
+        glows.clear();
+        World world = signWorld;
+        if (world == null) {
+            return;
+        }
+        for (SignBlockPos pos : copy.values()) {
+            removeBlock(world, pos, GLOW_BLOCK_ID);
+        }
+    }
+
     // Remove one station's temporary sign (it completed —
     // aiming at a finished station should not promise another
     // task). Idempotent; a station with no temporary sign
     // (placed sign, or placement refused) is a quiet no-op.
     public void remove(int stationIndex) {
+        // Completed stations stop glowing, sign or no sign.
+        SignBlockPos glow = glows.remove(stationIndex);
+        if (glow != null && signWorld != null) {
+            removeBlock(signWorld, glow, GLOW_BLOCK_ID);
+        }
         SignBlockPos pos = signs.remove(stationIndex);
         World world = signWorld;
         if (pos == null || world == null) {
@@ -227,6 +326,7 @@ public final class StationMarkers {
     // Remove every temporary sign (match end / shutdown).
     public void clearAll() {
         generation++;
+        clearGlow();
         knownStations = List.of();
         if (signs.isEmpty()) {
             return;
@@ -244,6 +344,10 @@ public final class StationMarkers {
     }
 
     private void removeSign(World world, SignBlockPos pos) {
+        removeBlock(world, pos, SIGN_BLOCK_ID);
+    }
+
+    private void removeBlock(World world, SignBlockPos pos, String blockId) {
         try {
             ChunkStore chunks = world.getChunkStore();
             chunks.getChunkSectionReferenceAtBlockAsync(pos.x(), pos.y(), pos.z())
@@ -254,7 +358,7 @@ public final class StationMarkers {
                         try {
                             // Only ever remove our own sign, and
                             // restore the empty cell it came from.
-                            if (SIGN_BLOCK_ID.equals(currentBlockId(chunks, section, pos))) {
+                            if (blockId.equals(currentBlockId(chunks, section, pos))) {
                                 setBlock(chunks, section, pos, BlockType.EMPTY_KEY);
                             }
                         } catch (RuntimeException error) {

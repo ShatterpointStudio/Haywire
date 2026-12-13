@@ -132,6 +132,10 @@ public final class GameConfig {
                     (config, value) -> config.taskFarmerRegressCooldownSeconds = value,
                     config -> config.taskFarmerRegressCooldownSeconds)
             .add()
+            .append(new KeyedCodec<>("StationGlowEnabled", Codec.BOOLEAN),
+                    (config, value) -> config.stationGlowEnabled = value,
+                    config -> config.stationGlowEnabled)
+            .add()
             .append(new KeyedCodec<>("AimPromptRange", Codec.DOUBLE),
                     (config, value) -> config.aimPromptRange = value,
                     config -> config.aimPromptRange)
@@ -610,6 +614,12 @@ public final class GameConfig {
     // 2026-12-12: prompts only showed at really close range;
     // a saved 4.5 migrates to 6 in clamp() below).
     public double aimPromptRange = 6.0;
+    // Station glow (Alayna, 2026-12-12): active task signs
+    // glow warm amber while PLAYING (invisible light block
+    // above the sign), completed stations stop. Everyone
+    // sees it, farmer included — it marks live stations.
+    // Default: true.
+    public boolean stationGlowEnabled = true;
     // Rescue hold: aim at the gate and hold F within this many
     // blocks of it. Default 3.5 (third-person friendly).
     public double rescueRange = 3.5;

@@ -15,6 +15,37 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: vanilla crosshair prompts + station glow (2026-12-12)
+
+Fresh reboot, boot-check as above (new glow block/hitbox
+assets must validate). No gate/sign re-place needed.
+
+1. **Crosshair prompt, chicken:** in a match as a chicken,
+   sweep the crosshair across a task sign and the pen gate
+   (edges/posts/top/bottom, open panel), beside a regular
+   hardwood gate for comparison. Prompt appears/disappears
+   exactly with the vanilla outline, anchored to the
+   crosshair like the regular gate — not offset toward the
+   chicken, not only in the middle. Sign text names the
+   station and hits ("Right-click to start: pry loose
+   floorboard (0/3 hits)"); working/full/completed text
+   updates. Gate: "Hold F to rescue (N penned)" when
+   someone is penned, "nobody penned" otherwise.
+2. **Farmer text:** as farmer, sign prompt reads regress /
+   busy / no-progress by station state; gate reads coop
+   text. Grab prompt on a chicken unchanged (perfect).
+   PRESS NOW and damage meter unchanged.
+3. **Station glow:** no glow during scramble; at farmer
+   release active signs glow warm amber (log "station glow
+   on"); completing a station stops its glow; match end
+   removes all glow. Cell above a sign blocked = that
+   station just does not glow, log says so, map untouched.
+4. **Restore + regression:** after the match, lobby gate
+   prompt reads "Haywire pen gate [F]" and F still toggles
+   both panels; second match prompts/glow correct again;
+   camera first-person no-V outlines, grab/penned perfect,
+   regular gate building only.
+
 ## Retest: mirrored double gate + instant hover prompt (2026-12-12)
 
 Fresh reboot, boot-check as above. **Re-place the pen gate

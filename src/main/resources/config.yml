@@ -71,10 +71,16 @@ task_max_workers: 2
 task_farmer_regress_hits: 1
 task_farmer_regress_cooldown_seconds: 10
 
-# Aim-only prompts: how far away a sign/gate can be and still show
-# its prompt when you point at it, in blocks. Works in third person.
+# Aim range: how far the server look-ray checks for sign/gate
+# actions and the farmer grab prompt, in blocks. Sign/gate hover
+# prompts themselves are vanilla crosshair prompts now.
 # Default: 6
 aim_prompt_range: 6.0
+
+# Station glow: active task signs glow warm amber while PLAYING
+# (invisible light block above the sign; completed stations stop).
+# Everyone sees it, farmer included. Default: true
+station_glow_enabled: true
 
 # Rescue: aim at the gate and hold F within this distance, in blocks.
 # Default: 3.5
