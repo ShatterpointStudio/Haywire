@@ -1,1 +1,27 @@
-{"$Comment":"Station glow (Alayna, 2026-12-12): invisible warm light block placed in the cell above an active task sign while PLAYING, removed when the station completes / match ends. Pattern learned from EntitysRealm's LeverGlow (invisible Empty block carrying Light), values are Haywire's own: warm amber, radius 5, tasteful pool around the sign. Never given to players, never overwrites a non-empty cell.","BlockType":{"DrawType":"Empty","Gathering":{"Breaking":{"GatherType":"Unbreakable"}},"HitboxType":"Haywire_Glow","InteractionHint":"server.haywire.hint.none","InteractionHitboxType":"Haywire_Glow","Light":{"Color":"#fcb630","Radius":5},"Material":"Empty","Opacity":"Transparent"},"Icon":"Icons/ItemsGenerated/Editor_Empty.png","PlayerAnimationsId":"Block","Quality":"Technical","TranslationProperties":{"Description":"server.items.Haywire_StationGlow.description","Name":"server.items.Haywire_StationGlow.name"}}
+{
+  "$Comment": "Legacy station glow block. No longer placed: glow now lives on the task sign itself (Lit state, amber radius 10). Kept so leftover glow blocks from older matches load and can be removed by StationMarkers cleanup. Never given to players.",
+  "BlockType": {
+    "DrawType": "Empty",
+    "Gathering": {
+      "Breaking": {
+        "GatherType": "Unbreakable"
+      }
+    },
+    "HitboxType": "Haywire_Glow",
+    "InteractionHint": "server.haywire.hint.none",
+    "InteractionHitboxType": "Haywire_Glow",
+    "Light": {
+      "Color": "#fcb630",
+      "Radius": 5
+    },
+    "Material": "Empty",
+    "Opacity": "Transparent"
+  },
+  "Icon": "Icons/ItemsGenerated/Editor_Empty.png",
+  "PlayerAnimationsId": "Block",
+  "Quality": "Technical",
+  "TranslationProperties": {
+    "Description": "server.items.Haywire_StationGlow.description",
+    "Name": "server.items.Haywire_StationGlow.name"
+  }
+}

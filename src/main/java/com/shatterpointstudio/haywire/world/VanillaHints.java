@@ -53,14 +53,16 @@ import java.util.function.Consumer;
 public final class VanillaHints {
 
     // Block ids whose hint we own. SetupItems holds the
-    // sign/gate item ids (same ids as their blocks).
-    private static final String[] SIGN_IDS = {SetupItems.TASK_SIGN_ITEM};
+    // sign/gate item ids (same ids as their blocks). The
+    // legacy sign id is included with hint.none so an
+    // unmigrated sign never shows a wrong station name.
     private static final String[] GATE_IDS = {
             SetupItems.PEN_GATE_ITEM, PenGate.OPEN_GATE_ID};
 
     private final Consumer<String> log;
-    // playerId -> [signKey, gateKey] last sent, plus the
-    // PlayerRef object it was sent to (reconnect detection).
+    // playerId -> [sign1Key..sign6Key, gateKey] last sent,
+    // plus the PlayerRef object it was sent to (reconnect
+    // detection).
     private final Map<String, String[]> sentKeys = new HashMap<>();
     private final Map<String, PlayerRef> sentTo = new HashMap<>();
     private boolean warnedFailure;
@@ -69,19 +71,30 @@ public final class VanillaHints {
         this.log = log;
     }
 
-    // Send this player their sign/gate hint keys, if changed.
-    public synchronized void update(PlayerRef playerRef, String signKey, String gateKey) {
-        if (playerRef == null || signKey == null || gateKey == null) {
+    // Send this player their per-slot sign keys (index 1..6
+    // in the map; missing slots mean no prompt) and gate key,
+    // if anything changed.
+    public synchronized void update(PlayerRef playerRef,
+                                    Map<Integer, String> signKeysBySlot,
+                                    String gateKey) {
+        if (playerRef == null || gateKey == null) {
             return;
         }
+        String[] keys = new String[7];
+        for (int slot = 1; slot <= 6; slot++) {
+            String key = signKeysBySlot == null ? null : signKeysBySlot.get(slot);
+            keys[slot - 1] = key == null
+                    ? com.shatterpointstudio.haywire.game.PromptHints.NONE : key;
+        }
+        keys[6] = gateKey;
         String playerId = playerRef.getUuid().toString();
         String[] previous = sentKeys.get(playerId);
         if (previous != null && sentTo.get(playerId) == playerRef
-                && previous[0].equals(signKey) && previous[1].equals(gateKey)) {
+                && java.util.Arrays.equals(previous, keys)) {
             return; // Nothing changed: no packet churn.
         }
-        if (send(playerRef, signKey, gateKey)) {
-            sentKeys.put(playerId, new String[]{signKey, gateKey});
+        if (send(playerRef, keys)) {
+            sentKeys.put(playerId, keys);
             sentTo.put(playerId, playerRef);
         }
     }
@@ -99,7 +112,7 @@ public final class VanillaHints {
             return;
         }
         sentTo.remove(playerId);
-        send(playerRef, null, null);
+        send(playerRef, null);
     }
 
     // Restore everyone we ever sent to (match end safety net
@@ -119,7 +132,7 @@ public final class VanillaHints {
             sentKeys.remove(playerId);
             sentTo.remove(playerId);
             if (playerRef != null) {
-                send(playerRef, null, null);
+                send(playerRef, null);
             }
         }
     }
@@ -131,14 +144,30 @@ public final class VanillaHints {
         sentTo.clear();
     }
 
-    // Build and send one UpdateBlockTypes packet. A null key
-    // means "restore the asset's own hint". Returns success.
-    private boolean send(PlayerRef playerRef, String signKey, String gateKey) {
+    // Build and send one UpdateBlockTypes packet. Null keys
+    // mean "restore the assets' own hints". Returns success.
+    private boolean send(PlayerRef playerRef, String[] keys) {
         try {
             Map<Integer, com.hypixel.hytale.protocol.BlockType> updates =
                     new LinkedHashMap<>();
-            collect(updates, SIGN_IDS, signKey);
-            collect(updates, GATE_IDS, gateKey);
+            if (keys == null) {
+                collect(updates, new String[]{SetupItems.TASK_SIGN_ITEM}, null);
+                for (int slot = 1; slot <= 6; slot++) {
+                    collect(updates,
+                            new String[]{SetupItems.taskSignItemForSlot(slot)}, null);
+                }
+                collect(updates, GATE_IDS, null);
+            } else {
+                // Legacy sign: never a station name.
+                collect(updates, new String[]{SetupItems.TASK_SIGN_ITEM},
+                        com.shatterpointstudio.haywire.game.PromptHints.NONE);
+                for (int slot = 1; slot <= 6; slot++) {
+                    collect(updates,
+                            new String[]{SetupItems.taskSignItemForSlot(slot)},
+                            keys[slot - 1]);
+                }
+                collect(updates, GATE_IDS, keys[6]);
+            }
             if (updates.isEmpty()) {
                 return false;
             }

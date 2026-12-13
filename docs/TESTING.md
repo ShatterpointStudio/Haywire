@@ -15,36 +15,43 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
-## Retest: vanilla crosshair prompts + station glow (2026-12-12)
+## Retest: approach HUD + hover name + repair bar + sign glow (2026-12-12)
 
-Fresh reboot, boot-check as above (new glow block/hitbox
-assets must validate). No gate/sign re-place needed.
+Fresh reboot, boot-check as above (six per-station sign
+variants with On/Off glow states must validate). No sign
+re-place needed: placed legacy signs migrate to their slot
+variant at scramble (log "migrated station N sign").
 
-1. **Crosshair prompt, chicken:** in a match as a chicken,
-   sweep the crosshair across a task sign and the pen gate
-   (edges/posts/top/bottom, open panel), beside a regular
-   hardwood gate for comparison. Prompt appears/disappears
-   exactly with the vanilla outline, anchored to the
-   crosshair like the regular gate — not offset toward the
-   chicken, not only in the middle. Sign text names the
-   station and hits ("Right-click to start: pry loose
-   floorboard (0/3 hits)"); working/full/completed text
-   updates. Gate: "Hold F to rescue (N penned)" when
-   someone is penned, "nobody penned" otherwise.
-2. **Farmer text:** as farmer, sign prompt reads regress /
-   busy / no-progress by station state; gate reads coop
-   text. Grab prompt on a chicken unchanged (perfect).
-   PRESS NOW and damage meter unchanged.
-3. **Station glow:** no glow during scramble; at farmer
-   release active signs glow warm amber (log "station glow
-   on"); completing a station stops its glow; match end
-   removes all glow. Cell above a sign blocked = that
-   station just does not glow, log says so, map untouched.
-4. **Restore + regression:** after the match, lobby gate
-   prompt reads "Haywire pen gate [F]" and F still toggles
-   both panels; second match prompts/glow correct again;
-   camera first-person no-V outlines, grab/penned perfect,
-   regular gate building only.
+1. **Hover = name only, never flips:** in a match as a
+   chicken, rotate around an INACTIVE station sign: no
+   prompt at all, and never a neighbouring station's name.
+   Hover an ACTIVE sign: vanilla crosshair prompt with just
+   its name ("Crank feed winch"), exactly with the outline.
+   Completed station: no prompt.
+2. **Approach HUD:** walk toward an active station — styled
+   HUD line "Right-click the crank feed winch to start"
+   (keep-breaking/full variants by state). Approach the
+   gate: rescue line when someone is penned, coop line
+   otherwise. Farmer: mess-it-up / busy / carry-to-coop
+   lines. Approach line hides when you walk away and never
+   hides PRESS NOW or the damage meter.
+3. **Gate keycap:** hover the gate with someone penned:
+   "Hold [F] to rescue (N penned)" with the big blue keycap
+   for your real interact key, like vanilla "Press [F] to
+   open". Lobby gate hover reads "Press [F] to open".
+4. **Repair bar:** right-click a station to start working:
+   bottom-centre bar shows station name + hits and fills
+   0/3 -> 3/3 as hits land; PRESS NOW shows above it
+   separately; leaving/completing hides the bar.
+5. **Glow on the sign:** no glow in scramble; at farmer
+   release active signs glow amber radius 10 (log "station
+   glow on — N active sign(s) lit"); check daylight
+   visibility. Completing stops that sign; match end turns
+   all off. No invisible block above signs any more.
+6. **Regression:** grab/penned perfect, mirrored double
+   gate flawless, camera first-person no-V, regular
+   gate/sign building only, second match prompts/glow/bar
+   correct again.
 
 ## Retest: mirrored double gate + instant hover prompt (2026-12-12)
 

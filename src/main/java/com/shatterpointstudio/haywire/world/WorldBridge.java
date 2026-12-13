@@ -305,6 +305,10 @@ public final class WorldBridge implements MatchListener {
     private final Set<String> aimingGate = new HashSet<>();
     private final Map<String, String> aimingAnimal = new HashMap<>();
     private final Map<String, String> aimPromptShown = new HashMap<>();
+    // Approach HUD + task bar last shown per player, so the
+    // 50 ms poll only queues a HUD update on change.
+    private final Map<String, String> approachShown = new HashMap<>();
+    private final Map<String, String> taskBarShown = new HashMap<>();
     // Per-player vanilla crosshair prompt text for sign/gate
     // (see VanillaHints): the client draws it anchored to the
     // crosshair like a vanilla gate; we only pick the words.
@@ -724,6 +728,8 @@ public final class WorldBridge implements MatchListener {
         aimingGate.clear();
         aimingAnimal.clear();
         aimPromptShown.clear();
+        approachShown.clear();
+        taskBarShown.clear();
         lastActivateMillis.clear();
     }
 
@@ -903,13 +909,15 @@ public final class WorldBridge implements MatchListener {
         } else {
             aimingAnimal.remove(playerId);
         }
-        // Sign/gate prompts are VANILLA crosshair prompts now
-        // (Alayna, 2026-12-12: copy the vanilla system). The
-        // client draws them when the crosshair hovers the
-        // hitbox; we only keep each player's words current
-        // (role/state/nearest station/hits/penned count), and
-        // VanillaHints sends a packet only when they change.
-        updateVanillaHints(playerRef, playerId, isFarmer, state, feet, bestStation);
+        // APPROACH + HOVER SPLIT (Alayna's idea, 2026-12-12):
+        // hovering a sign/gate shows the VANILLA crosshair
+        // prompt (station name only / Hold [{key}] rescue),
+        // per-station sign variants so identity never flips;
+        // approaching shows the styled approach HUD with the
+        // action. Working a station shows the task bar.
+        updateVanillaHints(playerRef, playerId, isFarmer, state);
+        updateApproachHud(playerRef, playerId, isFarmer, state, feet);
+        updateTaskBarHud(playerRef, playerId, isFarmer, state, feet);
         // The HUD aim prompt keeps ONLY the farmer grab prompt
         // (perfect as-is; chickens are entities, not blocks,
         // so there is no vanilla block hint for them).
@@ -1018,112 +1026,181 @@ public final class WorldBridge implements MatchListener {
     }
 
     // Keep one player's vanilla sign/gate prompt words
-    // current. The sign text names the station they are
-    // WORKING, else the nearest active station (within 16
-    // blocks; farther than that the generic text is fine,
-    // the prompt only shows at hover range anyway). The
-    // gate text follows role and penned count. Packet only
-    // on change — VanillaHints dedupes.
+    // current. Every station slot gets its OWN key for its
+    // OWN sign variant: active = station name only, inactive
+    // or completed = no prompt. No nearest-station guessing,
+    // so rotating around an inactive sign can never flip the
+    // name (Alayna, 2026-12-12). Packet only on change.
     private void updateVanillaHints(PlayerRef playerRef, String playerId,
-                                    boolean isFarmer, GameState state,
-                                    org.joml.Vector3d feet, Integer aimingStationIndex) {
+                                    boolean isFarmer, GameState state) {
         PenManager penManager = game.getPenManager();
-        String signKey;
-        String gateKey;
-        if (isFarmer) {
-            gateKey = PromptHints.GATE_FARMER;
-            signKey = farmerSignHintKey(state, feet,
-                    penManager.isCarrying(), aimingStationIndex);
-        } else if (penManager.stateOf(playerId) != PenManager.AnimalState.FREE) {
-            // Penned/carried: rescue/struggle are their prompts.
-            signKey = PromptHints.NONE;
-            gateKey = PromptHints.NONE;
-        } else {
-            gateKey = state == GameState.PLAYING && penManager.pennedCount() > 0
-                    ? PromptHints.gateRescueKey(penManager.pennedCount())
-                    : PromptHints.GATE_NOBODY_PENNED;
-            signKey = animalSignHintKey(playerId, state, feet, aimingStationIndex);
+        boolean animalOut = !isFarmer
+                && penManager.stateOf(playerId) != PenManager.AnimalState.FREE;
+        Map<Integer, String> signKeys = new HashMap<>();
+        for (TaskManager.StationView station : game.getTaskManager().stations()) {
+            boolean showName = station.active() && !station.completed() && !animalOut;
+            signKeys.put(station.index(), showName
+                    ? PromptHints.stationNameKey(station.name(), station.index())
+                    : PromptHints.NONE);
         }
-        vanillaHints.update(playerRef, signKey, gateKey);
+        String gateKey;
+        if (animalOut) {
+            gateKey = PromptHints.NONE;
+        } else if (isFarmer) {
+            gateKey = PromptHints.GATE_FARMER;
+        } else if (state == GameState.PLAYING && penManager.pennedCount() > 0) {
+            gateKey = PromptHints.gateRescueKey(penManager.pennedCount());
+        } else {
+            gateKey = PromptHints.GATE_NOBODY_PENNED;
+        }
+        vanillaHints.update(playerRef, signKeys, gateKey);
     }
 
-    // Nearest active station to a point, or null past 16
-    // blocks. Working station wins for animals (handled by
-    // the caller passing its view first).
-    private TaskManager.StationView nearestStation(org.joml.Vector3d feet) {
-        TaskManager.StationView best = null;
-        double bestDistance = 16.0;
+    // Approach HUD: styled proximity hint with the action,
+    // while hover carries just the name (see above). Nearest
+    // of station/gate wins; working animals get the task bar
+    // instead of an approach line.
+    private void updateApproachHud(PlayerRef playerRef, String playerId,
+                                   boolean isFarmer, GameState state,
+                                   org.joml.Vector3d feet) {
+        String text = approachText(playerId, isFarmer, state, feet);
+        if (text == null) {
+            if (approachShown.remove(playerId) != null) {
+                withHud(playerRef, HaywireHud::hideApproach);
+            }
+        } else if (!text.equals(approachShown.get(playerId))) {
+            approachShown.put(playerId, text);
+            withHud(playerRef, hud -> hud.showApproach(text));
+        }
+    }
+
+    private String approachText(String playerId, boolean isFarmer,
+                                GameState state, org.joml.Vector3d feet) {
+        PenManager penManager = game.getPenManager();
+        if (!isFarmer && penManager.stateOf(playerId) != PenManager.AnimalState.FREE) {
+            return null; // Penned/carried: rescue/struggle own the screen.
+        }
+        int working = isFarmer ? -1
+                : game.getTaskManager().workingStationIndex(playerId);
+        if (working > 0) {
+            return null; // Task bar + PRESS NOW own the screen.
+        }
+        double range = config.approachPromptRange;
+        TaskManager.StationView nearStation = null;
+        double stationDistance = range;
         for (TaskManager.StationView station : game.getTaskManager().stations()) {
-            if (!station.active()) {
+            if (!station.active() || station.completed()) {
                 continue;
             }
-            double dx = station.x() - feet.x();
-            double dy = station.y() - feet.y();
-            double dz = station.z() - feet.z();
-            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                best = station;
+            double distance = distance(feet, station.x(), station.y(), station.z());
+            if (distance <= stationDistance) {
+                stationDistance = distance;
+                nearStation = station;
             }
         }
-        return best;
+        org.joml.Vector3d pen = config.penPosition();
+        double gateDistance = pen == null ? Double.MAX_VALUE
+                : distance(feet, pen.x(), pen.y(), pen.z());
+        boolean nearGate = gateDistance <= range;
+        if (nearStation == null && !nearGate) {
+            return null;
+        }
+        if (nearGate && (nearStation == null || gateDistance <= stationDistance)) {
+            return gateApproachText(isFarmer, state, penManager);
+        }
+        String label = stationLabel(nearStation);
+        if (state != GameState.PLAYING) {
+            return label + " — tasks unlock when the farmer is released";
+        }
+        if (isFarmer) {
+            if (penManager.isCarrying()) {
+                return null;
+            }
+            if (nearStation.workerCount() > 0) {
+                return "Animals are working the " + label;
+            }
+            if (nearStation.hits() > 0) {
+                return "Right-click the " + label + " to mess it up ("
+                        + nearStation.hits() + "/" + nearStation.hitsNeeded() + " hits)";
+            }
+            return label + " — no progress to mess up yet";
+        }
+        if (nearStation.workerCount() >= config.taskMaxWorkers) {
+            return label + " is full — animals already working it";
+        }
+        if (nearStation.hits() > 0) {
+            return "Right-click the " + label + " to keep breaking it ("
+                    + nearStation.hits() + "/" + nearStation.hitsNeeded() + " hits)";
+        }
+        return "Right-click the " + label + " to start";
     }
 
-    private String animalSignHintKey(String playerId, GameState state,
-                                     org.joml.Vector3d feet, Integer aimingStationIndex) {
-        int working = game.getTaskManager().workingStationIndex(playerId);
-        // Hovered sign first (text matches the sign under the
-        // crosshair), then working, then nearest.
-        TaskManager.StationView view = aimingStationIndex != null
-                ? game.getTaskManager().stationByIndex(aimingStationIndex)
-                : working > 0
-                ? game.getTaskManager().stationByIndex(working)
-                : nearestStation(feet);
-        if (view == null) {
-            return PromptHints.SIGN_BASE;
+    private String gateApproachText(boolean isFarmer, GameState state,
+                                    PenManager penManager) {
+        if (isFarmer) {
+            if (penManager.isCarrying()) {
+                return "Carry the chicken to the coop gate to pen it";
+            }
+            return penManager.pennedCount() > 0
+                    ? "Coop gate — " + penManager.pennedCount() + " penned"
+                    : "Coop gate — pen animals here";
         }
-        PromptHints.StationState hintState;
-        if (view.completed()) {
-            hintState = PromptHints.StationState.COMPLETED;
-        } else if (state != GameState.PLAYING) {
-            hintState = PromptHints.StationState.LOCKED;
-        } else if (working == view.index()) {
-            hintState = PromptHints.StationState.WORKING;
-        } else if (view.workerCount() >= config.taskMaxWorkers) {
-            hintState = PromptHints.StationState.FULL;
-        } else {
-            hintState = PromptHints.StationState.START;
+        if (state == GameState.PLAYING && penManager.pennedCount() > 0) {
+            return "Hold F at the coop gate to rescue ("
+                    + penManager.pennedCount() + " penned)";
         }
-        return PromptHints.stationKey(view.name(), view.index(),
-                hintState, view.hits(), view.hitsNeeded());
+        return "Coop gate — nobody penned yet";
     }
 
-    private String farmerSignHintKey(GameState state, org.joml.Vector3d feet,
-                                     boolean carrying, Integer aimingStationIndex) {
-        if (carrying) {
-            // Right-click drops while carrying; no sign promise.
-            return PromptHints.NONE;
+    private static double distance(org.joml.Vector3d feet,
+                                   double x, double y, double z) {
+        double dx = x - feet.x();
+        double dy = y - feet.y();
+        double dz = z - feet.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    // Task progress bar while working a station (label +
+    // hits fill). The farmer sees it near a station with
+    // progress, so regress decisions have the same readout.
+    private void updateTaskBarHud(PlayerRef playerRef, String playerId,
+                                  boolean isFarmer, GameState state,
+                                  org.joml.Vector3d feet) {
+        TaskManager.StationView view = null;
+        if (state == GameState.PLAYING) {
+            int working = isFarmer ? -1
+                    : game.getTaskManager().workingStationIndex(playerId);
+            if (working > 0) {
+                view = game.getTaskManager().stationByIndex(working);
+            } else if (isFarmer) {
+                double best = config.approachPromptRange;
+                for (TaskManager.StationView station : game.getTaskManager().stations()) {
+                    if (!station.active() || station.completed() || station.hits() <= 0) {
+                        continue;
+                    }
+                    double distance = distance(feet, station.x(), station.y(), station.z());
+                    if (distance <= best) {
+                        best = distance;
+                        view = station;
+                    }
+                }
+            }
         }
-        TaskManager.StationView view = aimingStationIndex != null
-                ? game.getTaskManager().stationByIndex(aimingStationIndex)
-                : nearestStation(feet);
-        if (view == null) {
-            return PromptHints.SIGN_BASE;
+        if (view == null || view.completed()) {
+            if (taskBarShown.remove(playerId) != null) {
+                withHud(playerRef, HaywireHud::hideTaskBar);
+            }
+            return;
         }
-        PromptHints.StationState hintState;
-        if (view.completed()) {
-            hintState = PromptHints.StationState.COMPLETED;
-        } else if (state != GameState.PLAYING) {
-            hintState = PromptHints.StationState.LOCKED;
-        } else if (view.workerCount() > 0) {
-            hintState = PromptHints.StationState.BUSY;
-        } else if (view.hits() > 0) {
-            hintState = PromptHints.StationState.REGRESS;
-        } else {
-            hintState = PromptHints.StationState.IDLE;
+        String label = stationLabel(view) + " — "
+                + view.hits() + "/" + view.hitsNeeded() + " hits";
+        float value = view.hitsNeeded() <= 0 ? 0.0f
+                : (float) view.hits() / (float) view.hitsNeeded();
+        String shown = label + "|" + value;
+        if (!shown.equals(taskBarShown.get(playerId))) {
+            taskBarShown.put(playerId, shown);
+            withHud(playerRef, hud -> hud.showTaskBar(label, value));
         }
-        return PromptHints.stationKey(view.name(), view.index(),
-                hintState, view.hits(), view.hitsNeeded());
     }
 
     // A station's display label: its flavour name, or a plain

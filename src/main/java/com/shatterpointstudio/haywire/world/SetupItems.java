@@ -41,8 +41,35 @@ public final class SetupItems {
 
     public static final String PEN_GATE_ITEM = "Haywire_PenGate";
     public static final String PEN_GATE_VANILLA = "Wood_Hardwood_Fence_Gate";
+    // Legacy single sign id, kept so already-placed signs load
+    // and can be migrated to their slot variant at scramble.
     public static final String TASK_SIGN_ITEM = "Haywire_TaskSign";
     public static final String TASK_SIGN_VANILLA = "Furniture_Construction_Sign";
+
+    // Per-station sign variants (Alayna, 2026-12-12): one block
+    // type per station slot, so the vanilla crosshair prompt
+    // belongs to THAT sign and can never flip to a neighbouring
+    // station's name while rotating around an inactive sign.
+    public static String taskSignItemForSlot(int slot) {
+        return slot >= 1 && slot <= 6 ? TASK_SIGN_ITEM + slot : TASK_SIGN_ITEM;
+    }
+
+    // Which slot a sign item/block id belongs to, or -1 for the
+    // legacy sign / anything else.
+    public static int taskSignSlot(String itemId) {
+        if (itemId != null && itemId.startsWith(TASK_SIGN_ITEM)
+                && itemId.length() == TASK_SIGN_ITEM.length() + 1) {
+            char digit = itemId.charAt(itemId.length() - 1);
+            if (digit >= '1' && digit <= '6') {
+                return digit - '0';
+            }
+        }
+        return -1;
+    }
+
+    public static boolean isTaskSignVariant(String itemId) {
+        return taskSignSlot(itemId) > 0;
+    }
 
     private SetupItems() {
     }
@@ -53,7 +80,7 @@ public final class SetupItems {
     }
 
     public static boolean isTaskSign(String itemId) {
-        return TASK_SIGN_ITEM.equals(itemId);
+        return TASK_SIGN_ITEM.equals(itemId) || isTaskSignVariant(itemId);
     }
 
     // Give one setup item into the first free hotbar slot and

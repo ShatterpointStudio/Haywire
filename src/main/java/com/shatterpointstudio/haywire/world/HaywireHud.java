@@ -44,14 +44,10 @@ import java.util.Objects;
 //     (anchored labels, String Text). See showDamage.
 //
 // WHAT IT DOES NOT DO (honest limits):
-//   - There is no fill BAR yet, only the meter number ("Damage
-//     2/3") and the prompt text. A ProgressBar element exists in
-//     the UI system and EntitysRealm uses one, but its fill is a
-//     PNG texture, and Haywire ships no PNG assets yet (the
-//     snapshot push only carries text files, and a fill texture
-//     would have to be verified live anyway). The labels carry
-//     the same information, so the bar is a later step, not a
-//     blocker.
+//   - The task progress bar uses the vanilla Common progress
+//     textures. A Haywire-owned fill PNG is a later step: the
+//     snapshot push carries text files only, so no PNG can be
+//     shipped that way yet. Structure/values are ours.
 //   - It does NOT show the player's real key binding. Hytale's
 //     HotkeyLabel draws nothing in a server HUD (tested by the
 //     EntitysRealm author, 2026-11-02) — only the client's own
@@ -75,18 +71,20 @@ public final class HaywireHud extends CustomUIHud {
     // container first, then each element appended into the root.
     private static final String CONTAINER = "Haywire/HaywireHud.ui";
     private static final String ROOT = "#HaywireRoot";
-    // Three INDEPENDENT groups (damage / PRESS NOW / aim
-    // prompt), like the EntitysRealm TrialHud's separate
-    // element groups: updating or hiding one can never hide
-    // another. The old build shared one group between the
-    // proximity prompt and PRESS NOW, so the once-a-second
-    // prompt poll hid PRESS NOW almost as soon as it showed
-    // (Alayna, 2026-12-11: PRESS NOW only in chat, all
-    // on-screen text disappears).
+    // INDEPENDENT groups (damage / PRESS NOW / grab aim /
+    // approach hint / task bar), like the EntitysRealm
+    // TrialHud's separate element groups: updating or hiding
+    // one can never hide another. The old build shared one
+    // group between the proximity prompt and PRESS NOW, so
+    // the once-a-second prompt poll hid PRESS NOW almost as
+    // soon as it showed (Alayna, 2026-12-11: PRESS NOW only
+    // in chat, all on-screen text disappears).
     private static final String[] ELEMENTS = {
             "Haywire/HaywireDamage.ui",
             "Haywire/HaywirePress.ui",
-            "Haywire/HaywireAim.ui"
+            "Haywire/HaywireAim.ui",
+            "Haywire/HaywireApproach.ui",
+            "Haywire/HaywireTaskBar.ui"
     };
 
     // What the HUD last showed, so only changes are sent (the
@@ -97,6 +95,11 @@ public final class HaywireHud extends CustomUIHud {
     private String pressDetailShown;
     private boolean aimShown;
     private String aimTextShown;
+    private boolean approachShown;
+    private String approachTextShown;
+    private boolean taskShown;
+    private String taskLabelShown;
+    private float taskValueShown = -1.0f;
 
     // Creates one player's HUD. WorldBridge adds it with
     // HudManager.addCustomHud — this constructor alone does not
@@ -214,6 +217,77 @@ public final class HaywireHud extends CustomUIHud {
         aimTextShown = null;
         UICommandBuilder commands = new UICommandBuilder();
         commands.set("#HaywireAimGroup.Visible", false);
+        update(false, commands);
+    }
+
+    // Show the approach hint (near a station/gate). Own
+    // group below the task bar: proximity polling can never
+    // hide PRESS NOW, damage, repair, or the grab prompt.
+    void showApproach(String text) {
+        UICommandBuilder commands = new UICommandBuilder();
+        boolean changed = false;
+        if (!approachShown) {
+            approachShown = true;
+            commands.set("#HaywireApproachGroup.Visible", true);
+            changed = true;
+        }
+        if (!Objects.equals(text, approachTextShown)) {
+            approachTextShown = text;
+            commands.set("#HaywireApproachLabel.Text", text);
+            changed = true;
+        }
+        if (changed) {
+            update(false, commands);
+        }
+    }
+
+    void hideApproach() {
+        if (!approachShown) {
+            return;
+        }
+        approachShown = false;
+        approachTextShown = null;
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireApproachGroup.Visible", false);
+        update(false, commands);
+    }
+
+    // Show the task progress bar while working a station:
+    // station label plus hits / hits needed as the fill.
+    // Own group; PRESS NOW shows above it separately.
+    void showTaskBar(String label, float value) {
+        float clamped = Math.max(0.0f, Math.min(1.0f, value));
+        UICommandBuilder commands = new UICommandBuilder();
+        boolean changed = false;
+        if (!taskShown) {
+            taskShown = true;
+            commands.set("#HaywireTaskGroup.Visible", true);
+            changed = true;
+        }
+        if (!Objects.equals(label, taskLabelShown)) {
+            taskLabelShown = label;
+            commands.set("#HaywireTaskLabel.Text", label);
+            changed = true;
+        }
+        if (Math.abs(clamped - taskValueShown) >= 0.001f) {
+            taskValueShown = clamped;
+            commands.set("#HaywireTaskBar.Value", clamped);
+            changed = true;
+        }
+        if (changed) {
+            update(false, commands);
+        }
+    }
+
+    void hideTaskBar() {
+        if (!taskShown) {
+            return;
+        }
+        taskShown = false;
+        taskLabelShown = null;
+        taskValueShown = -1.0f;
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireTaskGroup.Visible", false);
         update(false, commands);
     }
 }

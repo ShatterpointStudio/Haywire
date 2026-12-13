@@ -1,12 +1,12 @@
 {
-  "$Comment": "Task station sign (Alayna, 2026-12-11): vanilla under-construction sign via Parent. Right-click (Secondary) starts working the station DbD-style / farmer messes it up; F (Use) is the PRESS NOW skill-check press while working. Given by /haywiretask sign; placing it registers that station. Final release: custom model per task type.",
+  "$Comment": "Legacy task station sign (pre per-station variants). Kept so already-placed signs load; at scramble StationMarkers migrates a placed legacy sign to its slot variant (Haywire_TaskSign1..6), preserving rotation. Base hint is none so an inactive legacy sign never shows another station name. On state mirrors the variants for safety if migration has not run yet.",
   "Parent": "Furniture_Construction_Sign",
   "TranslationProperties": {
     "Name": "server.items.Haywire_TaskSign.name",
     "Description": "server.items.Haywire_TaskSign.description"
   },
   "BlockType": {
-    "InteractionHint": "server.haywire.hint.task.generic.start.0",
+    "InteractionHint": "server.haywire.hint.none",
     "Interactions": {
       "Use": {
         "Interactions": [
@@ -23,6 +23,19 @@
         ]
       }
     },
-    "InteractionHitboxType": "Haywire_Prompt"
+    "InteractionHitboxType": "Haywire_Prompt",
+    "State": {
+      "Definitions": {
+        "Off": {
+          "Light": null
+        },
+        "On": {
+          "Light": {
+            "Color": "#fcb630",
+            "Radius": 10
+          }
+        }
+      }
+    }
   }
 }

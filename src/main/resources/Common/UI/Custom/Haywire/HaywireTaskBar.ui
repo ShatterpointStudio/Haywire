@@ -1,0 +1,49 @@
+// The task progress bar (Alayna, 2026-12-12: "my friend's
+// repair bar is much more like what I'd like ours to end up
+// looking like"). Structure learned from the EntitysRealm
+// reference RepairBar (bottom-centre label + ProgressBar,
+// server sets Visible / label Text / bar Value), values and
+// wording are Haywire's own: warm farm amber label, station
+// name + hits, value = hits / hits needed. Track/effect use
+// the vanilla Common progress textures — Haywire ships no
+// PNG of its own yet because the snapshot push carries text
+// files only, so a custom fill texture is a later step.
+// SEPARATE group from PRESS NOW: the skill-check prompt
+// shows above this bar and neither can hide the other.
+
+Group #HaywireTaskGroup {
+  Anchor: (Bottom: 190, Width: 440, Height: 46);
+  LayoutMode: Top;
+  Visible: false;
+
+  // Every Label MUST have an Anchor (client crash fix,
+  // 2026-12-10/11 — see HaywireDamage.ui).
+  Label #HaywireTaskLabel {
+    Anchor: (Height: 24);
+    Style: (
+      FontSize: 17,
+      TextColor: #fcb630,
+      RenderBold: true,
+      RenderUppercase: true,
+      LetterSpacing: 1,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+
+  Group {
+    LayoutMode: Center;
+    Anchor: (Top: 6, Height: 16);
+
+    ProgressBar #HaywireTaskBar {
+      Anchor: (Width: 440, Height: 16);
+      Background: "../Common/ProgressBar.png";
+      BarTexturePath: "../Common/ProgressBar.png";
+      EffectTexturePath: "../Common/ProgressBarEffect.png";
+      EffectWidth: 102;
+      EffectHeight: 58;
+      EffectOffset: 74;
+      Value: 0.0;
+    }
+  }
+}

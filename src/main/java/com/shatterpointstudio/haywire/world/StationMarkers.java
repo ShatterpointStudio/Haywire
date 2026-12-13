@@ -16,108 +16,103 @@ import java.util.function.Consumer;
 // StationMarkers — the under-construction signs on task stations.
 // =================================================================
 // BEGINNER NOTE — what is this file?
-// Alayna asked (2026-12-11) for a vanilla-style hover prompt on
-// task locations, like "press F to close" on a door, and chose
-// the under-construction sign as the station model: aim at the
-// sign, see "BREAK IT [F]", press F for the skill-check.
+// Alayna chose the under-construction sign as the station model:
+// aim at the sign, see its name in the vanilla crosshair prompt,
+// right-click to start working it, F for PRESS NOW.
 //
-// Two earlier attempts failed live, and both lessons are baked
-// into this version:
-//   1. An INVISIBLE marker entity showed no prompt — there was
-//      nothing to aim at.
-//   2. A Haywire_TaskSign MODEL asset pointing at the vanilla
-//      sign's model/texture files failed asset validation and
-//      shut the server down (2026-12-11, 0.8.1 log). Model
-//      assets are character-style assets: their Model/Texture
-//      paths must live under Characters/, NPC/, Items/ or VFX/,
-//      and the sign's files live under Blocks/. Items/blocks
-//      may reference Blocks/ — model assets may not.
+// PER-STATION VARIANTS (Alayna, 2026-12-12): each station slot
+// has its OWN sign block type (Haywire_TaskSign1..6). With one
+// shared sign type, the per-player prompt text had to guess the
+// nearest station and flipped names while rotating around an
+// inactive sign. A variant's prompt identity is exact: active
+// shows that station's name, inactive/completed shows nothing.
+// Already-placed legacy Haywire_TaskSign blocks are migrated to
+// their slot variant at scramble, preserving rotation — same
+// look, same cell, only the block id changes. Final release:
+// stations spawn as prefab structures per task type, so these
+// variants are the interim identity system.
 //
-// So stations now get the REAL sign BLOCK: the same
-// Haywire_TaskSign block Alayna places herself with
-// /haywiretask sign (it inherits the vanilla
-// Furniture_Construction_Sign, plus Haywire's BREAK IT hint and
-// task Use interaction — see the item JSON). At scramble start
-// each active station with no placed sign gets a temporary
-// sign block; it is removed when that station completes, and
-// all of them are removed at match end and shutdown. Stations
-// where Alayna placed a sign herself already have their sign
-// in the world and are left completely alone.
+// GLOW ON THE SIGN ITSELF (Alayna, 2026-12-12): the first glow
+// was an invisible light block above the sign and she could not
+// see it in daylight. Each variant now has On/Off block states
+// (the EntitysRealm Generator_Light mechanism, learned not
+// copied): On carries amber Light radius 10 on the sign block,
+// Off carries Light null. Farmer release switches active signs
+// On; completion and match end switch them Off. Leftover legacy
+// glow blocks above signs are removed during cleanup.
 //
 // SAFETY (never damage Alayna's map):
 //   - A temporary sign is only placed into an EMPTY cell, or
-//     adopted if a Haywire sign is already there (a leftover
-//     from a crashed match, which this then cleans up).
-//   - If the cell holds anything else, nothing is overwritten:
-//     the log says so and the station still works by standing
-//     in its circle and pressing F, as before.
-//   - Removal only ever removes a cell that still holds the
-//     Haywire sign block, and restores it to empty — the cell
-//     was empty before, so empty is the original state.
-//   - A hard server crash mid-match can still leave temporary
-//     signs standing; the next match adopts and removes them,
-//     or they can be broken by hand.
+//     adopted if a Haywire sign is already there.
+//   - Migration only swaps a Haywire sign (legacy or wrong
+//     slot) for the correct variant, preserving rotation.
+//   - Anything else in a cell is left alone and logged; the
+//     station still works by proximity/right-click fallbacks.
+//   - Removal only removes Haywire signs/glow leftovers.
 //
-// THREADING: chunk sections load asynchronously; the actual
-// block change runs on the world thread via world.execute(),
-// the same rule as the rest of Haywire's world changes. A
-// generation counter stops a queued placement from landing
-// after the match already ended.
+// THREADING: chunk sections load asynchronously; block changes
+// run on the world thread via world.execute(). A generation
+// counter stops queued work landing after the match ended.
 public final class StationMarkers {
 
-    // The sign block placed at stations with no placed sign.
-    // Same id as the item /haywiretask sign gives (SetupItems).
+    // Legacy single sign id (already-placed signs migrate).
     static final String SIGN_BLOCK_ID = SetupItems.TASK_SIGN_ITEM;
 
-    // The invisible warm light block above an active sign
-    // while PLAYING (station glow, Alayna 2026-12-12; pattern
-    // learned from EntitysRealm's LeverGlow). Placed only
-    // into an empty cell, removed on completion/match end.
+    // Legacy invisible glow block: no longer placed, only
+    // removed when found above a sign during cleanup.
     static final String GLOW_BLOCK_ID = "Haywire_StationGlow";
 
-    // One temporary sign block's cell.
+    // Block state names on every sign variant.
+    static final String STATE_ON = "On";
+    static final String STATE_OFF = "Off";
+
     public record SignBlockPos(int x, int y, int z) {
     }
 
     private final Consumer<String> log;
 
     // Stations of the current match, for mapping a sign block
-    // Use back to its station (HaywireTaskInteraction).
+    // interaction back to its station (HaywireTaskInteraction).
     private static volatile List<TaskManager.StationView> knownStations = List.of();
 
     // station slot -> temporary sign block we placed/adopted.
     private final Map<Integer, SignBlockPos> signs = new HashMap<>();
-    // station slot -> glow block cell we placed/adopted.
-    private final Map<Integer, SignBlockPos> glows = new HashMap<>();
     private World signWorld;
 
-    // Bumped on every spawn/clear, so a queued placement that
-    // runs after a clear does not leak signs into the lobby.
+    // Bumped on every spawn/clear, so queued work that runs
+    // after a clear does not leak into the lobby.
     private int generation;
 
     public StationMarkers(Consumer<String> log) {
         this.log = log;
     }
 
-    // The block cell a station's temporary sign belongs in:
-    // the cell containing the station point. A placed sign
-    // registers its block centre (x + 0.5, base y, z + 0.5) and
-    // /haywiretask add registers where Alayna stood (her feet),
-    // so flooring lands in the right cell either way.
     public static SignBlockPos signBlockPos(double x, double y, double z) {
         return new SignBlockPos(
                 (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
     }
 
+    // Is this block id one of ours (legacy, variant, or a
+    // generated state variant like *Haywire_TaskSign4_On)?
+    public static boolean isHaywireSign(String blockId) {
+        if (blockId == null) {
+            return false;
+        }
+        String id = blockId.startsWith("*") ? blockId.substring(1) : blockId;
+        return SIGN_BLOCK_ID.equals(id)
+                || SetupItems.isTaskSignVariant(id)
+                || id.startsWith(SIGN_BLOCK_ID + "_")
+                || (id.length() > SIGN_BLOCK_ID.length() + 1
+                        && SetupItems.isTaskSignVariant(
+                                id.substring(0, SIGN_BLOCK_ID.length() + 1)));
+    }
+
     // May a temporary sign go into a cell holding this block?
-    // Only empty cells (place) or an existing Haywire sign
-    // (adopt a leftover). Anything else is Alayna's map and is
-    // never overwritten.
     public static boolean canPlaceSign(String currentBlockId) {
         return currentBlockId == null
                 || currentBlockId.isEmpty()
                 || BlockType.EMPTY_KEY.equals(currentBlockId)
-                || SIGN_BLOCK_ID.equals(currentBlockId);
+                || isHaywireSign(currentBlockId);
     }
 
     // Which station a sign block belongs to: nearest known
@@ -140,11 +135,10 @@ public final class StationMarkers {
         return best;
     }
 
-    // Place a temporary sign at every ACTIVE station that has
-    // no placed sign, on the farm world. Inactive stations
-    // (beyond the scaling table) get none — aiming at one
-    // should not promise a task that is not live. A sign that
-    // fails to place must never break the match.
+    // Scramble start: migrate placed signs to their slot
+    // variant (inactive included, so their prompt is none),
+    // place temporary variant signs at active stations with
+    // no placed sign, and make sure every sign starts Off.
     public void spawnAll(World world, List<TaskManager.StationView> stations) {
         clearAll();
         if (world == null || stations == null) {
@@ -153,229 +147,275 @@ public final class StationMarkers {
         knownStations = List.copyOf(stations);
         signWorld = world;
         int spawnGeneration = ++generation;
-        List<TaskManager.StationView> active = stations.stream()
-                .filter(TaskManager.StationView::active)
-                .filter(station -> !station.hasSign())
-                .toList();
-        long placedSigns = stations.stream()
-                .filter(TaskManager.StationView::active)
-                .filter(TaskManager.StationView::hasSign)
-                .count();
-        for (TaskManager.StationView station : active) {
+        int temporary = 0;
+        int placed = 0;
+        for (TaskManager.StationView station : stations) {
             SignBlockPos pos = signBlockPos(station.x(), station.y(), station.z());
-            signs.put(station.index(), pos);
-            placeSign(world, station, pos, spawnGeneration);
+            removeLegacyGlow(world, pos, spawnGeneration);
+            if (station.hasSign()) {
+                placed++;
+                migratePlacedSign(world, station, pos, spawnGeneration);
+            } else if (station.active()) {
+                temporary++;
+                signs.put(station.index(), pos);
+                placeSign(world, station, pos, spawnGeneration);
+            }
         }
-        log.accept("Haywire: task signs going up at " + active.size() + " active station(s)"
-                + (placedSigns > 0
-                        ? " (" + placedSigns + " station(s) already have a placed sign block)"
-                        : "")
-                + " — aim at a sign for its prompt, right-click to start, F for PRESS NOW.");
+        log.accept("Haywire: task signs ready — " + placed
+                + " placed sign(s) migrated to per-station variants, "
+                + temporary + " temporary sign(s) going up. "
+                + "Hover a sign for its name; approach for the action hint.");
     }
 
     private void placeSign(World world, TaskManager.StationView station,
                            SignBlockPos pos, int spawnGeneration) {
-        try {
-            ChunkStore chunks = world.getChunkStore();
-            chunks.getChunkSectionReferenceAtBlockAsync(pos.x(), pos.y(), pos.z())
-                    .thenAccept(section -> world.execute(() -> {
-                        // Generation + still-tracked checks: a
-                        // station that completed (or a match that
-                        // ended) before this queued placement ran
-                        // must not get a leaked sign afterwards.
-                        if (spawnGeneration != generation || section == null
-                                || !pos.equals(signs.get(station.index()))) {
-                            return;
-                        }
-                        try {
-                            String currentId = currentBlockId(chunks, section, pos);
-                            if (!canPlaceSign(currentId)) {
-                                signs.remove(station.index(), pos);
-                                log.accept("Haywire: no task sign at station " + station.index()
-                                        + " \"" + station.name() + "\" — that spot already holds "
-                                        + currentId + ", so nothing was overwritten. "
-                                        + "The station still works by standing there and pressing F.");
-                                return;
-                            }
-                            if (!SIGN_BLOCK_ID.equals(currentId)) {
-                                setBlock(chunks, section, pos, SIGN_BLOCK_ID);
-                            }
-                        } catch (RuntimeException error) {
-                            log.accept("Haywire: could not place the sign for task station "
-                                    + station.index() + " \"" + station.name() + "\": " + error
-                                    + " (the station still works without the sign).");
-                        }
-                    }))
-                    .exceptionally(error -> {
-                        log.accept("Haywire: could not place the sign for task station "
-                                + station.index() + " \"" + station.name() + "\": " + error
-                                + " (the station still works without the sign).");
-                        return null;
-                    });
-        } catch (RuntimeException error) {
-            log.accept("Haywire: could not place the sign for task station "
-                    + station.index() + " \"" + station.name() + "\": " + error
-                    + " (the station still works without the sign).");
-        }
+        String variantId = SetupItems.taskSignItemForSlot(station.index());
+        withSection(world, pos, spawnGeneration, (chunks, section) -> {
+            if (!pos.equals(signs.get(station.index()))) {
+                return;
+            }
+            String currentId = currentBlockId(chunks, section, pos);
+            if (!canPlaceSign(currentId)) {
+                signs.remove(station.index(), pos);
+                log.accept("Haywire: no task sign at station " + station.index()
+                        + " \"" + station.name() + "\" — that spot already holds "
+                        + currentId + ", so nothing was overwritten. "
+                        + "The station still works by standing there.");
+                return;
+            }
+            if (!variantId.equals(currentId)) {
+                setBlock(chunks, section, pos, variantId,
+                        rotationIndex(chunks, section, pos), filler(chunks, section, pos));
+            }
+            applyState(chunks, section, station, pos, false);
+        }, "place the sign for task station " + station.index());
     }
 
-    // Light every ACTIVE, incomplete station (farmer released,
-    // PLAYING starts). Glow sits in the cell ABOVE the sign,
-    // like EntitysRealm's lever glow above its bulbs: a light
-    // on the sign itself would also shine from its own cell.
-    // Only into an empty cell (or an adopted leftover glow) —
-    // a blocked cell just means that station does not glow.
+    // Swap a placed legacy/wrong-slot sign for this slot's
+    // variant, preserving rotation and filler. A cell holding
+    // anything else is Alayna's map: log and leave it.
+    private void migratePlacedSign(World world, TaskManager.StationView station,
+                                   SignBlockPos pos, int spawnGeneration) {
+        String variantId = SetupItems.taskSignItemForSlot(station.index());
+        withSection(world, pos, spawnGeneration, (chunks, section) -> {
+            String currentId = currentBlockId(chunks, section, pos);
+            if (BlockType.EMPTY_KEY.equals(currentId)) {
+                log.accept("Haywire: station " + station.index() + " \"" + station.name()
+                        + "\" is marked as having a placed sign, but its cell is empty — "
+                        + "re-place it with /haywiretask sign in the lobby.");
+                return;
+            }
+            if (!isHaywireSign(currentId)) {
+                log.accept("Haywire: station " + station.index() + " \"" + station.name()
+                        + "\" sign cell holds " + currentId
+                        + ", not a Haywire sign — leaving it alone.");
+                return;
+            }
+            if (!variantId.equals(currentId)) {
+                setBlock(chunks, section, pos, variantId,
+                        rotationIndex(chunks, section, pos), filler(chunks, section, pos));
+                log.accept("Haywire: migrated station " + station.index()
+                        + " sign " + currentId + " -> " + variantId
+                        + " (per-station prompt identity).");
+            }
+            applyState(chunks, section, station, pos, false);
+        }, "migrate the sign for task station " + station.index());
+    }
+
+    // Farmer released: active incomplete signs glow amber
+    // (On state, Light radius 10 on the sign itself).
+    // Inactive/completed signs are switched Off. Daylight
+    // visibility is the live check — log says exactly what
+    // was lit so a dark sign can be pinpointed.
     public void spawnGlowAll(World world, List<TaskManager.StationView> stations,
                              boolean enabled) {
-        clearGlow();
-        if (!enabled || world == null || stations == null) {
+        if (world == null || stations == null) {
             return;
         }
         signWorld = world;
+        knownStations = List.copyOf(stations);
         int glowGeneration = generation;
         int lit = 0;
         for (TaskManager.StationView station : stations) {
-            if (!station.active() || station.completed()) {
-                continue;
+            SignBlockPos pos = signBlockPos(station.x(), station.y(), station.z());
+            removeLegacyGlow(world, pos, glowGeneration);
+            boolean on = enabled && station.active() && !station.completed();
+            if (on) {
+                lit++;
             }
-            SignBlockPos sign = signBlockPos(station.x(), station.y(), station.z());
-            SignBlockPos glow = new SignBlockPos(sign.x(), sign.y() + 1, sign.z());
-            glows.put(station.index(), glow);
-            placeGlow(world, station, glow, glowGeneration);
-            lit++;
+            setSignGlow(world, station, pos, on, glowGeneration);
         }
-        log.accept("Haywire: station glow on at " + lit
-                + " active station(s) (warm light above each sign).");
+        log.accept("Haywire: station glow " + (enabled ? "on" : "disabled")
+                + " — " + lit + " active sign(s) lit amber (radius 10, on the sign itself).");
     }
 
-    private void placeGlow(World world, TaskManager.StationView station,
-                           SignBlockPos pos, int glowGeneration) {
-        try {
-            ChunkStore chunks = world.getChunkStore();
-            chunks.getChunkSectionReferenceAtBlockAsync(pos.x(), pos.y(), pos.z())
-                    .thenAccept(section -> world.execute(() -> {
-                        if (glowGeneration != generation || section == null
-                                || !pos.equals(glows.get(station.index()))) {
-                            return;
-                        }
-                        try {
-                            String currentId = currentBlockId(chunks, section, pos);
-                            boolean empty = currentId == null || currentId.isEmpty()
-                                    || BlockType.EMPTY_KEY.equals(currentId);
-                            if (!empty && !GLOW_BLOCK_ID.equals(currentId)) {
-                                glows.remove(station.index(), pos);
-                                log.accept("Haywire: no station glow at station "
-                                        + station.index() + " \"" + station.name()
-                                        + "\" — the cell above the sign holds "
-                                        + currentId + ", so nothing was overwritten.");
-                                return;
-                            }
-                            if (!GLOW_BLOCK_ID.equals(currentId)) {
-                                setBlock(chunks, section, pos, GLOW_BLOCK_ID);
-                            }
-                        } catch (RuntimeException error) {
-                            log.accept("Haywire: could not light station "
-                                    + station.index() + ": " + error);
-                        }
-                    }))
-                    .exceptionally(error -> {
-                        log.accept("Haywire: could not light station "
-                                + station.index() + ": " + error);
-                        return null;
-                    });
-        } catch (RuntimeException error) {
-            log.accept("Haywire: could not light station "
-                    + station.index() + ": " + error);
-        }
+    private void setSignGlow(World world, TaskManager.StationView station,
+                             SignBlockPos pos, boolean on, int glowGeneration) {
+        withSection(world, pos, glowGeneration, (chunks, section) -> {
+            String currentId = currentBlockId(chunks, section, pos);
+            if (!isHaywireSign(currentId)) {
+                if (on) {
+                    log.accept("Haywire: no station glow at station " + station.index()
+                            + " \"" + station.name() + "\" — sign cell holds "
+                            + currentId + ", not a Haywire sign.");
+                }
+                return;
+            }
+            applyState(chunks, section, station, pos, on);
+        }, "light task station " + station.index());
     }
 
-    // Remove every glow block (match end / shutdown / re-light).
-    public void clearGlow() {
-        if (glows.isEmpty()) {
+    // Switch one sign block to its On/Off state. Pass the
+    // BASE variant type (EntitysRealm MapBlocks pattern):
+    // the already-in-state check compares against the passed
+    // type, so the base always proceeds. Rotation is kept by
+    // setBlockInteractionState itself.
+    private void applyState(ChunkStore chunks, Ref<ChunkStore> section,
+                            TaskManager.StationView station, SignBlockPos pos,
+                            boolean on) {
+        String variantId = SetupItems.taskSignItemForSlot(station.index());
+        int index = BlockType.getAssetMap().getIndex(variantId);
+        BlockType base = index < 0 ? null : BlockType.getAssetMap().getAsset(index);
+        if (base == null) {
+            log.accept("Haywire: task sign variant '" + variantId
+                    + "' does not exist — station " + station.index()
+                    + " has no sign glow/prompt identity.");
             return;
         }
-        Map<Integer, SignBlockPos> copy = new HashMap<>(glows);
-        glows.clear();
-        World world = signWorld;
-        if (world == null) {
+        if (base.getBlockForState(on ? STATE_ON : STATE_OFF) == null) {
+            log.accept("Haywire: task sign variant '" + variantId + "' has no '"
+                    + (on ? STATE_ON : STATE_OFF) + "' state (states="
+                    + (base.getState() == null ? "none" : base.getState().getStateNames())
+                    + ") — glow state not applied.");
             return;
         }
-        for (SignBlockPos pos : copy.values()) {
-            removeBlock(world, pos, GLOW_BLOCK_ID);
-        }
+        BlockOperations.setBlockInteractionState(chunks, section,
+                pos.x(), pos.y(), pos.z(), base, on ? STATE_ON : STATE_OFF, true);
     }
 
-    // Remove one station's temporary sign (it completed —
-    // aiming at a finished station should not promise another
-    // task). Idempotent; a station with no temporary sign
-    // (placed sign, or placement refused) is a quiet no-op.
+    // One station completed: glow off, temporary sign removed
+    // (placed signs stay, prompt becomes none via hints).
     public void remove(int stationIndex) {
-        // Completed stations stop glowing, sign or no sign.
-        SignBlockPos glow = glows.remove(stationIndex);
-        if (glow != null && signWorld != null) {
-            removeBlock(signWorld, glow, GLOW_BLOCK_ID);
+        World world = signWorld;
+        TaskManager.StationView station = null;
+        for (TaskManager.StationView view : knownStations) {
+            if (view.index() == stationIndex) {
+                station = view;
+                break;
+            }
+        }
+        SignBlockPos temporaryPos = signs.get(stationIndex);
+        if (world != null && station != null) {
+            SignBlockPos pos = signBlockPos(station.x(), station.y(), station.z());
+            // Temporary signs are removed below: do not queue
+            // an Off state change that could land after the
+            // removal and resurrect a sign in the empty cell.
+            if (temporaryPos == null) {
+                setSignGlow(world, station, pos, false, generation);
+            }
+            removeLegacyGlow(world, pos, generation);
         }
         SignBlockPos pos = signs.remove(stationIndex);
-        World world = signWorld;
         if (pos == null || world == null) {
             return;
         }
-        removeSign(world, pos);
+        removeBlock(world, pos);
     }
 
-    // Remove every temporary sign (match end / shutdown).
+    // Match end / shutdown: every known sign Off, temporary
+    // signs removed, legacy glow leftovers removed.
     public void clearAll() {
         generation++;
-        clearGlow();
-        knownStations = List.of();
-        if (signs.isEmpty()) {
-            return;
-        }
-        Map<Integer, SignBlockPos> copy = new HashMap<>(signs);
-        signs.clear();
         World world = signWorld;
+        List<TaskManager.StationView> known = knownStations;
+        knownStations = List.of();
+        Map<Integer, SignBlockPos> temporary = new HashMap<>(signs);
+        signs.clear();
         if (world == null) {
             return;
         }
-        for (SignBlockPos pos : copy.values()) {
-            removeSign(world, pos);
+        int clearGeneration = generation;
+        for (TaskManager.StationView station : known) {
+            SignBlockPos pos = signBlockPos(station.x(), station.y(), station.z());
+            removeLegacyGlow(world, pos, clearGeneration);
+            if (!temporary.containsKey(station.index())) {
+                setSignGlow(world, station, pos, false, clearGeneration);
+            }
         }
-        log.accept("Haywire: removed " + copy.size() + " temporary task sign(s).");
+        for (SignBlockPos pos : temporary.values()) {
+            removeBlock(world, pos);
+        }
+        if (!temporary.isEmpty()) {
+            log.accept("Haywire: removed " + temporary.size() + " temporary task sign(s).");
+        }
     }
 
-    private void removeSign(World world, SignBlockPos pos) {
-        removeBlock(world, pos, SIGN_BLOCK_ID);
+    private void removeLegacyGlow(World world, SignBlockPos signPos, int workGeneration) {
+        SignBlockPos glow = new SignBlockPos(signPos.x(), signPos.y() + 1, signPos.z());
+        withSection(world, glow, workGeneration, (chunks, section) -> {
+            if (GLOW_BLOCK_ID.equals(currentBlockId(chunks, section, glow))) {
+                setBlock(chunks, section, glow, BlockType.EMPTY_KEY, 0, 0);
+                log.accept("Haywire: removed leftover legacy station glow above ("
+                        + glow.x() + "," + glow.y() + "," + glow.z() + ").");
+            }
+        }, "remove a leftover station glow");
     }
 
-    private void removeBlock(World world, SignBlockPos pos, String blockId) {
+    private void removeBlock(World world, SignBlockPos pos) {
+        int removeGeneration = generation;
+        withSection(world, pos, removeGeneration, (chunks, section) -> {
+            if (isHaywireSign(currentBlockId(chunks, section, pos))) {
+                setBlock(chunks, section, pos, BlockType.EMPTY_KEY, 0, 0);
+            }
+        }, "remove a temporary task sign");
+    }
+
+    private interface SectionWork {
+        void run(ChunkStore chunks, Ref<ChunkStore> section);
+    }
+
+    // Async chunk load, then world-thread work, generation
+    // guarded. Failures log and never break the match.
+    private void withSection(World world, SignBlockPos pos, int workGeneration,
+                             SectionWork work, String what) {
         try {
             ChunkStore chunks = world.getChunkStore();
             chunks.getChunkSectionReferenceAtBlockAsync(pos.x(), pos.y(), pos.z())
                     .thenAccept(section -> world.execute(() -> {
-                        if (section == null) {
+                        if (workGeneration != generation || section == null) {
                             return;
                         }
                         try {
-                            // Only ever remove our own sign, and
-                            // restore the empty cell it came from.
-                            if (blockId.equals(currentBlockId(chunks, section, pos))) {
-                                setBlock(chunks, section, pos, BlockType.EMPTY_KEY);
-                            }
+                            work.run(chunks, section);
                         } catch (RuntimeException error) {
-                            log.accept("Haywire: could not remove a temporary task sign: " + error);
+                            log.accept("Haywire: could not " + what + ": " + error);
                         }
                     }))
                     .exceptionally(error -> {
-                        log.accept("Haywire: could not remove a temporary task sign: " + error);
+                        log.accept("Haywire: could not " + what + ": " + error);
                         return null;
                     });
         } catch (RuntimeException error) {
-            log.accept("Haywire: could not remove a temporary task sign: " + error);
+            log.accept("Haywire: could not " + what + ": " + error);
         }
     }
 
+    private BlockSection cells(ChunkStore chunks, Ref<ChunkStore> section) {
+        return chunks.getStore().getComponent(section, BlockSection.getComponentType());
+    }
+
+    private int rotationIndex(ChunkStore chunks, Ref<ChunkStore> section, SignBlockPos pos) {
+        BlockSection cells = cells(chunks, section);
+        return cells == null ? 0 : cells.getRotationIndex(pos.x(), pos.y(), pos.z());
+    }
+
+    private int filler(ChunkStore chunks, Ref<ChunkStore> section, SignBlockPos pos) {
+        BlockSection cells = cells(chunks, section);
+        return cells == null ? 0 : cells.getFiller(pos.x(), pos.y(), pos.z());
+    }
+
     private String currentBlockId(ChunkStore chunks, Ref<ChunkStore> section, SignBlockPos pos) {
-        BlockSection cells = chunks.getStore().getComponent(section, BlockSection.getComponentType());
+        BlockSection cells = cells(chunks, section);
         if (cells == null) {
             return BlockType.EMPTY_KEY;
         }
@@ -388,7 +428,8 @@ public final class StationMarkers {
     }
 
     private void setBlock(ChunkStore chunks, Ref<ChunkStore> section,
-                          SignBlockPos pos, String blockId) {
+                          SignBlockPos pos, String blockId,
+                          int rotationIndex, int filler) {
         int index = BlockType.getAssetMap().getIndex(blockId);
         BlockType type = index < 0 ? null : BlockType.getAssetMap().getAsset(index);
         if (type == null) {
@@ -397,6 +438,6 @@ public final class StationMarkers {
             return;
         }
         BlockOperations.setBlock(chunks, section, pos.x(), pos.y(), pos.z(),
-                index, type, 0, 0, 0);
+                index, type, rotationIndex, filler, 0);
     }
 }

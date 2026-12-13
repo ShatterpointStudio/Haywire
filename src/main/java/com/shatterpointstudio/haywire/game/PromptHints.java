@@ -12,27 +12,42 @@ import java.util.Set;
 // a vanilla gate (Alayna, 2026-12-12: our old server head-ray
 // HUD prompt felt anchored to the chicken instead). The server
 // cannot detect hover, but it CAN send each player their own
-// copy of the sign/gate block type with a different hint key
-// (UpdateBlockTypes, the EntitysRealm RoleBlockHints pattern),
-// so the text can still say the station name and hits.
+// copy of a block type with a different hint key
+// (UpdateBlockTypes, the EntitysRealm RoleBlockHints pattern).
 //
-// Hint text is a translation KEY, not free text, so every
-// combination we can show is pre-generated in
-// Server/Languages/en-US/server.lang (keys there get the
-// "server." prefix from the file name). This class only picks
-// the key; WorldBridge sends the packet when it changes.
+// APPROACH + HOVER SPLIT (Alayna's idea, 2026-12-12):
+//   - Approaching a station/gate shows a styled custom HUD
+//     message ("Right-click the crank feed winch to start") —
+//     proximity is fine for a hint. See WorldBridge.
+//   - Hovering the hitbox shows the VANILLA prompt with just
+//     the station name ("Crank feed winch"), crosshair-exact.
+//   - Each station slot has its OWN sign block type
+//     (Haywire_TaskSign1..6), so a sign's prompt identity can
+//     never flip to a neighbouring station while rotating
+//     around an inactive sign (the bug that prompted this).
+//   - Inactive and completed stations show NO prompt at all
+//     (hint.none), matching EntitysRealm's damaged-generator
+//     behaviour and Alayna's preference.
+//   - F actions use [{key}] in the lang text: the client
+//     fills in the player's real interact key and draws the
+//     big blue keycap, exactly like vanilla "Press [F] to
+//     open" and EntitysRealm's "REPAIR [{key}]". Right-click
+//     has no placeholder, so it stays words in the approach
+//     HUD.
 //
-// Flavour names are the fixed TaskManager.DEFAULT_NAMES list.
-// A custom --name= station, or a hits-to-complete config other
-// than the default 3, falls back to generic text (still
-// crosshair-anchored, just without the name/hits detail).
+// Hint text is a translation KEY, not free text, so the name
+// keys are pre-generated in Server/Languages/en-US/server.lang
+// (keys there get the "server." prefix from the file name).
+// This class only picks keys; VanillaHints sends packets.
 public final class PromptHints {
 
     // No prompt at all (zero-width space in the lang file).
     public static final String NONE = "server.haywire.hint.none";
     // Base asset hints: what anyone sees outside a match, and
-    // what match-end restore puts back.
-    public static final String SIGN_BASE = "server.haywire.hint.task.generic.start.0";
+    // what match-end restore puts back. Signs show nothing in
+    // the lobby (setup is operator work, not a prompt), the
+    // gate shows the vanilla-style keycap line.
+    public static final String SIGN_BASE = NONE;
     public static final String GATE_BASE = "server.haywire.hint.gate.lobby";
 
     // Gate states (see server.lang for the words).
@@ -47,13 +62,6 @@ public final class PromptHints {
             "pry_loose_floorboard", "crank_feed_winch",
             "topple_feed_cart", "peck_coop_padlock",
             "scratch_under_fence");
-
-    // Station prompt states. START/WORKING/REGRESS carry the
-    // hit count; the rest are one text per station.
-    public enum StationState {
-        START, WORKING, FULL, COMPLETED, LOCKED,
-        REGRESS, BUSY, IDLE
-    }
 
     private PromptHints() {
     }
@@ -70,14 +78,13 @@ public final class PromptHints {
         return FLAVOUR_SLUGS.contains(slug) ? slug : null;
     }
 
-    // The hint key for one station in one state. Numeric saved
-    // names ("1".."6") get "task station N" text; custom names
-    // get generic text. Hits text only exists for the default
-    // 3-hits-to-complete — other configs get the no-hits
-    // generic variant of the state where one exists, else the
-    // plain generic start text.
-    public static String stationKey(String stationName, int stationIndex,
-                                    StationState state, int hits, int hitsNeeded) {
+    // The hover key for one ACTIVE station: just its name,
+    // title-cased in the lang file ("Crank feed winch").
+    // Numeric saved names ("1".."6") get "Task station N";
+    // custom --name= stations get a generic name line (the
+    // approach HUD still says their real name, because HUD
+    // text is free text — only the vanilla prompt is keys).
+    public static String stationNameKey(String stationName, int stationIndex) {
         String who = flavourSlug(stationName);
         if (who == null) {
             String name = stationName == null ? "" : stationName.trim();
@@ -86,21 +93,12 @@ public final class PromptHints {
             who = numeric && stationIndex >= 1 && stationIndex <= 6
                     ? "station" + stationIndex : "generic";
         }
-        String stateName = state.name().toLowerCase(Locale.ROOT);
-        boolean carriesHits = state == StationState.START
-                || state == StationState.WORKING
-                || state == StationState.REGRESS;
-        if (carriesHits) {
-            if (hitsNeeded == 3 && hits >= 0 && hits <= 3) {
-                return "server.haywire.hint.task." + who + "." + stateName + "." + hits;
-            }
-            // Non-default hits config: generic text, no numbers.
-            return "server.haywire.hint.task.generic." + stateName + ".plain";
-        }
-        return "server.haywire.hint.task." + who + "." + stateName;
+        return "server.haywire.hint.task." + who + ".name";
     }
 
-    // Gate rescue text with the penned count (1..8 animals).
+    // Gate rescue text with the penned count (1..8 animals):
+    // "Hold [{key}] to rescue (2 penned)" — the client draws
+    // the blue keycap for [{key}].
     public static String gateRescueKey(int pennedCount) {
         if (pennedCount >= 1 && pennedCount <= 8) {
             return GATE_RESCUE + "." + pennedCount;

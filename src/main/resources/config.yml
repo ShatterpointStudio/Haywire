@@ -77,8 +77,14 @@ task_farmer_regress_cooldown_seconds: 10
 # Default: 6
 aim_prompt_range: 6.0
 
+# Approach HUD: approaching a station or the gate shows a styled
+# HUD hint ("Right-click the crank feed winch to start") within
+# this distance, in blocks. Hovering shows the vanilla prompt
+# with just the station name. Default: 4.5
+approach_prompt_range: 4.5
+
 # Station glow: active task signs glow warm amber while PLAYING
-# (invisible light block above the sign; completed stations stop).
+# (amber light on the sign itself, radius 10; completed stop).
 # Everyone sees it, farmer included. Default: true
 station_glow_enabled: true
 

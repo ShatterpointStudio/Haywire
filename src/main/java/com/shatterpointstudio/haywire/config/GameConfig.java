@@ -140,6 +140,10 @@ public final class GameConfig {
                     (config, value) -> config.aimPromptRange = value,
                     config -> config.aimPromptRange)
             .add()
+            .append(new KeyedCodec<>("ApproachPromptRange", Codec.DOUBLE),
+                    (config, value) -> config.approachPromptRange = value,
+                    config -> config.approachPromptRange)
+            .add()
             .append(new KeyedCodec<>("RescueRange", Codec.DOUBLE),
                     (config, value) -> config.rescueRange = value,
                     config -> config.rescueRange)
@@ -614,11 +618,18 @@ public final class GameConfig {
     // 2026-12-12: prompts only showed at really close range;
     // a saved 4.5 migrates to 6 in clamp() below).
     public double aimPromptRange = 6.0;
+    // Approach HUD (Alayna, 2026-12-12): approaching a station
+    // or the gate shows a styled HUD hint ("Right-click the
+    // crank feed winch to start") within this many blocks.
+    // Proximity is fine for a hint; the hover prompt itself is
+    // the vanilla crosshair prompt with just the station name.
+    // Default 4.5, clamped 2-8.
+    public double approachPromptRange = 4.5;
     // Station glow (Alayna, 2026-12-12): active task signs
-    // glow warm amber while PLAYING (invisible light block
-    // above the sign), completed stations stop. Everyone
-    // sees it, farmer included — it marks live stations.
-    // Default: true.
+    // glow warm amber while PLAYING (Light on the sign itself,
+    // radius 10 — the invisible block above was not visible in
+    // daylight), completed stations stop. Everyone sees it,
+    // farmer included — it marks live stations. Default: true.
     public boolean stationGlowEnabled = true;
     // Rescue hold: aim at the gate and hold F within this many
     // blocks of it. Default 3.5 (third-person friendly).
@@ -1461,6 +1472,7 @@ public final class GameConfig {
             aimPromptRange = 6.0;
         }
         aimPromptRange = clampRange(aimPromptRange, 2.0, 8.0);
+        approachPromptRange = clampRange(approachPromptRange, 2.0, 8.0);
         rescueRange = clampRange(rescueRange, 1.5, 6.0);
         farmerGrabRange = clampRange(farmerGrabRange, 1.0, 6.0);
         maxBlockBreakReach = clampRange(maxBlockBreakReach, 3.0, 8.0);

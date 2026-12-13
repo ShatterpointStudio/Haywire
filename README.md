@@ -93,8 +93,13 @@ server). This commit adds the lobby and game state on top of it:
   teleported to 0, 0, 0.
 - **Task stations and the damage meter:** up to 6 stations on the
   farm, set in-game with `/haywiretask add --name=<name>`
-  (operator only). Animals stand at a station and press F when
-  the "PRESS NOW!" prompt opens on screen (3-second idle,
+  (operator only; `/haywiretask sign` gives the next station's
+  sign to place). Approaching a station shows a HUD hint
+  ("Right-click the crank feed winch to start"), hovering its
+  sign shows just its name in the vanilla crosshair prompt, and
+  working it shows a progress bar. Animals right-click to start,
+  then press F when the "PRESS NOW!" prompt opens on screen
+  (3-second idle,
   2-second window, chat prompt alongside); 3 good hits finish a
   station, a miss loses a hit and alerts the farmer. Each finished
   station adds 1 to the damage meter, shown at the top of the

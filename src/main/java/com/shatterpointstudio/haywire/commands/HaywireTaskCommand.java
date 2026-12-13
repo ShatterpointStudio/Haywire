@@ -163,20 +163,25 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
                     + "wait for the match to end, then place signs in the lobby.");
             return;
         }
-        if (game.getGameConfig().firstEmptyTaskStationSlot() < 0) {
+        int slot = game.getGameConfig().firstEmptyTaskStationSlot();
+        if (slot < 0) {
             CommandReplies.reply(context, "Haywire: all 6 station slots are full — "
                     + "use /haywiretask clear to start over before placing more signs.");
             return;
         }
+        // Per-station variant for the next free slot, so the
+        // placed sign's prompt identity is that station's.
         String given = SetupItems.give(ref, store,
-                SetupItems.TASK_SIGN_ITEM, SetupItems.TASK_SIGN_VANILLA);
+                SetupItems.taskSignItemForSlot(slot), SetupItems.TASK_SIGN_VANILLA);
         if (given == null) {
             CommandReplies.reply(context, "Haywire: could not give a task sign — "
                     + "your hotbar may be full, or the sign item is missing. Free a hotbar slot and try again.");
             return;
         }
-        CommandReplies.reply(context, "Haywire: construction sign in hand (" + given + "). "
-                + "Place it where the task station belongs — placing it registers the station and saves it. "
+        CommandReplies.reply(context, "Haywire: construction sign in hand (" + given
+                + ", station " + slot + "). "
+                + "Place it where the task station belongs — placing it registers station "
+                + slot + " and saves it. "
                 + "Run /haywiretask sign again for the next sign ("
                 + game.getGameConfig().definedTaskStationCount() + " defined so far).");
     }

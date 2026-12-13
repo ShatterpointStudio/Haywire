@@ -1,0 +1,41 @@
+{
+  "$Comment": "Task station sign slot 3 (Alayna, 2026-12-12): per-station variant so vanilla crosshair hover identity is exact and never flips to a neighbouring station. Parent is the vanilla under-construction sign. Base InteractionHint is none: inactive/completed/lobby stations show no prompt; WorldBridge sends each player this slot's station-name hint only while that station is active. On state carries the amber station glow on the sign itself (radius 10); Off/default carries no Light. Right-click starts/regresses, F is the skill-check press.",
+  "Parent": "Furniture_Construction_Sign",
+  "TranslationProperties": {
+    "Name": "server.items.Haywire_TaskSign3.name",
+    "Description": "server.items.Haywire_TaskSign3.description"
+  },
+  "BlockType": {
+    "InteractionHint": "server.haywire.hint.none",
+    "Interactions": {
+      "Use": {
+        "Interactions": [
+          {
+            "Type": "Haywire_TaskUse"
+          }
+        ]
+      },
+      "Secondary": {
+        "Interactions": [
+          {
+            "Type": "Haywire_TaskActivate"
+          }
+        ]
+      }
+    },
+    "InteractionHitboxType": "Haywire_Prompt",
+    "State": {
+      "Definitions": {
+        "Off": {
+          "Light": null
+        },
+        "On": {
+          "Light": {
+            "Color": "#fcb630",
+            "Radius": 10
+          }
+        }
+      }
+    }
+  }
+}

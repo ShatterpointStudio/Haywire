@@ -182,11 +182,27 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                         + "), gate yaw " + yawDegrees + ", interior side " + interiorSide + ".");
                 return;
             }
-            int slot = config.firstEmptyTaskStationSlot();
+            // Per-station variant: the sign itself names its
+            // slot. A legacy sign (held from before variants)
+            // fills the first empty slot and migrates at
+            // scramble. Placing a variant whose slot is taken
+            // is refused rather than silently registering a
+            // different station than the sign says.
+            int variantSlot = SetupItems.taskSignSlot(itemId);
+            int slot = variantSlot > 0 ? variantSlot
+                    : config.firstEmptyTaskStationSlot();
             if (slot < 0) {
                 event.setCancelled(true);
                 tell(player, "Haywire: all 6 task station slots are full — that sign was not placed. "
                         + "Use /haywiretask clear to start over.");
+                return;
+            }
+            if (variantSlot > 0 && config.isTaskStationSet(slot)) {
+                event.setCancelled(true);
+                tell(player, "Haywire: that sign belongs to station " + slot
+                        + ", which is already registered — that sign was not placed. "
+                        + "Run /haywiretask sign for the next free station's sign, "
+                        + "or /haywiretask clear to start over.");
                 return;
             }
             String name = TaskManager.DEFAULT_NAMES[
