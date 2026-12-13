@@ -15,6 +15,29 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: ancient-torch spark glow + seam wedge (2026-12-12)
+
+Fresh reboot, boot-check as above (new
+`Haywire_StationSpark` particle spawner must validate —
+watch for unknown-parent/spawner errors naming it).
+No re-place needed.
+
+1. **Station glow (riskiest):** no glow in scramble; at
+   farmer release active signs get magical amber sparks
+   in a roughly one-block halo around the sign, slow
+   rising, visible in daylight, NO light pool (chickens
+   at the sign keep normal lighting); completed station
+   stops; match end clears. If sparks appear in one
+   quadrant only or look washed out, screenshot it.
+2. **Penned chicken seam:** `/haywirepen testpen` (at
+   least 2 dummy animals): lands just inside the gate
+   OFF the centre seam, walks deeper into the pen and
+   wanders there without pressing into the gate seam;
+   rescue still runs out through the open gate.
+3. **Regression:** hover name prompts, approach lines,
+   rescue/damage/task bars, grab perfect, mirrored
+   gate, first-person camera, second match correct.
+
 ## Retest: emissive sparkle glow + penned wander (2026-12-12)
 
 Fresh reboot, boot-check as above (new particle system asset

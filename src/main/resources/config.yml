@@ -355,6 +355,14 @@ pen_has_gate_block: false
 # Default: 0.55 (clamped to 0.45-0.7; old saved values migrate)
 pen_interior_offset: 0.55
 
+# Penned dummy wander centre: how far inside the pen (depth)
+# and sideways off the double-gate seam (lateral) the leash
+# point sits. The wander circle radius is 1.0, so keep
+# depth - 1.0 >= 0.8 or chickens wedge in the gate seam.
+# Default: 1.8 / 0.35
+pen_wander_depth: 1.8
+pen_wander_lateral: 0.35
+
 # LEGACY, unused since aim-only prompts (see rescue_range above).
 # Kept so old config.json files still load.
 pen_gate_prompt_radius: 1.5

@@ -1,0 +1,24 @@
+{
+  "$Comment": "Station halo (Alayna, 2026-12-12): magical ancient-torch-style sparks in a roughly one-block shell around the sign. Inherits the vanilla decorative spark look; Haywire only sets the emission geometry: slow-rising, fullbright amber, no Light pool on entities. Torch_Fire itself is a concentrated flame blob at the sign centre, so this keeps the spark feel without making the sign look on fire.",
+  "Parent": "Goblin_Decorative_Sparks_Burst",
+  "Shape": "Sphere",
+  "EmitOffset": {
+    "X": { "Min": 0.35, "Max": 0.95 },
+    "Y": { "Min": 0.10, "Max": 0.65 },
+    "Z": { "Min": 0.35, "Max": 0.95 }
+  },
+  "UseEmitDirection": false,
+  "SpawnBurst": false,
+  "SpawnRate": { "Min": 6, "Max": 9 },
+  "ParticleLifeSpan": { "Min": 0.9, "Max": 1.6 },
+  "MaxConcurrentParticles": 16,
+  "LifeSpan": 0,
+  "InitialVelocity": {
+    "Yaw": { "Min": 0, "Max": 360 },
+    "Pitch": { "Min": 55, "Max": 85 },
+    "Speed": { "Min": 0.08, "Max": 0.22 }
+  },
+  "Attractors": [],
+  "RenderMode": "BlendAdd",
+  "LightInfluence": 0
+}

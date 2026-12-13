@@ -1,5 +1,5 @@
 {
-  "$Comment": "A test dummy chicken: a real NPC (so it walks, turns and animates like a regular mob) with the Chicken appearance. Idle stands still on the lobby pad, Wander walks in a circle around its leash point (the farm animal spawn, set by the plugin at scramble), Held stands still while carried or penned (the plugin moves it). State changes come from the plugin (StateSupport.setState); each state also has a beacon setter nobody sends, because every state needs a setter in the role. Pattern follows EntitysRealm's survivor dummy and killer roles, reimplemented for Haywire. Escape (2026-12-11): run to the leash point at full speed \u2014 the plugin sets the leash just outside the pen gate on rescue, so a freed dummy chicken runs out through the open gate instead of teleporting, then returns to Wander around the farm spawn. Penned (2026-12-11): wander slowly in a small circle around the leash point (set just inside the pen gate), so a penned dummy chicken freely wanders the pen instead of standing stuck; the shut gate/fence keeps it in, rescue switches to Escape.",
+  "$Comment": "A test dummy chicken: a real NPC (so it walks, turns and animates like a regular mob) with the Chicken appearance. Idle stands still on the lobby pad, Wander walks in a circle around its leash point (the farm animal spawn, set by the plugin at scramble), Held stands still while carried or penned (the plugin moves it). State changes come from the plugin (StateSupport.setState); each state also has a beacon setter nobody sends, because every state needs a setter in the role. Pattern follows EntitysRealm's survivor dummy and killer roles, reimplemented for Haywire. Escape (2026-12-11): run to the leash point at full speed \u2014 the plugin sets the leash just outside the pen gate on rescue, so a freed dummy chicken runs out through the open gate instead of teleporting, then returns to Wander around the farm spawn. Penned (2026-12-11): wander slowly in a small circle around the leash point (set deep inside the pen, off the gate seam; radius 1.0 so the circle never reaches the gate), so a penned dummy chicken freely wanders the pen instead of standing stuck; the shut gate/fence keeps it in, rescue switches to Escape.",
   "Appearance": "Chicken",
   "DefaultNPCAttitude": "Ignore",
   "DefaultPlayerAttitude": "Ignore",
@@ -322,7 +322,7 @@
             {
               "BodyMotion": {
                 "MaxHeadingChange": 60,
-                "Radius": 2.5,
+                "Radius": 1.0,
                 "RelativeSpeed": 0.35,
                 "Type": "WanderInCircle"
               },

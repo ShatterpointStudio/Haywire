@@ -1403,20 +1403,28 @@ public final class WorldBridge implements MatchListener {
                 if (penManager.stateOf(animalId) != PenManager.AnimalState.PENNED) {
                     continue;
                 }
-                org.joml.Vector3d interior = config.penInteriorPosition(pennedIndex++);
+                int thisPennedIndex = pennedIndex++;
+                org.joml.Vector3d interior = config.penInteriorPosition(thisPennedIndex);
+                org.joml.Vector3d wanderCentre = config.penWanderPosition(thisPennedIndex);
                 if (game.isDummy(animalId)) {
                     // A penned dummy wanders the pen freely
-                    // (Penned state, leash just inside the
-                    // gate). Only if it somehow gets OUTSIDE
+                    // (Penned state, leash at the wander
+                    // centre deep inside the pen, off the
+                    // gate seam). Only if it somehow gets OUTSIDE
                     // the gate plane while shut is it put back
                     // inside — wandering inside is never
                     // interrupted.
                     org.joml.Vector3d bodyPosition = dummySpawner.bodyPosition(animalId);
                     if (interior != null && bodyPosition != null
                             && config.signedPenDistance(bodyPosition) < -0.25) {
-                        dummySpawner.moveBodyTo(animalId, interior,
+                        // Put it back at the wander centre,
+                        // not the seam set-down point, so the
+                        // reset does not recreate the wedge.
+                        org.joml.Vector3d putBack = wanderCentre != null
+                                ? wanderCentre : interior;
+                        dummySpawner.moveBodyTo(animalId, putBack,
                                 penFacingRotation(config.penInteriorDirection()));
-                        dummySpawner.setLeashPoint(animalId, interior);
+                        dummySpawner.setLeashPoint(animalId, putBack);
                     }
                     // A lost Penned transition would leave the
                     // chicken standing still; restore it only
@@ -1801,7 +1809,15 @@ public final class WorldBridge implements MatchListener {
                             if (interior != null) {
                                 dummySpawner.moveBodyTo(event.animalId(), interior,
                                         penFacingRotation(config.penInteriorDirection()));
-                                dummySpawner.setLeashPoint(event.animalId(), interior);
+                                // Leash at the wander centre deep
+                                // inside the pen, off the seam —
+                                // leashing at the set-down point
+                                // pulled the chicken back into
+                                // the double-gate seam.
+                                org.joml.Vector3d wanderCentre = config.penWanderPosition(
+                                        event.pennedCount() - 1);
+                                dummySpawner.setLeashPoint(event.animalId(),
+                                        wanderCentre != null ? wanderCentre : interior);
                             }
                             // Wander the pen freely while trapped.
                             dummySpawner.setBodyState(event.animalId(), DummySpawner.STATE_PENNED);

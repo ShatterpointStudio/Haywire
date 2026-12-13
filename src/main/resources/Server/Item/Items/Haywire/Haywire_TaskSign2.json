@@ -35,8 +35,8 @@
           "Particles": [
             {
               "SystemId": "Haywire_StationGlow",
-              "Color": "#f2b25c",
-              "Scale": 0.7,
+              "Color": "#f59e0b",
+              "Scale": 0.85,
               "PositionOffset": {
                 "Y": 0.6
               }

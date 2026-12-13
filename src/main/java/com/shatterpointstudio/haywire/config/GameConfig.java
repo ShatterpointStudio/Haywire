@@ -471,6 +471,17 @@ public final class GameConfig {
                     (config, value) -> config.penInteriorOffset = value,
                     config -> config.penInteriorOffset)
             .add()
+            // Penned dummy wander centre: deeper inside the
+            // pen than the set-down point, so its wander
+            // circle never reaches back into the gate seam.
+            .append(new KeyedCodec<>("PenWanderDepth", Codec.DOUBLE),
+                    (config, value) -> config.penWanderDepth = value,
+                    config -> config.penWanderDepth)
+            .add()
+            .append(new KeyedCodec<>("PenWanderLateral", Codec.DOUBLE),
+                    (config, value) -> config.penWanderLateral = value,
+                    config -> config.penWanderLateral)
+            .add()
             .append(new KeyedCodec<>("PenGatePromptRadius", Codec.DOUBLE),
                     (config, value) -> config.penGatePromptRadius = value,
                     config -> config.penGatePromptRadius)
@@ -1095,6 +1106,17 @@ public final class GameConfig {
     public int penInteriorSide = 0;
     public boolean penHasGateBlock = false;
     public double penInteriorOffset = 0.55;
+    // Penned dummy wander centre (Alayna, 2026-12-12: the
+    // chicken kept wedging in the double-gate seam). The
+    // set-down point stays just inside the gate, but the
+    // leash/wander centre sits this far inside the pen and
+    // this far sideways off the seam, so the Penned wander
+    // circle (radius 1.0 in the NPC role) never reaches
+    // the gate plane: depth - radius = 0.8 blocks clear.
+    // Tune depth down if a coop is shallower than ~3
+    // blocks, keeping depth - radius >= 0.8.
+    public double penWanderDepth = 1.8;
+    public double penWanderLateral = 0.35;
     // Rescue prompt/hold radius at the gate. Alayna asked for
     // this a little lower than the 2.0 pen-arrival radius, so
     // the prompt only appears when really at the gate. A new
@@ -1185,7 +1207,7 @@ public final class GameConfig {
     // pen — never inside the gate model. spreadIndex spreads
     // several penned animals sideways along the fence line
     // (0, +0.7, -0.7, +1.4, ...) so they do not stack in one
-    // spot. Without a known gate direction this is just the
+    // seam. Without a known gate direction this is just the
     // coop point (the old behaviour). Null when unset.
     public Vector3d penInteriorPosition(int spreadIndex) {
         return penInteriorPosition(spreadIndex, null);
@@ -1233,6 +1255,28 @@ public final class GameConfig {
                 gate.z() + direction.z() * offset + sideZ * spread);
     }
 
+    // Wander centre for a penned dummy: deeper inside the
+    // pen than the set-down point, on the same side of the
+    // seam, so walking there heads straight into the pen
+    // and wandering never pulls the chicken back into the
+    // double-gate seam. Null without a known gate.
+    public Vector3d penWanderPosition(int spreadIndex) {
+        Vector3d gate = penPosition();
+        Vector3d direction = penInteriorDirection();
+        if (gate == null || direction == null) {
+            return null;
+        }
+        double depth = Math.min(4.0, Math.max(1.2, penWanderDepth));
+        double lateral = Math.min(0.6, Math.max(0.0, penWanderLateral));
+        double spread = spreadOffset(spreadIndex) < 0 ? -lateral : lateral;
+        double sideX = -direction.z();
+        double sideZ = direction.x();
+        return new Vector3d(
+                gate.x() + direction.x() * depth + sideX * spread,
+                gate.y(),
+                gate.z() + direction.z() * depth + sideZ * spread);
+    }
+
     // A point OUTSIDE the pen, in front of the gate — where a
     // rescued dummy chicken runs to. Null without a gate.
     public Vector3d penExteriorPosition(double distance) {
@@ -1260,13 +1304,13 @@ public final class GameConfig {
                 + (position.z() - gate.z()) * direction.z();
     }
 
-    // Sideways spread for the nth penned animal (see above).
+    // Sideways spread for the nth penned animal: alternate
+    // either side of the double-gate seam, never ON it
+    // (Alayna, 2026-12-12: seam set-down wedged chickens
+    // in the gate junction), and bounded inside the wide
+    // opening instead of spreading into the posts.
     static double spreadOffset(int spreadIndex) {
-        if (spreadIndex <= 0) {
-            return 0.0;
-        }
-        double step = ((spreadIndex + 1) / 2) * 0.7;
-        return spreadIndex % 2 == 1 ? step : -step;
+        return spreadIndex % 2 == 0 ? 0.35 : -0.35;
     }
 
     // How many task stations the map should have for this many animals.
@@ -1455,6 +1499,18 @@ public final class GameConfig {
         }
         if (penInteriorOffset > 0.7) {
             penInteriorOffset = 0.7;
+        }
+        if (penWanderDepth < 1.2) {
+            penWanderDepth = 1.2;
+        }
+        if (penWanderDepth > 4.0) {
+            penWanderDepth = 4.0;
+        }
+        if (penWanderLateral < 0.0) {
+            penWanderLateral = 0.0;
+        }
+        if (penWanderLateral > 0.6) {
+            penWanderLateral = 0.6;
         }
         if (taskMaxWorkers < 1) {
             taskMaxWorkers = 1;
