@@ -1,0 +1,5 @@
+{
+  "$Comment": "Deep-dive camera spike (2026-12-14): engine GameModeType composing locked third-person camera + chicken morph on enter, resetting both on exit. Asset path Server/Entity/GameMode/*.json and keys LockedCameraView/EntityEffectId verified in the 0.8.1 JAR (GameModeType codec) and docs.hytale.com/assets/entity/gamemode. Entered only by /haywireinstance start --mode=gamemode; normal matches never touch it.",
+  "LockedCameraView": "ThirdPerson",
+  "EntityEffectId": "Haywire_Chicken"
+}

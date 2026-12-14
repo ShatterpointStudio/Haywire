@@ -23,7 +23,11 @@ import com.shatterpointstudio.haywire.world.InstanceSpike;
 // goes away when instances are wired into real matches.
 //
 //   /haywireinstance status      — template/arrival/copy state
-//   /haywireinstance camera --mode=proven|vtrack|relock|morphfirst|lockmorph|custom|delayed
+//   /haywireinstance camera --mode=<mode> (proven|vtrack|lobbylock|
+//        unlockthenlock|lockaftermove|readygated|gamemode|relock|
+//        morphfirst|lockmorph|custom|delayed)
+//   /haywireinstance cameralock — lock third here (two-step modes)
+//   /haywireinstance microteleport --distance=0|2 — teleport re-sync test
 //   /haywireinstance camerastate — V-tracked view state
 //   /haywireinstance cameracalibrate --view=first|third
 //   /haywireinstance edit        — go build in the template
@@ -44,11 +48,13 @@ public class HaywireInstanceCommand extends AbstractPlayerCommand {
     private final Config<GameConfig> gameConfigFile;
 
     private final RequiredArg<String> actionArg =
-            withRequiredArg("action", "status, camera, camerastate, cameracalibrate, edit, setarrival, start, or return", ArgTypes.STRING);
+            withRequiredArg("action", "status, camera, camerastate, cameracalibrate, cameralock, microteleport, edit, setarrival, start, or return", ArgTypes.STRING);
     // DefaultArg = named --mode=value form (Hytale parses
     // named args that way; a positional value would fail).
     private final DefaultArg<String> modeArg =
-            withDefaultArg("mode", "proven, vtrack, relock, morphfirst, lockmorph, custom, or delayed (for camera)", ArgTypes.STRING, "", "");
+            withDefaultArg("mode", "camera mode (for camera): proven, vtrack, lobbylock, unlockthenlock, lockaftermove, readygated, gamemode, relock, morphfirst, lockmorph, custom, delayed", ArgTypes.STRING, "", "");
+    private final DefaultArg<String> distanceArg =
+            withDefaultArg("distance", "0 or 2 (for microteleport)", ArgTypes.STRING, "", "");
     private final DefaultArg<String> viewArg =
             withDefaultArg("view", "first or third (for cameracalibrate)", ArgTypes.STRING, "", "");
 
@@ -80,6 +86,8 @@ public class HaywireInstanceCommand extends AbstractPlayerCommand {
                     gameConfigFile::save);
             case "camerastate" -> spike.cameraState(playerRef);
             case "cameracalibrate" -> spike.cameraCalibrate(playerRef, context.get(viewArg));
+            case "cameralock" -> spike.cameraLock(playerRef, world);
+            case "microteleport" -> spike.microTeleport(playerRef, world, context.get(distanceArg));
             case "edit" -> spike.edit(playerRef, world);
             case "setarrival" -> spike.setArrival(playerRef, world, gameConfigFile::save);
             case "start" -> spike.start(playerRef, world);
@@ -91,7 +99,9 @@ public class HaywireInstanceCommand extends AbstractPlayerCommand {
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire instance test (operator only) — usage:");
         CommandReplies.reply(context, "  /haywireinstance status      — template, arrival, camera mode, and live copy state");
-        CommandReplies.reply(context, "  /haywireinstance camera --mode=proven|vtrack|relock|morphfirst|lockmorph|custom|delayed — pick the spike camera sequence (custom/delayed failed live)");
+        CommandReplies.reply(context, "  /haywireinstance camera --mode=proven|vtrack|lobbylock|unlockthenlock|lockaftermove|readygated|gamemode|relock|morphfirst|lockmorph|custom|delayed — pick the spike camera sequence (custom/delayed failed live)");
+        CommandReplies.reply(context, "  /haywireinstance cameralock — lock third person here (unlockthenlock/lockaftermove)");
+        CommandReplies.reply(context, "  /haywireinstance microteleport --distance=0|2 — same-world teleport re-sync test after lock");
         CommandReplies.reply(context, "  /haywireinstance camerastate — what V-tracking thinks your view is");
         CommandReplies.reply(context, "  /haywireinstance cameracalibrate --view=first|third — tell V-tracking your current view");
         CommandReplies.reply(context, "  /haywireinstance edit        — load the farm template and go build in it");

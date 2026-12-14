@@ -19,6 +19,7 @@ import com.hypixel.hytale.server.core.modules.entity.component.TransformComponen
 import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.protocol.MovementControllerType;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
+import com.hypixel.hytale.server.core.modules.entity.gamemode.GameModeTypes;
 import com.hypixel.hytale.server.core.modules.interaction.Interactions;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
@@ -3515,6 +3516,107 @@ public final class WorldBridge implements MatchListener {
         if (playerRef != null) {
             forceThirdPersonCamera(playerRef, playerId);
         }
+    }
+
+    // Deep-dive unlockthenlock: UNLOCKED third person AFTER
+    // transfer+morph. Same packet as the lobby prime, sent in
+    // the farm — tests whether an unlocked view change after
+    // arrival anchors, before cameralock locks it in place.
+    public void spikeUnlockedThirdCamera(String playerId) {
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef != null) {
+            primeThirdPersonCamera(playerRef, playerId);
+            log.accept("Haywire spike: camera unlockthenlock — unlocked third person in the copy.");
+        }
+    }
+
+    // Deep-dive gamemode: engine GameModeType asset
+    // Haywire_AnimalCamera (LockedCameraView ThirdPerson +
+    // EntityEffectId Haywire_Chicken, schema verified in the
+    // 0.8.1 JAR + docs.hytale.com/assets/entity/gamemode).
+    // The ENGINE composes morph+camera on enter and resets
+    // both on exit — the likely official-minigame path.
+    public static final String SPIKE_GAMEMODE_ID = "Haywire_AnimalCamera";
+
+    public void spikeEnterGameMode(String playerId) {
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) return;
+        Universe universe = Universe.get();
+        World world = universe == null ? null : universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) return;
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                Store<EntityStore> store = ref != null && ref.isValid() ? ref.getStore() : null;
+                if (store == null) return;
+                boolean entered = GameModeTypes.enter(ref, store, SPIKE_GAMEMODE_ID);
+                if (entered) {
+                    cameraTracker.markLocked(playerId);
+                    morphTracker.markMorphed(playerId);
+                }
+                log.accept("Haywire spike: camera gamemode — enter " + SPIKE_GAMEMODE_ID
+                        + " for " + playerRef.getUsername() + " -> " + entered + ".");
+            } catch (RuntimeException error) {
+                log.accept("Haywire spike: gamemode enter failed for "
+                        + playerRef.getUsername() + ": " + error);
+            }
+        });
+    }
+
+    public void spikeExitGameMode(String playerId) {
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) return;
+        Universe universe = Universe.get();
+        World world = universe == null ? null : universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) return;
+        world.execute(() -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                Store<EntityStore> store = ref != null && ref.isValid() ? ref.getStore() : null;
+                if (store == null) return;
+                boolean exited = GameModeTypes.exit(ref, store);
+                log.accept("Haywire spike: camera gamemode — exit for "
+                        + playerRef.getUsername() + " -> " + exited + ".");
+            } catch (RuntimeException error) {
+                log.accept("Haywire spike: gamemode exit failed for "
+                        + playerRef.getUsername() + ": " + error);
+            }
+        });
+    }
+
+    // Deep-dive microteleport: same-world teleport to the
+    // current position (distance 0) or 2 blocks along facing,
+    // rotation preserved exactly (Teleport.createExact).
+    // Tests whether a teleport re-sync unfreezes an anchored
+    // outline after lock. Returns a chat-ready description.
+    public String spikeMicroTeleport(String playerId, double distance) {
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) return "player offline";
+        Universe universe = Universe.get();
+        World world = universe == null ? null : universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) return "no world";
+        org.joml.Vector3d pos = playerRef.getTransform().getPosition();
+        Rotation3f body = playerRef.getTransform().getRotation();
+        Rotation3f head = playerRef.getHeadRotation();
+        double yaw = head != null ? head.yaw() : body.yaw();
+        // Engine facing: yaw 0 faces -z, x = -sin(yaw) (see
+        // AimMath fix, live 2026-12-11).
+        org.joml.Vector3d target = new org.joml.Vector3d(
+                pos.x() - Math.sin(yaw) * distance, pos.y(),
+                pos.z() - Math.cos(yaw) * distance);
+        world.execute(() -> {
+            Ref<EntityStore> ref = playerRef.getReference();
+            Store<EntityStore> store = ref != null && ref.isValid() ? ref.getStore() : null;
+            if (store != null) {
+                store.addComponent(ref, Teleport.getComponentType(),
+                        Teleport.createExact(target, body, head));
+            }
+        });
+        String desc = "microteleport " + distance + " block(s) from ("
+                + Math.round(pos.x() * 10) / 10.0 + ", " + Math.round(pos.y() * 10) / 10.0
+                + ", " + Math.round(pos.z() * 10) / 10.0 + ") yaw " + yaw;
+        log.accept("Haywire spike: " + desc + " for " + playerRef.getUsername() + ".");
+        return desc;
     }
 
     // vtrack restore: explicitly hand back the tracked

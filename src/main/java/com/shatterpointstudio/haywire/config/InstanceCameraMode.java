@@ -31,6 +31,20 @@ package com.shatterpointstudio.haywire.config;
 //              part of the anchoring.
 //   LOCKMORPH  Diagnostic: transfer, lock third person,
 //              then morph. Tests lock-before-model-swap.
+//   LOBBYLOCK  Deep-dive: lock third in the LOBBY, no
+//              transfer/morph, walk and check. Isolates
+//              whether lock alone anchors targeting.
+//   UNLOCKTHENLOCK Transfer, morph, UNLOCKED third, walk/
+//              check, then /haywireinstance cameralock.
+//   LOCKAFTERMOVE  Transfer, morph, no camera, walk 20,
+//              then cameralock. Anchor at lock spot or
+//              arrival tells us when the snapshot happens.
+//   READYGATED Transfer, wait PlayerReadyEvent, morph,
+//              settle, lock. Tests join-handshake race vs
+//              fixed 500/1000ms delays.
+//   GAMEMODE   Engine GameModeType Haywire_AnimalCamera
+//              (LockedCameraView + morph effect) entered
+//              after arrival, exited on return.
 //   CUSTOM     FAILED LIVE 2026-12-14 (anchored outlines).
 //              Mode A overlay, kept for comparison only.
 //   DELAYED    FAILED LIVE 2026-12-14 (anchored outlines).
@@ -46,6 +60,11 @@ public enum InstanceCameraMode {
     RELOCK("relock", "diagnostic: locked prime, transfer, morph, unlock, relock"),
     MORPHFIRST("morphfirst", "diagnostic: morph in lobby, then unlocked prime"),
     LOCKMORPH("lockmorph", "diagnostic: transfer, lock, then morph"),
+    LOBBYLOCK("lobbylock", "deep-dive: lock third in lobby, no transfer/morph, walk and check"),
+    UNLOCKTHENLOCK("unlockthenlock", "deep-dive: transfer, morph, unlocked third, then cameralock"),
+    LOCKAFTERMOVE("lockaftermove", "deep-dive: transfer, morph, walk 20 blocks, then cameralock"),
+    READYGATED("readygated", "deep-dive: morph+lock gated on PlayerReadyEvent, not fixed delays"),
+    GAMEMODE("gamemode", "deep-dive: engine GameModeType locked camera + morph after arrival"),
     CUSTOM("custom", "Mode A custom overlay — FAILED LIVE 2026-12-14, comparison only"),
     DELAYED("delayed", "Mode B delayed lock — FAILED LIVE 2026-12-14, comparison only");
 
@@ -70,7 +89,10 @@ public enum InstanceCameraMode {
     // explicit first person.
     public boolean usesCustomReset() {
         return this == CUSTOM || this == DELAYED
-                || this == RELOCK || this == LOCKMORPH;
+                || this == RELOCK || this == LOCKMORPH
+                || this == LOBBYLOCK || this == UNLOCKTHENLOCK
+                || this == LOCKAFTERMOVE || this == READYGATED
+                || this == GAMEMODE;
     }
 
     // Modes that failed live and must never be a default.
@@ -107,6 +129,21 @@ public enum InstanceCameraMode {
             }
             case "lockmorph" -> {
                 return LOCKMORPH;
+            }
+            case "lobbylock" -> {
+                return LOBBYLOCK;
+            }
+            case "unlockthenlock" -> {
+                return UNLOCKTHENLOCK;
+            }
+            case "lockaftermove" -> {
+                return LOCKAFTERMOVE;
+            }
+            case "readygated" -> {
+                return READYGATED;
+            }
+            case "gamemode" -> {
+                return GAMEMODE;
             }
             case "custom", "a" -> {
                 return CUSTOM;

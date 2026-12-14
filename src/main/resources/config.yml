@@ -284,6 +284,8 @@ instance_camera_locked_prime: false
 # Camera mode for the instance test only (not normal matches):
 # "proven"     = unlocked prime in the lobby, first-person return.
 # "vtrack"     = proven, but return restores your V-tracked view.
+# "lobbylock" / "unlockthenlock" / "lockaftermove" / "readygated" /
+# "gamemode" = deep-dive native-fix spikes (2026-12-14).
 # "relock" / "morphfirst" / "lockmorph" = diagnostics.
 # "custom" / "delayed" FAILED live 2026-12-14 (anchored outlines);
 # comparison only. A saved custom/delayed migrates to proven once.

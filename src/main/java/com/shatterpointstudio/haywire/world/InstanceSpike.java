@@ -91,6 +91,12 @@ public final class InstanceSpike {
     // V-tracked view captured at start, before any prime —
     // vtrack restores exactly this on return.
     private CameraViewTracker.View spikeCapturedView = CameraViewTracker.View.UNKNOWN;
+    // Deep-dive lobbylock: locked third in the lobby, no copy.
+    private boolean lobbyLockActive;
+    // Deep-dive readygated: waiting for PlayerReadyEvent in
+    // the copy before morph+lock (timeout fallback in start).
+    private boolean readyPending;
+    private long readyWaitStartedMillis;
 
     public InstanceSpike(HaywireGame game, GameConfig config,
                          WorldBridge worldBridge, Consumer<String> log) {
@@ -129,7 +135,7 @@ public final class InstanceSpike {
                 + WorldIdentity.describe(WorldIdentity.of(world, config), config) + ".");
         chat(playerRef, "  camera mode: " + config.instanceCameraMode().configValue()
                 + " — " + config.instanceCameraMode().description()
-                + ". Change with /haywireinstance camera --mode=proven|vtrack|relock|morphfirst|lockmorph|custom|delayed");
+                + ". Change with /haywireinstance camera --mode=<mode> (proven|vtrack|lobbylock|unlockthenlock|lockaftermove|readygated|gamemode|relock|morphfirst|lockmorph|custom|delayed)");
         chat(playerRef, "  " + worldBridge.cameraStateDescribe(playerRef.getUuid().toString())
                 + " (/haywireinstance camerastate, cameracalibrate --view=first|third)");
         chat(playerRef, "  template layout: animal spawn " + (config.templateAnimalSpawnSet ? "set" : "NOT SET")
@@ -159,7 +165,7 @@ public final class InstanceSpike {
                 : " (live copy of template '" + instance.getInstanceName() + "')";
     }
 
-    // /haywireinstance camera --mode=proven|vtrack|relock|morphfirst|lockmorph|custom|delayed
+    // /haywireinstance camera --mode=<mode> (see InstanceCameraMode)
     // Pick which camera sequence the next spike start uses.
     // Saved to config.json so it survives restart; refused
     // while a spike is live so a run never changes meaning
@@ -169,8 +175,9 @@ public final class InstanceSpike {
         InstanceCameraMode mode = InstanceCameraMode.parseStrict(value);
         if (mode == null) {
             chat(playerRef, "Haywire: unknown camera mode '" + value
-                    + "'. Use --mode=proven, vtrack, relock, morphfirst, lockmorph, "
-                    + "custom or delayed (last two FAILED live, comparison only). "
+                    + "'. Use --mode=proven, vtrack, lobbylock, unlockthenlock, "
+                    + "lockaftermove, readygated, gamemode, relock, morphfirst, "
+                    + "lockmorph, custom or delayed (last two FAILED live). "
                     + "Nothing was changed.");
             return;
         }
@@ -324,6 +331,23 @@ public final class InstanceSpike {
         if (game.getState() != GameState.LOBBY) {
             failStart(playerRef, playerId, "a match is running (" + game.getState()
                     + ") — the spike only runs from the lobby so it can never disturb a match.");
+            return;
+        }
+        if (spikeCameraMode == InstanceCameraMode.LOBBYLOCK) {
+            // Deep-dive: lock third HERE, no copy/transfer/morph.
+            if (WorldIdentity.of(world, config) != WorldIdentity.Kind.LOBBY) {
+                failStart(playerRef, playerId, "lobbylock only works in the lobby.");
+                return;
+            }
+            synchronized (this) { lobbyLockActive = true; }
+            worldBridge.spikeLockCamera(playerId);
+            org.joml.Vector3d at = playerRef.getTransform().getPosition();
+            log.accept("Haywire spike: camera lobbylock — locked third in lobby at ("
+                    + at.x() + ", " + at.y() + ", " + at.z() + ") for " + playerRef.getUsername() + ".");
+            chat(playerRef, "Haywire spike: camera lobbylock — third person LOCKED here in the lobby, "
+                    + "no transfer, no morph. Walk 10+ blocks, turn 180, check outline/break/place. "
+                    + "Anchored at this spot = lock alone anchors targeting. "
+                    + "Unlock with /haywireinstance return.");
             return;
         }
         World lobbyWorld = WorldBridge.resolveLobbyWorld(config, log);
@@ -535,6 +559,74 @@ public final class InstanceSpike {
                         });
                     });
                 }
+                case UNLOCKTHENLOCK, LOCKAFTERMOVE -> {
+                    // Deep-dive two-step: transfer + morph, then
+                    // (unlockthenlock) unlocked third or
+                    // (lockaftermove) no camera at all. Operator
+                    // walks/checks, then cameralock locks in place.
+                    chat(playerRef, "Haywire spike: copy ready. Camera " + mode.configValue()
+                            + ": transferring in your current view, morphing"
+                            + (mode == InstanceCameraMode.UNLOCKTHENLOCK
+                                    ? ", then UNLOCKED third person…" : ", no camera change…"));
+                    transferIn(playerRef, playerId, copy, arrival);
+                    delayed(500, playerId, copy, () -> {
+                        worldBridge.spikeMorphNoLock(playerId);
+                        delayed(500, playerId, copy, () -> {
+                            if (mode == InstanceCameraMode.UNLOCKTHENLOCK) {
+                                worldBridge.spikeUnlockedThirdCamera(playerId);
+                                chat(playerRef, "Haywire spike: unlocked third person in the copy. "
+                                        + "Walk 10+ blocks, turn 180, check outline NOW (unlocked), "
+                                        + "then /haywireinstance cameralock and check again (locked).");
+                            } else {
+                                chat(playerRef, "Haywire spike: chicken, camera untouched. "
+                                        + "Walk 20 blocks, turn 180, then /haywireinstance cameralock. "
+                                        + "Anchor at lock spot vs arrival tells us when the snapshot happens.");
+                            }
+                        });
+                    });
+                }
+                case READYGATED -> {
+                    // Deep-dive: morph+lock wait for the client's
+                    // PlayerReadyEvent in the copy (join handshake
+                    // done), not fixed delays. 10s timeout fallback.
+                    chat(playerRef, "Haywire spike: copy ready. Camera readygated: transferring, "
+                            + "morph+lock wait for PlayerReadyEvent…");
+                    synchronized (this) {
+                        readyPending = true;
+                        readyWaitStartedMillis = System.currentTimeMillis();
+                    }
+                    transferIn(playerRef, playerId, copy, arrival);
+                    delayed(10000, playerId, copy, () -> {
+                        boolean still;
+                        synchronized (this) { still = readyPending; readyPending = false; }
+                        if (still) {
+                            log.accept("Haywire spike: camera readygated — PlayerReadyEvent "
+                                    + "did not arrive in 10s, falling back to morph+lock now.");
+                            chat(playerRef, "Haywire spike: readygated timed out waiting for "
+                                    + "PlayerReadyEvent — morphing+locking now (fallback).");
+                            worldBridge.spikeMorphNoLock(playerId);
+                            delayed(500, playerId, copy, () -> {
+                                worldBridge.spikeLockCamera(playerId);
+                                chatChicken(playerRef);
+                            });
+                        }
+                    });
+                }
+                case GAMEMODE -> {
+                    // Deep-dive: engine GameModeType composes
+                    // morph + locked camera after arrival.
+                    chat(playerRef, "Haywire spike: copy ready. Camera gamemode: transferring, "
+                            + "then engine GameModeType " + WorldBridge.SPIKE_GAMEMODE_ID + "…");
+                    transferIn(playerRef, playerId, copy, arrival);
+                    delayed(500, playerId, copy, () -> {
+                        worldBridge.spikeEnterGameMode(playerId);
+                        delayed(500, playerId, copy, () -> chatChicken(playerRef));
+                    });
+                }
+                case LOBBYLOCK -> {
+                    // Unreachable: lobbylock never spawns a copy.
+                    failStart(playerRef, playerId, "lobbylock does not spawn a copy.");
+                }
                 case CUSTOM, DELAYED -> {
                     // FAILED LIVE 2026-12-14, comparison only:
                     // no prime, transfer, morph, settle, camera.
@@ -608,6 +700,81 @@ public final class InstanceSpike {
         });
     }
 
+    // /haywireinstance cameralock — deep-dive two-step modes:
+    // lock third person HERE, wherever the operator now stands.
+    public void cameraLock(PlayerRef playerRef, World world) {
+        String playerId = playerRef.getUuid().toString();
+        synchronized (this) {
+            if (spikeWorld == null || !playerId.equals(spikePlayerId)) {
+                chat(playerRef, "Haywire: cameralock only works inside a live spike copy "
+                        + "(unlockthenlock / lockaftermove). Nothing changed.");
+                return;
+            }
+        }
+        org.joml.Vector3d at = playerRef.getTransform().getPosition();
+        worldBridge.spikeLockCamera(playerId);
+        log.accept("Haywire spike: cameralock at (" + at.x() + ", " + at.y() + ", " + at.z()
+                + ") mode " + spikeCameraMode.configValue() + " for " + playerRef.getUsername() + ".");
+        chat(playerRef, "Haywire spike: third person LOCKED here. Walk away, turn 180, "
+                + "check outline/break/place — anchored here, at arrival, or correct?");
+    }
+
+    // /haywireinstance microteleport --distance=0|2 — same-world
+    // teleport re-sync test after lock (any spike mode).
+    public void microTeleport(PlayerRef playerRef, World world, String distanceValue) {
+        String playerId = playerRef.getUuid().toString();
+        double distance;
+        try {
+            distance = Double.parseDouble(distanceValue == null ? "" : distanceValue.trim());
+        } catch (NumberFormatException bad) {
+            chat(playerRef, "Haywire: use /haywireinstance microteleport --distance=0 or --distance=2.");
+            return;
+        }
+        if (distance != 0 && distance != 2) {
+            chat(playerRef, "Haywire: microteleport distance must be 0 or 2. Nothing changed.");
+            return;
+        }
+        synchronized (this) {
+            if (spikeWorld == null || !playerId.equals(spikePlayerId)) {
+                chat(playerRef, "Haywire: microteleport only works inside a live spike copy.");
+                return;
+            }
+        }
+        String desc = worldBridge.spikeMicroTeleport(playerId, distance);
+        chat(playerRef, "Haywire spike: " + desc + ". Check the outline now — unfrozen or still anchored?");
+    }
+
+    // PlayerReadyEvent hook (registered in HaywirePlugin):
+    // readygated morph+lock fire here, in the destination
+    // world, once the client says it is ready.
+    public void onPlayerReady(String playerId, java.util.UUID worldUuid) {
+        World copy;
+        synchronized (this) {
+            if (!readyPending || spikeWorld == null || !playerId.equals(spikePlayerId)) {
+                return;
+            }
+            copy = spikeWorld;
+        }
+        if (worldUuid == null || !worldUuid.equals(copy.getWorldConfig().getUuid())) {
+            log.accept("Haywire spike: readygated ignoring PlayerReadyEvent in another world.");
+            return;
+        }
+        synchronized (this) { readyPending = false; }
+        long waited = System.currentTimeMillis() - readyWaitStartedMillis;
+        log.accept("Haywire spike: camera readygated — PlayerReadyEvent in copy after "
+                + waited + "ms; morphing, settle 500ms, locking.");
+        worldBridge.spikeMorphNoLock(playerId);
+        delayed(500, playerId, copy, () -> {
+            worldBridge.spikeLockCamera(playerId);
+            Universe universe = Universe.get();
+            PlayerRef current = universe == null ? null
+                    : universe.getPlayer(java.util.UUID.fromString(playerId));
+            if (current != null) {
+                chatChicken(current);
+            }
+        });
+    }
+
     // /haywireinstance return — unmorph + first person, Haywire
     // lobby return teleport, then remove the copy once empty.
     // Also the way back from the template EDIT world (no copy to
@@ -620,6 +787,20 @@ public final class InstanceSpike {
         }
         InstanceWorldConfig instance = InstanceWorldConfig.get(world.getWorldConfig());
         boolean inEdit = instance != null && instance.isEditMode();
+        boolean lobbyLock;
+        synchronized (this) { lobbyLock = lobbyLockActive; }
+        if (lobbyLock && copy == null) {
+            synchronized (this) {
+                lobbyLockActive = false;
+                spikeBusy = false;
+                spikePlayerId = null;
+            }
+            worldBridge.spikeUnlockCamera(playerId);
+            log.accept("Haywire spike: camera lobbylock — unlocked via return for "
+                    + playerRef.getUsername() + ".");
+            chat(playerRef, "Haywire spike: lobbylock unlocked (Custom reset — check your view).");
+            return;
+        }
         if (copy == null && !inEdit) {
             chat(playerRef, "Haywire: no spike copy is live and you are not in a template edit world — nothing to return from.");
             return;
@@ -641,6 +822,11 @@ public final class InstanceSpike {
             mode = spikeCameraMode;
         }
         boolean restoreCustom = copy != null && mode.usesCustomReset();
+        synchronized (this) { readyPending = false; }
+        if (copy != null && mode == InstanceCameraMode.GAMEMODE) {
+            // Engine exit removes morph effect + camera lock.
+            worldBridge.spikeExitGameMode(playerId);
+        }
         worldBridge.spikeUnmorph(playerId, restoreCustom);
         CameraViewTracker.View captured;
         synchronized (this) {
@@ -722,6 +908,8 @@ public final class InstanceSpike {
         synchronized (this) {
             spikeBusy = false;
             spikePlayerId = null;
+            lobbyLockActive = false;
+            readyPending = false;
         }
         // If a prime/camera already landed, hand it back the
         // same way this run's mode would have. Before any
@@ -730,6 +918,9 @@ public final class InstanceSpike {
         InstanceCameraMode mode;
         synchronized (this) {
             mode = spikeCameraMode;
+        }
+        if (mode == InstanceCameraMode.GAMEMODE) {
+            worldBridge.spikeExitGameMode(playerId);
         }
         worldBridge.spikeUnmorph(playerId, mode.usesCustomReset());
         log.accept("Haywire spike: start refused/failed for " + playerRef.getUsername() + " — " + reason);

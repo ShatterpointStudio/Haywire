@@ -1,6 +1,7 @@
 package com.shatterpointstudio.haywire;
 
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
+import com.hypixel.hytale.server.core.event.events.player.PlayerReadyEvent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.util.Config;
@@ -410,6 +411,30 @@ public class HaywirePlugin extends JavaPlugin {
         // /haywireinstance camerastate answer it live.
         registerInputAction(PlayerInputActionEvent.Started.class,
                 "Haywire_CameraWatch", worldBridge::onHaywireCameraWatch);
+
+        // Deep-dive readygated camera spike: morph+lock wait
+        // for the client's PlayerReadyEvent in the destination
+        // world instead of fixed delays. The spike ignores the
+        // event unless a readygated run is waiting for it.
+        // NOTE: no join camera forcing here — Alayna held that
+        // until vtrack is chosen as the final path.
+        getEventRegistry().registerGlobal(PlayerReadyEvent.class, event -> {
+            try {
+                if (instanceSpike != null && event.getPlayerRef() != null
+                        && event.getPlayerRef().isValid()
+                        && event.getPlayerRef().getStore() != null) {
+                    com.hypixel.hytale.server.core.universe.PlayerRef readyRef =
+                            event.getPlayerRef().getStore().getComponent(event.getPlayerRef(),
+                                    com.hypixel.hytale.server.core.universe.PlayerRef.getComponentType());
+                    if (readyRef != null) {
+                        instanceSpike.onPlayerReady(readyRef.getUuid().toString(),
+                                readyRef.getWorldUuid());
+                    }
+                }
+            } catch (RuntimeException error) {
+                logInfo("Haywire spike: PlayerReadyEvent hook failed: " + error);
+            }
+        });
 
         registerInputAction(PlayerInputActionEvent.Started.class,
                 "Haywire_Pickup", worldBridge::onHaywirePickup);

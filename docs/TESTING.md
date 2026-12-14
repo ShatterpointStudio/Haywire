@@ -15,7 +15,48 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
-## Retest: V-tracking + camera diagnostics (2026-12-14)
+## Retest: deep-dive camera spike (2026-12-14)
+
+V-tracking works and vtrack restores third (live). Relock and
+lockmorph anchored; morphfirst targeting worked, no restore.
+Native-fix hunt continues; join camera forcing is HELD until
+vtrack is chosen. Ordered by information per test — each from
+first person unless said, targeting = outline/break/place/F
+prompt exactly at crosshair far from arrival/lock spot:
+
+1. **lobbylock:** `/haywireinstance camera --mode=lobbylock`,
+   `/haywireinstance start` (locks third in the lobby, no
+   transfer/morph). Walk 10+ blocks, turn 180°, check outline.
+   Anchored at the lock spot = lock alone anchors targeting.
+   `/haywireinstance return` unlocks; check your view.
+2. **unlockthenlock:** `--mode=unlockthenlock`, start. In the
+   copy you are a chicken in UNLOCKED third: walk/check first,
+   then `/haywireinstance cameralock`, walk/check again.
+   Return, check view.
+3. **lockaftermove:** `--mode=lockaftermove`, start. Chicken,
+   camera untouched: walk 20 blocks, turn 180°,
+   `/haywireinstance cameralock`, walk/check. Anchored at lock
+   spot vs arrival is the tell. Return, check view.
+4. **readygated:** `--mode=readygated`, start. Morph+lock wait
+   for PlayerReadyEvent (log line gives the wait; 10s timeout
+   fallback says so in chat). Walk/check, return, check view.
+5. **microteleport:** `--mode=delayed`, start (known anchored).
+   `/haywireinstance microteleport --distance=0`, check outline;
+   then `--distance=2`, check again. Return.
+6. **gamemode:** `--mode=gamemode`, start. Engine GameModeType
+   applies morph + locked camera after arrival. Walk/check,
+   return (engine exit should unmorph + restore view), check.
+   ForcePerspective was NOT built: no clean server-side trigger
+   verified in 0.8.1 (interaction-chain only) — skipped, not faked.
+   Custom chicken model deferred.
+7. **Sanity + regression:** `--mode=vtrack` start/return restore;
+   `--mode=proven` start/return; normal dummy match end to end
+   (`/haywiredummy add --role=animal --count=3`, `/haywireskip`,
+   task, grab/pen, return), second match.
+
+Report per mode: targeting clean or anchored (where), return view.
+
+## Retest: V-tracking + camera diagnostics (2026-12-14) — done live, superseded above
 
 Modes A/B FAILED live: outlines anchored at the teleport
 location, facing-dependent. Only the unlocked prime targets
