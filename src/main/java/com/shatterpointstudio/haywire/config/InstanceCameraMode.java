@@ -2,31 +2,52 @@ package com.shatterpointstudio.haywire.config;
 
 // InstanceCameraMode — camera sequence for the instance spike.
 // ============================================================
-// BEGINNER NOTE: three ways to put the spike chicken into
-// third person, so Alayna can compare them live (2026-12-14).
-// Normal matches always use PROVEN; only /haywireinstance
+// BEGINNER NOTE: ways to put the spike chicken into third
+// person, so Alayna can compare them live. Normal matches
+// always use the proven sequence; only /haywireinstance
 // start reads this mode.
 //
-//   CUSTOM  (Mode A) No prime. Transfer in whatever view you
-//           queued in, morph, then a locked Custom camera
-//           overlay replicating third person. Return releases
-//           the overlay (Custom, false, null — vanilla's own
-//           reset), which should restore the queued view.
-//   DELAYED (Mode B) No prime. Transfer, morph, then lock
-//           vanilla ThirdPerson in the farm. Return releases
-//           with the same Custom reset.
-//   PROVEN          Unlocked third-person prime in the lobby,
-//           settle, transfer, morph + lock, explicit first
-//           person on return. Targeting proven live
-//           2026-12-12/13; queued third-person view is lost.
+// PROVEN LIVE: only the unlocked prime keeps vanilla
+// targeting anchored to the crosshair. Every camera change
+// made AFTER the teleport anchored outlines at the arrival
+// point instead (locked prime 2026-12-13; Mode A custom
+// overlay and Mode B delayed lock 2026-12-14). The failed
+// modes stay selectable for comparison, labelled as failed.
 //
-// The old locked-prime experiment is gone: it anchored
-// targeting at the wrong spot even across a world transfer
-// (live 2026-12-13) and must never come back.
+//   PROVEN     Unlocked prime in lobby, settle, transfer,
+//              morph + lock, explicit first-person return.
+//              Targeting proven; queued third view is lost.
+//   VTRACK     Proven sequence, but return restores the
+//              V-tracked pre-start view explicitly (see
+//              CameraViewTracker). Targeting proven; restore
+//              accuracy is the experiment.
+//   RELOCK     Diagnostic: locked prime, transfer, morph,
+//              Custom reset (unlock), settle, vanilla lock.
+//              Tests whether an unlock/relock after arrival
+//              re-anchors targeting correctly.
+//   MORPHFIRST Diagnostic: morph in the lobby first, then
+//              unlocked prime, settle, transfer, lock.
+//              Tests whether model eye-height swap order is
+//              part of the anchoring.
+//   LOCKMORPH  Diagnostic: transfer, lock third person,
+//              then morph. Tests lock-before-model-swap.
+//   CUSTOM     FAILED LIVE 2026-12-14 (anchored outlines).
+//              Mode A overlay, kept for comparison only.
+//   DELAYED    FAILED LIVE 2026-12-14 (anchored outlines).
+//              Mode B delayed lock, comparison only.
+//
+// Default is PROVEN. A saved custom/delayed from the A/B
+// test migrates to proven once (GameConfig clamp), so the
+// spike never silently starts in a known-broken mode; the
+// modes can still be picked by hand afterwards.
 public enum InstanceCameraMode {
-    CUSTOM("custom", "Mode A custom overlay (no prime, Custom reset on return)"),
-    DELAYED("delayed", "Mode B delayed vanilla lock (no prime, Custom reset on return)"),
-    PROVEN("proven", "proven unlocked prime + first-person return");
+    PROVEN("proven", "proven unlocked prime + first-person return"),
+    VTRACK("vtrack", "proven prime + V-tracked view restore on return"),
+    RELOCK("relock", "diagnostic: locked prime, transfer, morph, unlock, relock"),
+    MORPHFIRST("morphfirst", "diagnostic: morph in lobby, then unlocked prime"),
+    LOCKMORPH("lockmorph", "diagnostic: transfer, lock, then morph"),
+    CUSTOM("custom", "Mode A custom overlay — FAILED LIVE 2026-12-14, comparison only"),
+    DELAYED("delayed", "Mode B delayed lock — FAILED LIVE 2026-12-14, comparison only");
 
     private final String configValue;
     private final String description;
@@ -44,14 +65,27 @@ public enum InstanceCameraMode {
         return description;
     }
 
+    // Modes whose return releases the camera with vanilla's
+    // Custom reset (queued view should restore) instead of
+    // explicit first person.
+    public boolean usesCustomReset() {
+        return this == CUSTOM || this == DELAYED
+                || this == RELOCK || this == LOCKMORPH;
+    }
+
+    // Modes that failed live and must never be a default.
+    public boolean failedLive() {
+        return this == CUSTOM || this == DELAYED;
+    }
+
     // Parse a config/command value. Unknown or blank values
-    // fall back to CUSTOM (the default test mode) rather than
-    // failing — a typo in config.json must never break boot.
-    // parseStrict below is for the command, where a typo
+    // fall back to PROVEN rather than failing — a typo in
+    // config.json must never break boot or pick a broken
+    // sequence. parseStrict is for the command, where a typo
     // should be told to the operator instead.
     public static InstanceCameraMode parse(String value) {
         InstanceCameraMode parsed = parseStrict(value);
-        return parsed == null ? CUSTOM : parsed;
+        return parsed == null ? PROVEN : parsed;
     }
 
     public static InstanceCameraMode parseStrict(String value) {
@@ -59,14 +93,26 @@ public enum InstanceCameraMode {
             return null;
         }
         switch (value.trim().toLowerCase()) {
+            case "proven" -> {
+                return PROVEN;
+            }
+            case "vtrack" -> {
+                return VTRACK;
+            }
+            case "relock" -> {
+                return RELOCK;
+            }
+            case "morphfirst" -> {
+                return MORPHFIRST;
+            }
+            case "lockmorph" -> {
+                return LOCKMORPH;
+            }
             case "custom", "a" -> {
                 return CUSTOM;
             }
             case "delayed", "b" -> {
                 return DELAYED;
-            }
-            case "proven" -> {
-                return PROVEN;
             }
             default -> {
                 return null;

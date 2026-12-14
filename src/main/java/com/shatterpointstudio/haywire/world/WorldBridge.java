@@ -42,6 +42,7 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.config.InstanceCameraMode;
 import com.shatterpointstudio.haywire.game.AimMath;
 import com.shatterpointstudio.haywire.game.CameraTracker;
+import com.shatterpointstudio.haywire.game.CameraViewTracker;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
@@ -395,6 +396,13 @@ public final class WorldBridge implements MatchListener {
     // it, and a failed camera send must never claim a lock that
     // never happened.
     private final CameraTracker cameraTracker = new CameraTracker();
+
+    // V-parity view tracking (CameraViewTracker): hears V via
+    // the Haywire_CameraWatch input action and infers each
+    // player's view, since no packet reports it. Spike
+    // experiment first (vtrack restore); logging is capped.
+    private final CameraViewTracker cameraViewTracker = new CameraViewTracker();
+    private int cameraWatchLogged;
 
     // Have we already warned that the morph effect asset is
     // missing? A bad or missing effect must log ONCE (like a bad
@@ -2321,6 +2329,44 @@ public final class WorldBridge implements MatchListener {
         pressForPlayer(event.getPlayerRefComponent(), false);
     }
 
+    // The Haywire_CameraWatch input action fired: the player
+    // pressed V (or their rebound key). EXPERIMENT: does this
+    // fire AND the vanilla view toggle still happen, or does
+    // declaring the action shadow the toggle? Live test
+    // answers it — every press is logged (capped) with the
+    // tracked view after it, and /haywireinstance camerastate
+    // shows the same in chat. V while Haywire locks the
+    // camera must not flip parity (vanilla ignores it then).
+    public void onHaywireCameraWatch(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) {
+            return;
+        }
+        PlayerRef playerRef = event.getPlayerRefComponent();
+        String playerId = playerRef.getUuid().toString();
+        boolean locked = cameraTracker.isLocked(playerId);
+        CameraViewTracker.View after = cameraViewTracker.onVPressed(
+                playerId, locked, System.currentTimeMillis());
+        if (cameraWatchLogged < 50) {
+            cameraWatchLogged++;
+            log.accept("Haywire camera watch: " + playerRef.getUsername()
+                    + " pressed V (locked by Haywire: " + locked
+                    + ") — tracked view now " + after.description() + ".");
+        }
+    }
+
+    public CameraViewTracker.View trackedCameraView(String playerId) {
+        return cameraViewTracker.view(playerId);
+    }
+
+    public String cameraStateDescribe(String playerId) {
+        return cameraViewTracker.describe(playerId,
+                cameraTracker.isLocked(playerId), System.currentTimeMillis());
+    }
+
+    public void calibrateCameraView(String playerId, boolean thirdPerson) {
+        cameraViewTracker.calibrate(playerId, thirdPerson);
+    }
+
     // The Haywire_Pickup input action fired: the farmer
     // pressed Q. Same look-at grab as left-click (below).
     public void onHaywirePickup(PlayerInputActionEvent.Started event) {
@@ -3425,7 +3471,73 @@ public final class WorldBridge implements MatchListener {
     }
 
     public void spikeMorph(String playerId, InstanceCameraMode mode) {
-        morphAnimal(playerId, mode == InstanceCameraMode.PROVEN);
+        // Proven/vtrack lock right after the morph (view does
+        // not change). Diagnostics and failed modes manage
+        // their camera separately, so no lock here.
+        morphAnimal(playerId, mode == InstanceCameraMode.PROVEN
+                || mode == InstanceCameraMode.VTRACK);
+    }
+
+    // Morph with no camera lock at all (morphfirst: morph in
+    // the lobby before the prime; lockmorph: morph after lock).
+    public void spikeMorphNoLock(String playerId) {
+        morphAnimal(playerId, false);
+    }
+
+    // Diagnostic relock, step 1: LOCKED prime in the lobby.
+    // This alone anchored targeting live — the experiment is
+    // whether the unlock/relock after arrival repairs it.
+    public void spikeLockedPrimeCamera(PlayerRef playerRef, String playerId) {
+        forceThirdPersonCamera(playerRef, playerId);
+        log.accept("Haywire spike: camera relock — locked prime in the lobby.");
+    }
+
+    // Diagnostic relock, step 2: release with vanilla's
+    // Custom reset after morph, settle, then spikeLockCamera.
+    public void spikeUnlockCamera(String playerId) {
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) {
+            return;
+        }
+        try {
+            playerRef.getPacketHandler().writeNoCache(
+                    new SetServerCamera(ClientCameraView.Custom, false, null));
+            cameraTracker.markUnlocked(playerId);
+            log.accept("Haywire spike: camera relock — Custom reset (unlock) after morph.");
+        } catch (RuntimeException error) {
+            log.accept("Haywire spike: relock unlock failed for "
+                    + playerRef.getUsername() + ": " + error);
+        }
+    }
+
+    public void spikeLockCamera(String playerId) {
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef != null) {
+            forceThirdPersonCamera(playerRef, playerId);
+        }
+    }
+
+    // vtrack restore: explicitly hand back the tracked
+    // pre-start view after the return teleport settles, and
+    // record it as the known tracked view.
+    public void spikeRestoreView(String playerId, boolean thirdPerson) {
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) {
+            return;
+        }
+        try {
+            playerRef.getPacketHandler().writeNoCache(new SetServerCamera(
+                    thirdPerson ? ClientCameraView.ThirdPerson
+                            : ClientCameraView.FirstPerson, false, null));
+            cameraTracker.markUnlocked(playerId);
+            cameraViewTracker.calibrate(playerId, thirdPerson);
+            log.accept("Haywire spike: camera vtrack — restored tracked "
+                    + (thirdPerson ? "third" : "first") + " person for "
+                    + playerRef.getUsername() + ".");
+        } catch (RuntimeException error) {
+            log.accept("Haywire spike: vtrack restore failed for "
+                    + playerRef.getUsername() + ": " + error);
+        }
     }
 
     // Modes A/B camera, applied after transfer + morph +
@@ -4805,6 +4917,11 @@ public final class WorldBridge implements MatchListener {
                     restoreCustomCamera ? ClientCameraView.Custom : ClientCameraView.FirstPerson,
                     false, null));
             cameraTracker.markUnlocked(playerId);
+            if (!restoreCustomCamera) {
+                // We just forced first person: that is now a
+                // KNOWN tracked view, whatever parity said.
+                cameraViewTracker.calibrate(playerId, false);
+            }
             log.accept("Haywire: " + playerRef.getUsername() + (restoreCustomCamera
                     ? "'s camera reset to Custom (queued view should restore)."
                     : "'s camera is back to first person (press V for third)."));

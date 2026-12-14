@@ -282,14 +282,15 @@ instance_arrival_set: false
 instance_camera_locked_prime: false
 
 # Camera mode for the instance test only (not normal matches):
-# "custom"  = Mode A: no prime, Custom camera overlay after morph,
-#             Custom reset on return (queued view should restore).
-# "delayed" = Mode B: no prime, vanilla third-person lock after morph,
-#             Custom reset on return.
-# "proven"  = unlocked prime in the lobby, first-person return.
-# Set in game: /haywireinstance camera --mode=custom|delayed|proven
-# Default: "custom"
-instance_camera_mode: "custom"
+# "proven"     = unlocked prime in the lobby, first-person return.
+# "vtrack"     = proven, but return restores your V-tracked view.
+# "relock" / "morphfirst" / "lockmorph" = diagnostics.
+# "custom" / "delayed" FAILED live 2026-12-14 (anchored outlines);
+# comparison only. A saved custom/delayed migrates to proven once.
+# Set in game: /haywireinstance camera --mode=proven (etc.)
+# Default: "proven"
+instance_camera_mode: "proven"
+instance_camera_mode_migrated: false
 
 # TEMPLATE farm layout: written ONLY by setup inside the template edit world
 # (/haywirespawn set, /haywiretask sign/add, /haywirepen gate/set there).

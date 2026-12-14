@@ -15,7 +15,46 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
-## Retest: camera Modes A/B (2026-12-14)
+## Retest: V-tracking + camera diagnostics (2026-12-14)
+
+Modes A/B FAILED live: outlines anchored at the teleport
+location, facing-dependent. Only the unlocked prime targets
+correctly, so the default mode is back to `proven` (a saved
+custom/delayed migrates to proven once; both stay selectable,
+labelled failed). Two new things to try, riskiest first:
+
+1. **Does V-tracking hear the key?** In the lobby, first
+   person: `/haywireinstance cameracalibrate --view=first`,
+   then press V (view should toggle to third — if it does
+   NOT toggle, the declared action shadows vanilla; report
+   that first). `/haywireinstance camerastate` should say
+   tracked third, 1 V heard. V again, camerastate flips to
+   first. Also try: V while chat is open / in a menu (does
+   it count?), and check Settings -> Controls shows
+   "Haywire Camera Watch" bound to V. Disconnect/reconnect too:
+   tracking is not yet cleared on disconnect, so note whether
+   camerastate is stale after rejoin (known limitation).
+2. **vtrack restore:** `/haywireinstance camera --mode=vtrack`.
+   Calibrate first, start, targeting far from arrival,
+   return — view should restore first. Then V to third in
+   the lobby (camerastate: third), start, return — view
+   should restore THIRD without touching V. Press V inside
+   the copy too: it must do nothing and not flip tracking
+   (camerastate after return still matches).
+3. **Diagnostics** (targeting only, each from first person):
+   `--mode=relock`, `--mode=morphfirst` (brief chicken in
+   the lobby is expected), `--mode=lockmorph`. Each: start,
+   walk 10+ blocks, turn 180°, outline/break/place/F prompt
+   at pitch down/level/up, return, check view.
+4. **Proven sanity + regression:** `--mode=proven` start/
+   return first person; normal dummy match end to end
+   (`/haywiredummy add --role=animal --count=3`,
+   `/haywireskip`, task, grab/pen, return), second match.
+
+Report: V toggle shadowed or not, camerastate flips,
+vtrack return view both ways, diagnostic targeting per mode.
+
+## Retest: camera Modes A/B (2026-12-14) — FAILED LIVE, superseded above
 
 Locked prime failed live (targeting anchored wrong across the
 transfer) and is removed/ignored — a saved

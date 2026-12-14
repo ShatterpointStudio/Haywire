@@ -404,6 +404,13 @@ public class HaywirePlugin extends JavaPlugin {
         // damage pipeline, and right-click has no server event
         // in normal play). Both are rebindable in Settings ->
         // Controls ("Haywire Pickup", "Haywire Drop").
+        // V-parity camera watch: declared on V, the vanilla
+        // view-toggle key. EXPERIMENT (2026-12-14): does it
+        // fire alongside the toggle, or shadow it? Logging +
+        // /haywireinstance camerastate answer it live.
+        registerInputAction(PlayerInputActionEvent.Started.class,
+                "Haywire_CameraWatch", worldBridge::onHaywireCameraWatch);
+
         registerInputAction(PlayerInputActionEvent.Started.class,
                 "Haywire_Pickup", worldBridge::onHaywirePickup);
         registerInputAction(PlayerInputActionEvent.Started.class,

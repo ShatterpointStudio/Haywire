@@ -51,3 +51,5 @@ haywire.hint.gate.lobby = Press [{key}] to open
 haywire.hint.gate.farmer = Coop gate
 haywire.hint.gate.nobody = Coop gate
 haywire.hint.gate.rescue = Hold [{key}] to rescue
+haywire.camerawatch.name = Haywire Camera Watch
+haywire.camerawatch.description = Watches the view-toggle key so Haywire can restore your camera view after a match.

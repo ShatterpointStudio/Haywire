@@ -23,7 +23,9 @@ import com.shatterpointstudio.haywire.world.InstanceSpike;
 // goes away when instances are wired into real matches.
 //
 //   /haywireinstance status      — template/arrival/copy state
-//   /haywireinstance camera --mode=custom|delayed|proven
+//   /haywireinstance camera --mode=proven|vtrack|relock|morphfirst|lockmorph|custom|delayed
+//   /haywireinstance camerastate — V-tracked view state
+//   /haywireinstance cameracalibrate --view=first|third
 //   /haywireinstance edit        — go build in the template
 //   /haywireinstance setarrival  — record arrival (edit world)
 //   /haywireinstance start       — fresh copy + chicken test
@@ -42,11 +44,13 @@ public class HaywireInstanceCommand extends AbstractPlayerCommand {
     private final Config<GameConfig> gameConfigFile;
 
     private final RequiredArg<String> actionArg =
-            withRequiredArg("action", "status, camera, edit, setarrival, start, or return", ArgTypes.STRING);
+            withRequiredArg("action", "status, camera, camerastate, cameracalibrate, edit, setarrival, start, or return", ArgTypes.STRING);
     // DefaultArg = named --mode=value form (Hytale parses
     // named args that way; a positional value would fail).
     private final DefaultArg<String> modeArg =
-            withDefaultArg("mode", "custom, delayed, or proven (for camera)", ArgTypes.STRING, "", "");
+            withDefaultArg("mode", "proven, vtrack, relock, morphfirst, lockmorph, custom, or delayed (for camera)", ArgTypes.STRING, "", "");
+    private final DefaultArg<String> viewArg =
+            withDefaultArg("view", "first or third (for cameracalibrate)", ArgTypes.STRING, "", "");
 
     public HaywireInstanceCommand(HaywireGame game, InstanceSpike spike,
                                   Config<GameConfig> gameConfigFile) {
@@ -74,6 +78,8 @@ public class HaywireInstanceCommand extends AbstractPlayerCommand {
             case "status" -> spike.status(playerRef, world);
             case "camera" -> spike.setCameraMode(playerRef, context.get(modeArg),
                     gameConfigFile::save);
+            case "camerastate" -> spike.cameraState(playerRef);
+            case "cameracalibrate" -> spike.cameraCalibrate(playerRef, context.get(viewArg));
             case "edit" -> spike.edit(playerRef, world);
             case "setarrival" -> spike.setArrival(playerRef, world, gameConfigFile::save);
             case "start" -> spike.start(playerRef, world);
@@ -85,7 +91,9 @@ public class HaywireInstanceCommand extends AbstractPlayerCommand {
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire instance test (operator only) — usage:");
         CommandReplies.reply(context, "  /haywireinstance status      — template, arrival, camera mode, and live copy state");
-        CommandReplies.reply(context, "  /haywireinstance camera --mode=custom|delayed|proven — pick the spike camera sequence");
+        CommandReplies.reply(context, "  /haywireinstance camera --mode=proven|vtrack|relock|morphfirst|lockmorph|custom|delayed — pick the spike camera sequence (custom/delayed failed live)");
+        CommandReplies.reply(context, "  /haywireinstance camerastate — what V-tracking thinks your view is");
+        CommandReplies.reply(context, "  /haywireinstance cameracalibrate --view=first|third — tell V-tracking your current view");
         CommandReplies.reply(context, "  /haywireinstance edit        — load the farm template and go build in it");
         CommandReplies.reply(context, "  /haywireinstance setarrival  — in the template edit world, record where players arrive");
         CommandReplies.reply(context, "  /haywireinstance start       — from the lobby, spawn a fresh copy and test as a chicken");

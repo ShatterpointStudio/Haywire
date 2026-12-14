@@ -605,6 +605,15 @@ public final class GameConfig {
                     (config, value) -> config.instanceCameraMode = value,
                     config -> config.instanceCameraMode)
             .add()
+            // One-time migration marker: Modes A/B (custom/
+            // delayed) failed live 2026-12-14, so a saved
+            // custom/delayed migrates to proven ONCE in
+            // clampToSaneRanges. After that the operator may
+            // pick them again by hand for comparison.
+            .append(new KeyedCodec<>("InstanceCameraModeMigrated", Codec.BOOLEAN),
+                    (config, value) -> config.instanceCameraModeMigrated = value,
+                    config -> config.instanceCameraModeMigrated)
+            .add()
             .append(new KeyedCodec<>("TemplateAnimalSpawnX", Codec.DOUBLE),
                     (config, value) -> config.templateAnimalSpawnX = value,
                     config -> config.templateAnimalSpawnX)
@@ -1211,14 +1220,16 @@ public final class GameConfig {
     // It failed live 2026-12-13 and must never reactivate.
     public boolean instanceCameraLockedPrime = false;
 
-    // Camera mode for the instance spike (Alayna, 2026-12-14):
-    // "custom" (Mode A overlay, default), "delayed" (Mode B
-    // vanilla lock after morph), or "proven" (unlocked prime).
-    // Set in game with /haywireinstance camera --mode=custom
-    // (or delayed/proven); unknown values fall back to custom.
-    // Spike only — normal matches always use the proven
-    // sequence. See InstanceCameraMode.
-    public String instanceCameraMode = "custom";
+    // Camera mode for the instance spike: "proven" (default,
+    // unlocked prime), "vtrack" (proven + V-tracked restore),
+    // diagnostics "relock"/"morphfirst"/"lockmorph", and
+    // "custom"/"delayed" which FAILED live 2026-12-14 and are
+    // comparison-only. Set in game with
+    // /haywireinstance camera --mode=proven (etc.); unknown
+    // values fall back to proven. Spike only — normal matches
+    // always use the proven sequence. See InstanceCameraMode.
+    public String instanceCameraMode = "proven";
+    public boolean instanceCameraModeMigrated = false;
 
     public InstanceCameraMode instanceCameraMode() {
         return InstanceCameraMode.parse(instanceCameraMode);
@@ -1867,6 +1878,14 @@ public final class GameConfig {
     }
 
     public void clampToSaneRanges() {
+        if (!instanceCameraModeMigrated) {
+            // Modes A/B anchored targeting live (2026-12-14):
+            // never silently start the spike in one again.
+            if (instanceCameraMode().failedLive()) {
+                instanceCameraMode = InstanceCameraMode.PROVEN.configValue();
+            }
+            instanceCameraModeMigrated = true;
+        }
         if (!penSet && penHasGateBlock && (penX != 0.0 || penY != 0.0 || penZ != 0.0)) {
             penSet = true;
         }
