@@ -284,6 +284,10 @@ instance_camera_locked_prime: false
 # Camera mode for the instance test only (not normal matches):
 # "proven"     = unlocked prime in the lobby, first-person return.
 # "vtrack"     = proven, but return restores your V-tracked view.
+# "vtrackjoin" = candidate system: join override (below) +
+#                automated unlock-then-lock entry + V-tracked
+#                restore. Selecting it enables the join
+#                override; any other mode disables it.
 # "unlocklockauto" = candidate: transfer, morph, unlocked third,
 #                settle, auto-lock (targeting proven live 2026-12-14).
 # "returnpref-*" = same entry, return camera packet varies
@@ -298,6 +302,19 @@ instance_camera_locked_prime: false
 # Default: "proven"
 instance_camera_mode: "proven"
 instance_camera_mode_migrated: false
+
+# Join camera override (vtrackjoin candidate only): on a fresh
+# lobby join, force this view so V-tracking starts KNOWN,
+# overriding the client's Camera Preference (On Spawn).
+# Only runs when enabled AND mode is vtrackjoin; selecting
+# vtrackjoin in game sets enabled true, any other mode false.
+# Default: false
+join_camera_override_enabled: false
+
+# View forced on join: "first" (default) or "third".
+# Anything else is treated as "first".
+# Default: "first"
+join_camera_view: "first"
 
 # TEMPLATE farm layout: written ONLY by setup inside the template edit world
 # (/haywirespawn set, /haywiretask sign/add, /haywirepen gate/set there).

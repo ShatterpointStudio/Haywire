@@ -15,7 +15,63 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
-## Retest: reset-order camera spike (2026-12-14)
+## Retest: vtrackjoin candidate camera system (2026-12-14)
+
+Reset-order failed live (noreset/customafter did not restore
+first), so the candidate is **vtrack + join override**:
+fresh lobby join forces `JoinCameraView` (first default,
+third configurable in config.json) and calibrates tracking;
+entry is automated unlock-then-lock (targeting proven);
+return restores the tracked queued view. Selecting
+`--mode=vtrackjoin` enables the override (persisted); any
+other mode disables it. It never forces on return-to-lobby
+or reconnect-into-match. Disconnect forgets tracked view.
+
+Pull, `mvn package`, fresh reboot, boot-check. Copyable:
+
+1. **Join override beats preference:** set Settings ->
+   Gameplay -> Camera Preference to **Third Person**, then:
+   ```
+   /haywireinstance camera --mode=vtrackjoin
+   ```
+   Disconnect and reconnect. You should land **first person**
+   with a Haywire chat note, despite the preference.
+   ```
+   /haywireinstance camerastate
+   /haywireinstance status
+   ```
+   Tracked = first, join override ACTIVE.
+2. **V flips tracking:** press V (view -> third),
+   `/haywireinstance camerastate` says tracked third.
+3. **Restore third:** still in third:
+   ```
+   /haywireinstance start
+   ```
+   Targeting check far from arrival (outline/break/place),
+   press V in the copy (must do nothing), then:
+   ```
+   /haywireinstance return
+   ```
+   Land back in **third** without touching V.
+4. **Restore first:** V to first, camerastate first,
+   `/haywireinstance start`, targeting check,
+   `/haywireinstance return` — land **first**.
+5. **Chat/menu V risk:** open chat, type a message containing
+   v, check camerastate did NOT flip and view unchanged.
+   Repeat V in a menu if possible. Report either way.
+6. **Join default third:** set `"JoinCameraView": "third"` in
+   config.json, restart, reconnect — land **third**,
+   camerastate third. (Set it back to "first" after if
+   first should stay the default.)
+7. **Regression:** `--mode=proven` (join override off —
+   reconnect should NOT be forced), normal dummy match
+   (`/haywiredummy add --role=animal --count=3`,
+   `/haywireskip`, task, grab/pen, return), second match.
+
+Report: landing view + camerastate at each step, targeting,
+chat-V result.
+
+## Retest: reset-order camera spike (2026-12-14) — done live, superseded above
 
 Deep-dive results live: lobbylock anchored at the lock spot
 (teleport irrelevant), lockaftermove anchored at cameralock,

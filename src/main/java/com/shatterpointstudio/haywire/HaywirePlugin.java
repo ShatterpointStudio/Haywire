@@ -1,6 +1,7 @@
 package com.shatterpointstudio.haywire;
 
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
+import com.hypixel.hytale.server.core.event.events.player.PlayerDisconnectEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerReadyEvent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
@@ -416,8 +417,9 @@ public class HaywirePlugin extends JavaPlugin {
         // for the client's PlayerReadyEvent in the destination
         // world instead of fixed delays. The spike ignores the
         // event unless a readygated run is waiting for it.
-        // NOTE: no join camera forcing here — Alayna held that
-        // until vtrack is chosen as the final path.
+        // vtrackjoin candidate: the same ready hook drives
+        // the join camera override (first ready in the lobby
+        // only; see InstanceSpike.maybeJoinCameraOverride).
         getEventRegistry().registerGlobal(PlayerReadyEvent.class, event -> {
             try {
                 if (instanceSpike != null && event.getPlayerRef() != null
@@ -433,6 +435,19 @@ public class HaywirePlugin extends JavaPlugin {
                 }
             } catch (RuntimeException error) {
                 logInfo("Haywire spike: PlayerReadyEvent hook failed: " + error);
+            }
+        });
+
+        // Disconnect: forget V-tracked view so a rejoin starts
+        // from the join override, never stale parity.
+        getEventRegistry().registerGlobal(PlayerDisconnectEvent.class, event -> {
+            try {
+                if (instanceSpike != null && event.getPlayerRef() != null) {
+                    instanceSpike.onPlayerDisconnect(
+                            event.getPlayerRef().getUuid().toString());
+                }
+            } catch (RuntimeException error) {
+                logInfo("Haywire camera watch: disconnect hook failed: " + error);
             }
         });
 

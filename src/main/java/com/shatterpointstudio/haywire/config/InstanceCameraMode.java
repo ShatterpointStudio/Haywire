@@ -21,6 +21,14 @@ package com.shatterpointstudio.haywire.config;
 //              V-tracked pre-start view explicitly (see
 //              CameraViewTracker). Targeting proven; restore
 //              accuracy is the experiment.
+//   VTRACKJOIN Candidate system (Alayna approved
+//              2026-12-14 after reset-order failed live):
+//              join override forces JoinCameraView (first
+//              default, third configurable) so tracking starts
+//              KNOWN, automated unlock-then-lock entry
+//              (targeting proven), return restores tracked
+//              queued view. Selecting it enables join
+//              override; selecting any other mode disables it.
 //   RELOCK     Diagnostic: locked prime, transfer, morph,
 //              Custom reset (unlock), settle, vanilla lock.
 //              Tests whether an unlock/relock after arrival
@@ -70,6 +78,7 @@ package com.shatterpointstudio.haywire.config;
 public enum InstanceCameraMode {
     PROVEN("proven", "proven unlocked prime + first-person return"),
     VTRACK("vtrack", "proven prime + V-tracked view restore on return"),
+    VTRACKJOIN("vtrackjoin", "candidate: join camera override + auto unlock-lock entry + V-tracked restore"),
     RELOCK("relock", "diagnostic: locked prime, transfer, morph, unlock, relock"),
     MORPHFIRST("morphfirst", "diagnostic: morph in lobby, then unlocked prime"),
     LOCKMORPH("lockmorph", "diagnostic: transfer, lock, then morph"),
@@ -126,7 +135,19 @@ public enum InstanceCameraMode {
                 || this == RETURNPREF_CUSTOMAFTER
                 || this == RETURNPREF_UNLOCKAFTER
                 || this == RETURNPREF_CUSTOMBEFORE
-                || this == RETURNPREF_FIRSTAFTER;
+                || this == RETURNPREF_FIRSTAFTER
+                || this == VTRACKJOIN;
+    }
+
+    // Return restores the V-tracked queued view explicitly
+    // after the lobby teleport settles (unknown -> first).
+    public boolean usesVtrackRestore() {
+        return this == VTRACK || this == VTRACKJOIN;
+    }
+
+    // Only the candidate mode may force the join camera.
+    public boolean usesJoinOverride() {
+        return this == VTRACKJOIN;
     }
 
     // Return sends NO camera packet before the teleport:
@@ -138,7 +159,8 @@ public enum InstanceCameraMode {
         return this == RETURNPREF_NORESET
                 || this == RETURNPREF_CUSTOMAFTER
                 || this == RETURNPREF_UNLOCKAFTER
-                || this == RETURNPREF_FIRSTAFTER;
+                || this == RETURNPREF_FIRSTAFTER
+                || this == VTRACKJOIN;
     }
 
     // Modes that failed live and must never be a default.
@@ -166,6 +188,9 @@ public enum InstanceCameraMode {
             }
             case "vtrack" -> {
                 return VTRACK;
+            }
+            case "vtrackjoin" -> {
+                return VTRACKJOIN;
             }
             case "relock" -> {
                 return RELOCK;

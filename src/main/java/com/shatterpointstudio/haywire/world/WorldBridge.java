@@ -2368,6 +2368,45 @@ public final class WorldBridge implements MatchListener {
         cameraViewTracker.calibrate(playerId, thirdPerson);
     }
 
+    // Disconnect: tracked view and any camera lock entry are
+    // stale the moment the client leaves. Forget both so the
+    // next join starts from the join override, not parity
+    // left over from a previous session.
+    public void forgetCameraView(String playerId) {
+        cameraViewTracker.forget(playerId);
+        cameraTracker.markUnlocked(playerId);
+    }
+
+    // Join camera override (vtrackjoin): force the configured
+    // view on a fresh lobby join and calibrate tracking to
+    // it. This overrides the client's Camera Preference (On
+    // Spawn) — that is the point: tracking must start KNOWN.
+    // Returns true when the packet was sent.
+    public boolean applyJoinCameraView(String playerId, boolean thirdPerson) {
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) {
+            return false;
+        }
+        try {
+            playerRef.getPacketHandler().writeNoCache(new SetServerCamera(
+                    thirdPerson ? ClientCameraView.ThirdPerson
+                            : ClientCameraView.FirstPerson, false, null));
+            cameraTracker.markUnlocked(playerId);
+            cameraViewTracker.calibrate(playerId, thirdPerson);
+            log.accept("Haywire camera join override: set " + playerRef.getUsername()
+                    + " to " + (thirdPerson ? "third" : "first")
+                    + " person on join; V-tracking calibrated.");
+            playerRef.sendMessage(Message.raw("Haywire set your camera to "
+                    + (thirdPerson ? "third" : "first")
+                    + " person so view tracking starts known. Press V to change it."));
+            return true;
+        } catch (RuntimeException error) {
+            log.accept("Haywire camera join override failed for "
+                    + playerRef.getUsername() + ": " + error);
+            return false;
+        }
+    }
+
     // The Haywire_Pickup input action fired: the farmer
     // pressed Q. Same look-at grab as left-click (below).
     public void onHaywirePickup(PlayerInputActionEvent.Started event) {
@@ -3651,7 +3690,7 @@ public final class WorldBridge implements MatchListener {
                             : ClientCameraView.FirstPerson, false, null));
             cameraTracker.markUnlocked(playerId);
             cameraViewTracker.calibrate(playerId, thirdPerson);
-            log.accept("Haywire spike: camera vtrack — restored tracked "
+            log.accept("Haywire spike: camera vtrack/vtrackjoin — restored tracked "
                     + (thirdPerson ? "third" : "first") + " person for "
                     + playerRef.getUsername() + ".");
         } catch (RuntimeException error) {

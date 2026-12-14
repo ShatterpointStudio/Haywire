@@ -614,6 +614,22 @@ public final class GameConfig {
                     (config, value) -> config.instanceCameraModeMigrated = value,
                     config -> config.instanceCameraModeMigrated)
             .add()
+            // vtrackjoin candidate (2026-12-14): join camera
+            // override. JoinCameraView is the view forced on a
+            // fresh lobby join ("first" default, "third" if
+            // Alayna changes her mind) so V-tracking starts
+            // from a KNOWN view. The override only runs when
+            // BOTH this flag is true AND the spike mode is
+            // vtrackjoin; picking vtrackjoin sets it true,
+            // picking any other mode sets it false.
+            .append(new KeyedCodec<>("JoinCameraOverrideEnabled", Codec.BOOLEAN),
+                    (config, value) -> config.joinCameraOverrideEnabled = value,
+                    config -> config.joinCameraOverrideEnabled)
+            .add()
+            .append(new KeyedCodec<>("JoinCameraView", Codec.STRING),
+                    (config, value) -> config.joinCameraView = value,
+                    config -> config.joinCameraView)
+            .add()
             .append(new KeyedCodec<>("TemplateAnimalSpawnX", Codec.DOUBLE),
                     (config, value) -> config.templateAnimalSpawnX = value,
                     config -> config.templateAnimalSpawnX)
@@ -1233,6 +1249,30 @@ public final class GameConfig {
 
     public InstanceCameraMode instanceCameraMode() {
         return InstanceCameraMode.parse(instanceCameraMode);
+    }
+
+    // Join camera override (vtrackjoin candidate): forced
+    // view on a fresh lobby join so V-tracking starts known.
+    // Default first person; set JoinCameraView to "third" in
+    // config.json to force third instead (Alayna may change
+    // her mind). Enabled only via --mode=vtrackjoin.
+    public boolean joinCameraOverrideEnabled = false;
+    public String joinCameraView = "first";
+
+    public boolean joinCameraThirdPerson() {
+        return joinCameraView != null
+                && joinCameraView.trim().equalsIgnoreCase("third");
+    }
+
+    public String joinCameraViewName() {
+        return joinCameraThirdPerson() ? "third" : "first";
+    }
+
+    // Both gates must agree: a hand-edited flag alone never
+    // forces cameras in proven/normal play.
+    public boolean joinCameraOverrideActive() {
+        return joinCameraOverrideEnabled
+                && instanceCameraMode().usesJoinOverride();
     }
 
     // TEMPLATE farm layout (Slice 1): written only by setup in
@@ -1886,6 +1926,9 @@ public final class GameConfig {
             }
             instanceCameraModeMigrated = true;
         }
+        // Normalise the join view: anything but "third" is
+        // first person, so a typo can never force a surprise.
+        joinCameraView = joinCameraViewName();
         if (!penSet && penHasGateBlock && (penX != 0.0 || penY != 0.0 || penZ != 0.0)) {
             penSet = true;
         }

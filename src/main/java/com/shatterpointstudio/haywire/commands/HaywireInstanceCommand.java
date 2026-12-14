@@ -23,7 +23,7 @@ import com.shatterpointstudio.haywire.world.InstanceSpike;
 // goes away when instances are wired into real matches.
 //
 //   /haywireinstance status      — template/arrival/copy state
-//   /haywireinstance camera --mode=<mode> (proven|vtrack|
+//   /haywireinstance camera --mode=<mode> (proven|vtrack|vtrackjoin|
 //        unlocklockauto|returnpref-noreset|returnpref-customafter|
 //        returnpref-unlockafter|returnpref-custombefore|
 //        returnpref-firstafter|lobbylock|unlockthenlock|
@@ -56,7 +56,7 @@ public class HaywireInstanceCommand extends AbstractPlayerCommand {
     // DefaultArg = named --mode=value form (Hytale parses
     // named args that way; a positional value would fail).
     private final DefaultArg<String> modeArg =
-            withDefaultArg("mode", "camera mode (for camera): proven, vtrack, unlocklockauto, returnpref-noreset, returnpref-customafter, returnpref-unlockafter, returnpref-custombefore, returnpref-firstafter, lobbylock, unlockthenlock, lockaftermove, readygated, gamemode, relock, morphfirst, lockmorph, custom, delayed", ArgTypes.STRING, "", "");
+            withDefaultArg("mode", "camera mode (for camera): proven, vtrack, vtrackjoin, unlocklockauto, returnpref-noreset, returnpref-customafter, returnpref-unlockafter, returnpref-custombefore, returnpref-firstafter, lobbylock, unlockthenlock, lockaftermove, readygated, gamemode, relock, morphfirst, lockmorph, custom, delayed", ArgTypes.STRING, "", "");
     private final DefaultArg<String> distanceArg =
             withDefaultArg("distance", "0 or 2 (for microteleport)", ArgTypes.STRING, "", "");
     private final DefaultArg<String> viewArg =
@@ -104,7 +104,7 @@ public class HaywireInstanceCommand extends AbstractPlayerCommand {
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire instance test (operator only) — usage:");
         CommandReplies.reply(context, "  /haywireinstance status      — template, arrival, camera mode, and live copy state");
-        CommandReplies.reply(context, "  /haywireinstance camera --mode=proven|vtrack|lobbylock|unlockthenlock|lockaftermove|readygated|gamemode|relock|morphfirst|lockmorph|custom|delayed — pick the spike camera sequence (custom/delayed failed live)");
+        CommandReplies.reply(context, "  /haywireinstance camera --mode=proven|vtrack|vtrackjoin|unlocklockauto|lobbylock|unlockthenlock|lockaftermove|readygated|gamemode|relock|morphfirst|lockmorph|custom|delayed — pick the spike camera sequence (custom/delayed failed live)");
         CommandReplies.reply(context, "  /haywireinstance cameralock — lock third person here (unlockthenlock/lockaftermove)");
         CommandReplies.reply(context, "  /haywireinstance cameraunlock — Custom reset safety release (after returnpref-noreset)");
         CommandReplies.reply(context, "  /haywireinstance microteleport --distance=0|2 — same-world teleport re-sync test after lock");
