@@ -13,6 +13,7 @@ import com.hypixel.hytale.component.Store;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.RolePreference;
+import com.shatterpointstudio.haywire.world.WorldIdentity;
 
 // HaywireSpawnCommand — the operator-only setup command for farm spawns.
 // =======================================================================
@@ -143,36 +144,53 @@ public class HaywireSpawnCommand extends AbstractPlayerCommand {
         org.joml.Vector3d position = playerRef.getTransform().getPosition();
         GameConfig config = game.getGameConfig();
         boolean isFarmer = preference == RolePreference.FARMER;
-        if (isFarmer) {
+        // Slice 1 layout routing: lobby = legacy layout (the
+        // match still runs there), template edit = template
+        // layout (never clobbers legacy), anywhere else refuse.
+        WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, config);
+        if (layout == WorldIdentity.Layout.NONE) {
+            CommandReplies.reply(context,
+                    WorldIdentity.refusalForFarmSetup(world, config, "Setting farm spawns"));
+            return;
+        }
+        if (layout == WorldIdentity.Layout.TEMPLATE) {
+            config.setTemplateFarmSpawn(isFarmer, position.x(), position.y(), position.z());
+        } else if (isFarmer) {
             config.farmFarmerSpawnX = position.x();
             config.farmFarmerSpawnY = position.y();
             config.farmFarmerSpawnZ = position.z();
             config.farmFarmerSpawnSet = true;
+            config.farmWorld = world.getName();
         } else {
             config.farmAnimalSpawnX = position.x();
             config.farmAnimalSpawnY = position.y();
             config.farmAnimalSpawnZ = position.z();
             config.farmAnimalSpawnSet = true;
+            config.farmWorld = world.getName();
         }
-        // Remember which world this farm is in, so WorldBridge looks
-        // for the spawn in the right place (see resolveFarmWorld).
-        config.farmWorld = world.getName();
-        // Save in the background — see the class comment for why
-        // there is no .join() here.
         gameConfigFile.save();
         CommandReplies.reply(context, "Haywire: " + (isFarmer ? "farmer" : "animal") + " farm spawn set to "
-                + formatPosition(position) + " in world '" + world.getName()
-                + "' — saved to config.json. Teleports for that role will now go there.");
+                + formatPosition(position) + " in the "
+                + (layout == WorldIdentity.Layout.TEMPLATE
+                        ? "TEMPLATE layout (template edit world — legacy layout untouched)"
+                        : "LEGACY layout (lobby world '" + world.getName() + "')")
+                + " — saved to config.json.");
     }
 
     private void showSpawns(CommandContext context) {
         GameConfig config = game.getGameConfig();
-        CommandReplies.reply(context, "Haywire farm spawns (world: "
-                + (config.farmWorld == null || config.farmWorld.isBlank() ? "(default — same world as the player)" : "'" + config.farmWorld + "'") + "):");
+        CommandReplies.reply(context, "Haywire farm spawns — LEGACY layout (lobby world '"
+                + config.lobbyWorldName() + "', current match):");
         CommandReplies.reply(context, "  animal spawn: " + formatPosition(config.farmAnimalSpawnX, config.farmAnimalSpawnY, config.farmAnimalSpawnZ)
                 + (config.farmAnimalSpawnSet ? " — SET" : " — NOT SET (animals will not be teleported)"));
         CommandReplies.reply(context, "  farmer spawn: " + formatPosition(config.farmFarmerSpawnX, config.farmFarmerSpawnY, config.farmFarmerSpawnZ)
                 + (config.farmFarmerSpawnSet ? " — SET" : " — NOT SET (the farmer will not be teleported)"));
+        CommandReplies.reply(context, "Haywire farm spawns — TEMPLATE layout ('"
+                + config.farmTemplateName() + "' template, instance matches later):");
+        CommandReplies.reply(context, "  animal spawn: " + formatPosition(config.templateAnimalSpawnX, config.templateAnimalSpawnY, config.templateAnimalSpawnZ)
+                + (config.templateAnimalSpawnSet ? " — SET" : " — NOT SET"));
+        CommandReplies.reply(context, "  farmer spawn: " + formatPosition(config.templateFarmerSpawnX, config.templateFarmerSpawnY, config.templateFarmerSpawnZ)
+                + (config.templateFarmerSpawnSet ? " — SET" : " — NOT SET"));
         CommandReplies.reply(context, "  lobby state: " + game.getState()
                 + ". Set a spawn with /haywirespawn set --role=animal (or --role=farmer), standing on open ground.");
     }

@@ -10,6 +10,7 @@ import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
 import com.shatterpointstudio.haywire.game.RolePreference;
 import com.shatterpointstudio.haywire.world.DummySpawner;
+import com.shatterpointstudio.haywire.world.WorldIdentity;
 
 import java.util.List;
 
@@ -165,6 +166,24 @@ public class HaywireDummyCommand extends CommandBase {
             CommandReplies.reply(context, "Haywire: a match is already running (state " + game.getState()
                     + ") — wait for it to end, then add dummies. The lobby reopens on its own when a match ends.");
             return;
+        }
+        // Slice 1 wrong-world guard: dummies queue on the
+        // lobby pads, so adding them from the template editor
+        // or a live copy refuses. The server console has no
+        // world and stays allowed (it is the operator).
+        if (context.isPlayer()) {
+            com.hypixel.hytale.server.core.universe.Universe universe =
+                    com.hypixel.hytale.server.core.universe.Universe.get();
+            com.hypixel.hytale.server.core.universe.PlayerRef sender = universe == null ? null
+                    : universe.getPlayer(context.sender().getUuid());
+            com.hypixel.hytale.server.core.universe.world.World senderWorld = sender == null ? null
+                    : universe.getWorld(sender.getWorldUuid());
+            String refusal = WorldIdentity.requireLobby(senderWorld, game.getGameConfig(),
+                    "Adding test dummies");
+            if (refusal != null) {
+                CommandReplies.reply(context, refusal);
+                return;
+            }
         }
         RolePreference preference = parseRole(context.get(roleArg));
         if (preference == null) {

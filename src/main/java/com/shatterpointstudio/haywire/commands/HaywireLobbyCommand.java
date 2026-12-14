@@ -11,6 +11,7 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
+import com.shatterpointstudio.haywire.world.WorldIdentity;
 
 // HaywireLobbyCommand — the operator-only setup command for the lobby return point.
 // =================================================================================
@@ -129,6 +130,13 @@ public class HaywireLobbyCommand extends AbstractPlayerCommand {
     }
 
     private void setReturnPoint(CommandContext context, PlayerRef playerRef, World world) {
+        // Slice 1 wrong-world guard: the return point lives
+        // in the lobby world only.
+        String refusal = WorldIdentity.requireLobby(world, game.getGameConfig(), "Setting the lobby return point");
+        if (refusal != null) {
+            CommandReplies.reply(context, refusal);
+            return;
+        }
         // The player's feet: getTransform().getPosition() is where
         // they are standing right now (verified in the 0.8.0 JAR).
         // Stand in the barn, a few blocks away from both pads —
@@ -154,8 +162,8 @@ public class HaywireLobbyCommand extends AbstractPlayerCommand {
 
     private void showReturnPoint(CommandContext context) {
         GameConfig config = game.getGameConfig();
-        CommandReplies.reply(context, "Haywire lobby return point (world: "
-                + (config.lobbyPadWorld == null || config.lobbyPadWorld.isBlank() ? "(default world)" : "'" + config.lobbyPadWorld + "'") + "):");
+        CommandReplies.reply(context, "Haywire lobby return point (LOBBY world: '"
+                + config.lobbyWorldName() + "'):");
         CommandReplies.reply(context, "  return point: " + formatPosition(config.lobbyReturnSpawnX, config.lobbyReturnSpawnY, config.lobbyReturnSpawnZ)
                 + (config.lobbyReturnSpawnSet ? " — SET" : " — NOT SET (players will not be teleported back when a match ends)"));
         CommandReplies.reply(context, "  lobby state: " + game.getState()

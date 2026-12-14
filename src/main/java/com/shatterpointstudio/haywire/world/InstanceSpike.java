@@ -15,6 +15,8 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -102,17 +104,30 @@ public final class InstanceSpike {
     // /haywireinstance status — where things stand, in chat.
     public synchronized void status(PlayerRef playerRef, World world) {
         String template = templateName();
-        chat(playerRef, "Haywire instance spike (Slice 0):");
+        chat(playerRef, "Haywire instance spike (Slice 0 mechanism, Slice 1 guards):");
         chat(playerRef, "  template: " + (template.isEmpty() ? "(blank — set FarmTemplateName in config.json)" : "'" + template + "'")
                 + (template.isEmpty() ? "" : InstancesPlugin.doesInstanceAssetExist(template)
-                        ? " — asset exists on this server" : " — NOT FOUND (create it: /instances edit new " + template + ")"));
+                        ? " — asset exists on this server, WorldGen: " + templateWorldGen(template)
+                        : " — NOT FOUND (create it in the writable HaywireMaps pack: "
+                                + "/instances edit new " + template + " --pack=ShatterpointStudio:HaywireMaps)"));
         org.joml.Vector3d arrival = config.instanceArrivalPosition();
         chat(playerRef, "  arrival: " + (arrival == null
                 ? "NOT SET (stand in the template edit world, /haywireinstance setarrival)"
                 : "(" + arrival.x() + ", " + arrival.y() + ", " + arrival.z() + ")"));
         chat(playerRef, "  lobby return: " + (config.lobbyReturnSpawnPosition() == null
                 ? "NOT SET (/haywirelobby set in the lobby, not on a pad)" : "set"));
-        chat(playerRef, "  you are in world '" + world.getName() + "'" + describeWorld(world));
+        chat(playerRef, "  you are in world '" + world.getName() + "' — "
+                + WorldIdentity.describe(WorldIdentity.of(world, config), config) + ".");
+        chat(playerRef, "  camera experiment: InstanceCameraLockedPrime="
+                + config.instanceCameraLockedPrime
+                + (config.instanceCameraLockedPrime
+                        ? " (locked prime + Custom restore — targeting is the test)"
+                        : " (proven unlocked prime + first-person return)"));
+        chat(playerRef, "  template layout: animal spawn " + (config.templateAnimalSpawnSet ? "set" : "NOT SET")
+                + ", farmer spawn " + (config.templateFarmerSpawnSet ? "set" : "NOT SET")
+                + ", task stations " + config.definedTemplateTaskStationCount() + "/6"
+                + ", pen " + (config.templatePenSet ? "set" : "NOT SET")
+                + " (legacy layout untouched: " + config.definedTaskStationCount() + " station(s))");
         chat(playerRef, "  spike copy: " + (spikeWorld == null ? "none live"
                 : "'" + spikeWorld.getName() + "' (" + spikeWorld.getPlayerCount() + " player(s) inside)"));
     }
@@ -140,15 +155,24 @@ public final class InstanceSpike {
     // setup should touch the template; a live copy must never be
     // edited as if it were the template.
     public void edit(PlayerRef playerRef, World world) {
+        String refusal = WorldIdentity.requireLobby(world, config, "Going to the template editor");
+        if (refusal != null) {
+            chat(playerRef, refusal + " Return first with /haywireinstance return.");
+            return;
+        }
         String template = templateName();
         if (template.isEmpty()) {
             chat(playerRef, "Haywire: FarmTemplateName is blank in config.json — set it (default HaywireFarm) and restart.");
             return;
         }
         if (!InstancesPlugin.doesInstanceAssetExist(template)) {
-            chat(playerRef, "Haywire: template '" + template + "' does not exist yet. Create it first with the built-in command:");
-            chat(playerRef, "  /instances edit new " + template);
-            chat(playerRef, "then run /haywireinstance edit again to go build in it.");
+            chat(playerRef, "Haywire: template '" + template + "' does not exist yet. It must live in the");
+            chat(playerRef, "writable folder pack ShatterpointStudio:HaywireMaps (the plugin jar and the");
+            chat(playerRef, "launcher assets are read-only — bare edit new fails with 'Cannot edit instances");
+            chat(playerRef, "when using launcher assets'). Create it with:");
+            chat(playerRef, "  /instances edit new " + template + " --pack=ShatterpointStudio:HaywireMaps");
+            chat(playerRef, "then set its WorldGen to Flat in instance.bson (docs/SETUP.md), restart,");
+            chat(playerRef, "and run /haywireinstance edit again to go build in it.");
             return;
         }
         chat(playerRef, "Haywire: loading template '" + template + "' in edit mode…");
@@ -190,15 +214,12 @@ public final class InstanceSpike {
     // coordinates into every future match (Slice 1 generalises
     // this wrong-world refusal to all setup commands).
     public void setArrival(PlayerRef playerRef, World world, Runnable saveConfig) {
-        InstanceWorldConfig instance = InstanceWorldConfig.get(world.getWorldConfig());
-        // Edit worlds have no instanceName; the world name is
-        // "instance-edit-" + safeName(template) (JAR-verified).
-        String editWorldName = "instance-edit-" + InstancesPlugin.safeName(templateName());
-        if (instance == null || !instance.isEditMode()
-                || !editWorldName.equals(world.getName())) {
-            chat(playerRef, "Haywire: setarrival only works in the '" + templateName()
-                    + "' template EDIT world. You are in '" + world.getName() + "'" + describeWorld(world)
-                    + ". Go there with /haywireinstance edit first.");
+        if (WorldIdentity.of(world, config) != WorldIdentity.Kind.TEMPLATE_EDIT) {
+            chat(playerRef, "Haywire: setarrival only works in "
+                    + WorldIdentity.describe(WorldIdentity.Kind.TEMPLATE_EDIT, config)
+                    + ". You are in '" + world.getName() + "' — "
+                    + WorldIdentity.describe(WorldIdentity.of(world, config), config)
+                    + ". Go there with /haywireinstance edit first. Nothing was changed.");
             return;
         }
         org.joml.Vector3d position = playerRef.getTransform().getPosition();
@@ -240,14 +261,22 @@ public final class InstanceSpike {
             return;
         }
         World lobbyWorld = WorldBridge.resolveLobbyWorld(config, log);
-        if (lobbyWorld == null || !lobbyWorld.getName().equals(world.getName())) {
-            failStart(playerRef, playerId, "start from the lobby world. You are in '" + world.getName()
-                    + "'" + describeWorld(world) + ".");
+        if (lobbyWorld == null) {
+            failStart(playerRef, playerId, "lobby world '" + config.lobbyWorldName()
+                    + "' was not found — check LobbyPadWorld in config.json.");
+            return;
+        }
+        if (WorldIdentity.of(world, config) != WorldIdentity.Kind.LOBBY) {
+            failStart(playerRef, playerId, "start only works in "
+                    + WorldIdentity.describe(WorldIdentity.Kind.LOBBY, config)
+                    + ". You are in '" + world.getName() + "' — "
+                    + WorldIdentity.describe(WorldIdentity.of(world, config), config) + ".");
             return;
         }
         if (template.isEmpty() || !InstancesPlugin.doesInstanceAssetExist(template)) {
-            failStart(playerRef, playerId, "template '" + template + "' not found. Create it with "
-                    + "/instances edit new " + template + ", build in it via /haywireinstance edit, then retry.");
+            failStart(playerRef, playerId, "template '" + template + "' not found. Create it in the "
+                    + "writable HaywireMaps pack: /instances edit new " + template
+                    + " --pack=ShatterpointStudio:HaywireMaps, build in it via /haywireinstance edit, then retry.");
             return;
         }
         org.joml.Vector3d arrival = config.instanceArrivalPosition();
@@ -267,6 +296,59 @@ public final class InstanceSpike {
             failStart(playerRef, playerId, "the built-in Instances plugin is not available on this server.");
             return;
         }
+        // LOCK FIX (live 2026-12-13): while the template EDIT
+        // world is loaded it holds the template database lock
+        // (db/LOCK), and copying the template on Windows fails
+        // with a FileSystemException — then the half-copied
+        // world wedged the server. So: if the edit world is
+        // loaded and EMPTY, unload it first (world shutdown
+        // saves its chunks back into the template folder);
+        // if someone is inside it, refuse clearly instead of
+        // yanking it or crashing into the lock.
+        String editWorldName = "instance-edit-" + InstancesPlugin.safeName(template);
+        Universe universe = Universe.get();
+        World editWorld = universe == null ? null : universe.getWorld(editWorldName);
+        if (editWorld != null) {
+            if (editWorld.getPlayerCount() > 0) {
+                failStart(playerRef, playerId, "the template edit world is open with "
+                        + editWorld.getPlayerCount() + " player(s) inside — copying the template "
+                        + "now would hit its database lock. Everyone must leave the editor "
+                        + "(/haywireinstance return) before start.");
+                return;
+            }
+            chat(playerRef, "Haywire spike: template edit world is still loaded — unloading it "
+                    + "first (it holds the template database lock)…");
+            log.accept("Haywire spike: unloading empty template edit world '" + editWorldName
+                    + "' before spawn (LOCK fix).");
+            universe.removeWorldAsync(editWorldName).whenComplete((removed, error) -> {
+                if (error != null || !Boolean.TRUE.equals(removed)) {
+                    failStart(playerRef, playerId, "could not unload the template edit world ("
+                            + error + ") — restart the server, do not enter edit, then start again.");
+                    return;
+                }
+                log.accept("Haywire spike: template edit world unloaded; spawning the copy.");
+                spawnCopy(playerRef, world, playerId, template, lobbyWorld, arrival, returnPoint, plugin);
+            });
+            return;
+        }
+        spawnCopy(playerRef, world, playerId, template, lobbyWorld, arrival, returnPoint, plugin);
+    }
+
+    private void spawnCopy(PlayerRef playerRef, World world, String playerId, String template,
+                           World lobbyWorld, org.joml.Vector3d arrival,
+                           org.joml.Vector3d returnPoint, InstancesPlugin plugin) {
+        // The edit-world unload is async: re-check the operator
+        // is still in the lobby before spawning/priming.
+        Universe universe = Universe.get();
+        PlayerRef current = universe == null ? null
+                : universe.getPlayer(UUID.fromString(playerId));
+        World currentWorld = current == null ? null : universe.getWorld(current.getWorldUuid());
+        if (currentWorld == null
+                || WorldIdentity.of(currentWorld, config) != WorldIdentity.Kind.LOBBY) {
+            failStart(playerRef, playerId, "you left the lobby while the template editor "
+                    + "was unloading — start again from the lobby.");
+            return;
+        }
         chat(playerRef, "Haywire spike: spawning a fresh copy of template '" + template + "'…");
         log.accept("Haywire spike: spawning fresh copy of template '" + template + "' for "
                 + playerRef.getUsername() + " (no instance key — fresh copy every time).");
@@ -274,30 +356,50 @@ public final class InstanceSpike {
         // point, never the pad the operator is standing near —
         // and Haywire still owns the actual return teleport.
         Transform engineReturn = new Transform(returnPoint.x(), returnPoint.y(), returnPoint.z());
+        // FLAT DEFAULT (Alayna, 2026-12-13): a brand-new farm
+        // instance with no saved chunks generates FLAT (dirt
+        // 76-79, grass 79-80, surface Y=80). A template that
+        // already has saved chunks — Alayna's swapped-in flat
+        // world file — is NEVER overridden.
+        boolean flatDefault = !templateHasSavedChunks(template);
+        if (flatDefault) {
+            log.accept("Haywire spike: template '" + template + "' has no saved chunks — "
+                    + "new copy will generate Flat (dirt 76-79, grass 79-80).");
+        }
         CompletableFuture<World> spawned;
         try {
             spawned = plugin.spawnInstance(template, null, lobbyWorld, engineReturn,
-                    cfg -> InstanceWorldConfig.ensureAndGet(cfg).setRemovalConditions(
-                            com.hypixel.hytale.builtin.instances.removal.WorldEmptyCondition.REMOVE_WHEN_EMPTY));
+                    cfg -> {
+                        InstanceWorldConfig.ensureAndGet(cfg).setRemovalConditions(
+                                com.hypixel.hytale.builtin.instances.removal.WorldEmptyCondition.REMOVE_WHEN_EMPTY);
+                        if (flatDefault) {
+                            cfg.setWorldGenProvider(flatGrassProvider());
+                        }
+                    });
         } catch (RuntimeException error) {
-            failStart(playerRef, playerId, "spawnInstance threw: " + error);
+            failStart(playerRef, playerId, cleanSpawnFailure(template, error));
             return;
         }
         spawned.whenComplete((copy, error) -> {
             if (error != null || copy == null) {
-                failStart(playerRef, playerId, "spawning the copy failed: " + error);
+                cleanupPartialCopies(template);
+                failStart(playerRef, playerId, cleanSpawnFailure(template, error));
                 return;
             }
             synchronized (this) {
                 spikeWorld = copy;
             }
+            boolean lockedPrime = config.instanceCameraLockedPrime;
             log.accept("Haywire spike: copy ready — world '" + copy.getName() + "'"
-                    + describeWorld(copy) + ". Priming camera (unlocked) in the lobby.");
+                    + describeWorld(copy) + ". Priming camera (" + (lockedPrime ? "LOCKED experiment" : "unlocked proven")
+                    + ") in the lobby.");
             chat(playerRef, "Haywire spike: copy ready ('" + copy.getName()
-                    + "'). Priming third person, transferring in 1 second…");
-            // Proven order: unlocked prime in the lobby, 1s
-            // settle, transfer, morph + lock 500ms after that.
-            worldBridge.spikePrimeCamera(playerRef, playerId);
+                    + "'). Priming third person (" + (lockedPrime ? "locked — camera experiment" : "unlocked")
+                    + "), transferring in 1 second…");
+            // Order: prime in the lobby, 1s settle, transfer,
+            // morph + lock 500ms after that. Only the prime's
+            // locked flag is the experiment variable.
+            worldBridge.spikePrimeCamera(playerRef, playerId, lockedPrime);
             CompletableFuture.delayedExecutor(1000, TimeUnit.MILLISECONDS).execute(() -> {
                 if (!stillSpike(playerId, copy)) {
                     return;
@@ -376,9 +478,14 @@ public final class InstanceSpike {
                     + "(never to 0, 0, 0). An operator in the lobby can /haywirelobby set first.");
             return;
         }
-        // Unmorph first (resets camera to first person), return
-        // teleport 500ms later — same order as match end.
-        worldBridge.spikeUnmorph(playerId);
+        // Unmorph first, return teleport 500ms later — same
+        // order as match end. Camera hand-back follows the
+        // experiment flag for spike copies: Custom restore when
+        // locked-prime is on, explicit first person when off.
+        // Returning from the EDIT world always first person
+        // (no prime happened there).
+        boolean restoreCustom = copy != null && config.instanceCameraLockedPrime;
+        worldBridge.spikeUnmorph(playerId, restoreCustom);
         CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> {
             worldBridge.spikeReturnToLobby(playerId);
             if (copy != null) {
@@ -395,7 +502,9 @@ public final class InstanceSpike {
                 }
             }
         });
-        chat(playerRef, "Haywire spike: returning you to the lobby (first person)"
+        chat(playerRef, "Haywire spike: returning you to the lobby ("
+                + (restoreCustom ? "camera should restore to the view you started in — check it"
+                        : "first person") + ")"
                 + (copy == null ? "." : " and removing the copy once it is empty."));
     }
 
@@ -442,10 +551,126 @@ public final class InstanceSpike {
             spikeBusy = false;
             spikePlayerId = null;
         }
-        // If the prime already landed, hand the camera back.
-        worldBridge.spikeUnmorph(playerId);
+        // If the prime already landed, hand the camera back
+        // the same way the experiment would have.
+        worldBridge.spikeUnmorph(playerId, config.instanceCameraLockedPrime);
         log.accept("Haywire spike: start refused/failed for " + playerRef.getUsername() + " — " + reason);
         chat(playerRef, "Haywire spike: " + reason);
+    }
+
+    // Flat grass generator for a brand-new farm instance:
+    // dirt layers 76-79, grass 79-80 (surface Y=80, stand
+    // Y=81). Same layers as the instance.bson Flat JSON in
+    // docs/SETUP.md.
+    static com.hypixel.hytale.server.core.universe.world.worldgen.provider.FlatWorldGenProvider
+            flatGrassProvider() {
+        return new com.hypixel.hytale.server.core.universe.world.worldgen.provider.FlatWorldGenProvider(
+                com.hypixel.hytale.server.core.universe.world.worldgen.provider.FlatWorldGenProvider.DEFAULT_TINT,
+                new com.hypixel.hytale.server.core.universe.world.worldgen.provider.FlatWorldGenProvider.Layer[]{
+                        new com.hypixel.hytale.server.core.universe.world.worldgen.provider.FlatWorldGenProvider.Layer(
+                                76, 79, null, "Soil_Dirt"),
+                        new com.hypixel.hytale.server.core.universe.world.worldgen.provider.FlatWorldGenProvider.Layer(
+                                79, 80, null, "Soil_Grass")});
+    }
+
+    // Does the template already contain saved chunks? If yes
+    // its world is real (built or swapped in) and Haywire must
+    // never override its generator. Best-effort file check:
+    // a db/ or chunks/ folder with anything in it.
+    static boolean templateHasSavedChunks(String template) {
+        try {
+            Path asset = InstancesPlugin.getInstanceAssetPath(template);
+            if (asset == null) {
+                return true; // unknown — never override blind
+            }
+            for (String sub : new String[]{"db", "chunks"}) {
+                Path dir = asset.resolve(sub);
+                if (Files.isDirectory(dir)) {
+                    try (var stream = Files.list(dir)) {
+                        if (stream.findAny().isPresent()) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        } catch (RuntimeException | java.io.IOException error) {
+            return true; // unknown — never override blind
+        }
+    }
+
+    // Template WorldGen type from its instance.bson, for
+    // status. Plain-text read of a JSON-shaped file; "unknown"
+    // when unreadable. Never throws into chat.
+    static String templateWorldGen(String template) {
+        try {
+            Path asset = InstancesPlugin.getInstanceAssetPath(template);
+            if (asset == null) {
+                return "unknown";
+            }
+            Path bson = asset.resolve(InstancesPlugin.CONFIG_FILENAME);
+            if (!Files.isRegularFile(bson)) {
+                return "unknown (no instance.bson)";
+            }
+            String text = Files.readString(bson);
+            java.util.regex.Matcher type = java.util.regex.Pattern
+                    .compile("\"WorldGen\"\s*:\s*\\{[^}]*\"Type\"\s*:\s*\"([^\"]+)\"")
+                    .matcher(text);
+            if (!type.find()) {
+                return "unknown";
+            }
+            java.util.regex.Matcher cfg = java.util.regex.Pattern
+                    .compile("\"WorldGen\"\s*:\s*\\{[^}]*\"Config\"\s*:\s*\"([^\"]+)\"")
+                    .matcher(text);
+            return type.group(1) + (cfg.find() ? " (Config: " + cfg.group(1) + ")" : "");
+        } catch (RuntimeException | java.io.IOException error) {
+            return "unknown";
+        }
+    }
+
+    // Clean, human spawn-failure message — never a raw stack
+    // trace in chat (the log keeps the detail).
+    private String cleanSpawnFailure(String template, Throwable error) {
+        Throwable cause = error;
+        while (cause != null && cause.getCause() != null
+                && cause instanceof java.util.concurrent.CompletionException) {
+            cause = cause.getCause();
+        }
+        String detail = cause == null ? "unknown error" : String.valueOf(cause.getMessage());
+        log.accept("Haywire spike: spawning copy of '" + template + "' failed: " + error);
+        if (detail != null && (detail.contains("LOCK") || detail.contains("being used by another process"))) {
+            return "the template database is locked — the template edit world is probably "
+                    + "still loaded. Restart the server, do not enter edit, then start again.";
+        }
+        return "spawning the copy failed (" + detail + "). Nobody was teleported; "
+                + "see the server log lines starting 'Haywire spike:'.";
+    }
+
+    // Best-effort cleanup of a half-copied instance world
+    // after a failed spawn: any empty live copy of this
+    // template that is not our tracked spike copy gets marked
+    // for removal, so it cannot wedge the next boot.
+    private void cleanupPartialCopies(String template) {
+        try {
+            Universe universe = Universe.get();
+            if (universe == null) {
+                return;
+            }
+            for (World candidate : universe.getWorlds().values()) {
+                InstanceWorldConfig instance =
+                        InstanceWorldConfig.get(candidate.getWorldConfig());
+                if (instance != null && !instance.isEditMode()
+                        && template.equals(instance.getInstanceName())
+                        && candidate.getPlayerCount() == 0
+                        && candidate != spikeWorld) {
+                    InstancesPlugin.safeRemoveInstance(candidate);
+                    log.accept("Haywire spike: marked partial copy '" + candidate.getName()
+                            + "' for removal after failed spawn.");
+                }
+            }
+        } catch (RuntimeException error) {
+            log.accept("Haywire spike: partial-copy cleanup failed: " + error);
+        }
     }
 
     // Shutdown: never leave a spike copy marked live in our

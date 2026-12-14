@@ -705,13 +705,14 @@ public final class DummySpawner {
                         + (body.role() == RolePreference.FARMER ? "farmer" : "animal") + " (operator only).");
                 continue;
             }
-            // Which world the body is going to: the farm world if
-            // one is named and exists, otherwise the world the body
-            // is already in (the same fallback as a player teleport).
-            World targetWorld = body.world();
-            World namedWorld = WorldBridge.resolveFarmWorld(config, log);
-            if (namedWorld != null) {
-                targetWorld = namedWorld;
+            // Legacy farm world, fail closed (Slice 1): if it
+            // cannot be resolved the body stays on its pad
+            // instead of teleporting inside the wrong world.
+            World targetWorld = WorldBridge.resolveFarmWorld(config, log);
+            if (targetWorld == null) {
+                log.accept("Haywire: test dummy " + dummyId + " stays on its pad — legacy farm "
+                        + "world not found (check FarmWorld in config.json).");
+                continue;
             }
             Vector3d finalSpawn = new Vector3d(spawn);
             bodyPositions.put(dummyId, new Vector3d(finalSpawn));

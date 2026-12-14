@@ -15,6 +15,7 @@ import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.TaskManager;
 import com.shatterpointstudio.haywire.world.SetupItems;
+import com.shatterpointstudio.haywire.world.WorldIdentity;
 
 // HaywireTaskCommand — the operator-only setup command for task stations.
 // ========================================================================
@@ -130,10 +131,10 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
             return;
         }
         switch (action.toLowerCase()) {
-            case "sign" -> giveSign(context, store, ref);
+            case "sign" -> giveSign(context, store, ref, world);
             case "add" -> addStation(context, playerRef, world);
-            case "list" -> listStations(context);
-            case "clear" -> clearStations(context);
+            case "list" -> listStations(context, world);
+            case "clear" -> clearStations(context, world);
             default -> sendUsage(context);
         }
     }
@@ -157,16 +158,27 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
     // get a temporary sign block during matches.
     private void giveSign(CommandContext context,
                           Store<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> store,
-                          Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> ref) {
+                          Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> ref,
+                          World world) {
+        // Slice 1: the sign's slot comes from the layout of
+        // the world you are standing in.
+        WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, game.getGameConfig());
+        if (layout == WorldIdentity.Layout.NONE) {
+            CommandReplies.reply(context, WorldIdentity.refusalForFarmSetup(
+                    world, game.getGameConfig(), "Getting a task sign"));
+            return;
+        }
+        boolean template = layout == WorldIdentity.Layout.TEMPLATE;
         if (game.getState() != GameState.LOBBY) {
             CommandReplies.reply(context, "Haywire: task signs are setup only — "
                     + "wait for the match to end, then place signs in the lobby.");
             return;
         }
-        int slot = game.getGameConfig().firstEmptyTaskStationSlot();
+        int slot = template ? game.getGameConfig().firstEmptyTemplateTaskStationSlot()
+                : game.getGameConfig().firstEmptyTaskStationSlot();
         if (slot < 0) {
-            CommandReplies.reply(context, "Haywire: all 6 station slots are full — "
-                    + "use /haywiretask clear to start over before placing more signs.");
+            CommandReplies.reply(context, "Haywire: all 6 " + (template ? "TEMPLATE" : "LEGACY")
+                    + " station slots are full — use /haywiretask clear in this world to start over.");
             return;
         }
         // Per-station variant for the next free slot, so the
@@ -183,7 +195,9 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
                 + "Place it where the task station belongs — placing it registers station "
                 + slot + " and saves it. "
                 + "Run /haywiretask sign again for the next sign ("
-                + game.getGameConfig().definedTaskStationCount() + " defined so far).");
+                + (template ? game.getGameConfig().definedTemplateTaskStationCount()
+                        : game.getGameConfig().definedTaskStationCount())
+                + " defined in the " + (template ? "TEMPLATE" : "LEGACY") + " layout so far).");
     }
 
     private void addStation(CommandContext context, PlayerRef playerRef, World world) {
@@ -196,10 +210,18 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
             return;
         }
         GameConfig config = game.getGameConfig();
-        int slot = config.firstEmptyTaskStationSlot();
+        WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, config);
+        if (layout == WorldIdentity.Layout.NONE) {
+            CommandReplies.reply(context,
+                    WorldIdentity.refusalForFarmSetup(world, config, "Adding task stations"));
+            return;
+        }
+        boolean template = layout == WorldIdentity.Layout.TEMPLATE;
+        int slot = template ? config.firstEmptyTemplateTaskStationSlot()
+                : config.firstEmptyTaskStationSlot();
         if (slot < 0) {
-            CommandReplies.reply(context, "Haywire: all 6 station slots are full — use /haywiretask clear "
-                    + "to start over, or type a name into config.json by hand.");
+            CommandReplies.reply(context, "Haywire: all 6 " + (template ? "TEMPLATE" : "LEGACY")
+                    + " station slots are full — use /haywiretask clear in this world to start over.");
             return;
         }
         // The name: what the operator typed, or the automatic
@@ -218,7 +240,9 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
             return;
         }
         for (int other = 1; other <= TaskManager.MAX_STATIONS; other++) {
-            if (config.isTaskStationSet(other) && config.taskStationName(other).equalsIgnoreCase(name)) {
+            boolean set = template ? config.isTemplateTaskStationSet(other) : config.isTaskStationSet(other);
+            String otherName = template ? config.templateTaskStationName(other) : config.taskStationName(other);
+            if (set && otherName.equalsIgnoreCase(name)) {
                 CommandReplies.reply(context, "Haywire: a station called \"" + name + "\" already exists "
                         + "(slot " + other + ") — pick a different name.");
                 return;
@@ -231,35 +255,48 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
         // so a spot inside a wall would be a station nobody can
         // stand in.
         org.joml.Vector3d position = playerRef.getTransform().getPosition();
-        config.setTaskStation(slot, name, position.x(), position.y(), position.z());
-        // Remember which world this farm is in, so WorldBridge
-        // looks for stations in the right place (see
-        // resolveFarmWorld). Same rule as /haywirespawn set.
-        config.farmWorld = world.getName();
+        if (template) {
+            config.setTemplateTaskStation(slot, name, position.x(), position.y(), position.z());
+        } else {
+            config.setTaskStation(slot, name, position.x(), position.y(), position.z());
+            config.farmWorld = world.getName();
+        }
         // Save in the background — see the class comment for why
         // there is no .join() here.
         gameConfigFile.save();
         CommandReplies.reply(context, "Haywire: task station " + slot + " \"" + name + "\" set to "
-                + formatPosition(position) + " in world '" + world.getName()
-                + "' — saved to config.json. " + config.definedTaskStationCount()
-                + " station(s) defined (need 4 for 3-4 animals, 5 for 5-6, 6 for 7-8).");
+                + formatPosition(position) + " in the " + (template ? "TEMPLATE" : "LEGACY")
+                + " layout — saved to config.json. "
+                + (template ? config.definedTemplateTaskStationCount() : config.definedTaskStationCount())
+                + " station(s) defined there (need 4 for 3-4 animals, 5 for 5-6, 6 for 7-8).");
     }
 
-    private void listStations(CommandContext context) {
+    private void listStations(CommandContext context, World world) {
         GameConfig config = game.getGameConfig();
-        CommandReplies.reply(context, "Haywire task stations (" + config.definedTaskStationCount()
-                + " defined, world: "
-                + (config.farmWorld == null || config.farmWorld.isBlank() ? "(default — same world as the player)" : "'" + config.farmWorld + "'") + "):");
+        CommandReplies.reply(context, "You are in '" + world.getName() + "' — "
+                + WorldIdentity.describe(WorldIdentity.of(world, config), config) + ".");
+        listLayout(context, config, false);
+        listLayout(context, config, true);
+    }
+
+    private void listLayout(CommandContext context, GameConfig config, boolean template) {
+        CommandReplies.reply(context, "Haywire task stations — " + (template ? "TEMPLATE" : "LEGACY")
+                + " layout (" + (template ? config.definedTemplateTaskStationCount()
+                        : config.definedTaskStationCount()) + " defined"
+                + (template ? ", '" + config.farmTemplateName() + "' template"
+                        : ", lobby world '" + config.lobbyWorldName() + "', current match") + "):");
         for (int slot = 1; slot <= TaskManager.MAX_STATIONS; slot++) {
-            if (!config.isTaskStationSet(slot)) {
+            boolean set = template ? config.isTemplateTaskStationSet(slot) : config.isTaskStationSet(slot);
+            if (!set) {
                 CommandReplies.reply(context, "  " + slot + ". (empty)");
                 continue;
             }
-            org.joml.Vector3d at = config.taskStationPosition(slot);
+            org.joml.Vector3d at = template ? config.templateTaskStationPosition(slot)
+                    : config.taskStationPosition(slot);
             // If a match is running, add the live state: is this
             // station active this match, finished, or waiting?
             String live = "";
-            if (game.getState() == GameState.PLAYING || game.getState() == GameState.SCRAMBLE) {
+            if (!template && (game.getState() == GameState.PLAYING || game.getState() == GameState.SCRAMBLE)) {
                 TaskManager.StationView view = game.getTaskManager().stationByIndex(slot);
                 if (view != null) {
                     live = view.completed() ? " — COMPLETED"
@@ -267,17 +304,20 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
                             : " — defined, but not active this match";
                 }
             }
-            CommandReplies.reply(context, "  " + slot + ". \"" + config.taskStationName(slot) + "\" at "
-                    + formatPosition(at)
-                    + (config.taskStationHasSign(slot) ? " (placed sign)" : "") + live);
+            CommandReplies.reply(context, "  " + slot + ". \""
+                    + (template ? config.templateTaskStationName(slot) : config.taskStationName(slot))
+                    + "\" at " + formatPosition(at)
+                    + ((template ? config.templateTaskStationHasSign(slot)
+                            : config.taskStationHasSign(slot)) ? " (placed sign)" : "") + live);
         }
-        CommandReplies.reply(context, "  damage meter: " + game.getTaskManager().completedCount()
-                + "/" + game.getTaskManager().neededCount()
-                + (game.getTaskManager().isMeterFull() ? " — FULL" : "")
-                + ". Add one with /haywiretask add --name=<name>, standing where it should be.");
+        if (!template) {
+            CommandReplies.reply(context, "  damage meter: " + game.getTaskManager().completedCount()
+                    + "/" + game.getTaskManager().neededCount()
+                    + (game.getTaskManager().isMeterFull() ? " — FULL" : "") + ".");
+        }
     }
 
-    private void clearStations(CommandContext context) {
+    private void clearStations(CommandContext context, World world) {
         // Same rule as add: the map may only change in the lobby.
         if (game.getState() != GameState.LOBBY) {
             CommandReplies.reply(context, "Haywire: a match is already running (state " + game.getState()
@@ -285,12 +325,25 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
             return;
         }
         GameConfig config = game.getGameConfig();
-        int removed = config.definedTaskStationCount();
+        WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, config);
+        if (layout == WorldIdentity.Layout.NONE) {
+            CommandReplies.reply(context,
+                    WorldIdentity.refusalForFarmSetup(world, config, "Clearing task stations"));
+            return;
+        }
+        boolean template = layout == WorldIdentity.Layout.TEMPLATE;
+        int removed = template ? config.definedTemplateTaskStationCount()
+                : config.definedTaskStationCount();
         for (int slot = 1; slot <= TaskManager.MAX_STATIONS; slot++) {
-            config.setTaskStation(slot, "", 0.0, 0.0, 0.0);
+            if (template) {
+                config.setTemplateTaskStation(slot, "", 0.0, 0.0, 0.0);
+            } else {
+                config.setTaskStation(slot, "", 0.0, 0.0, 0.0);
+            }
         }
         gameConfigFile.save();
-        CommandReplies.reply(context, "Haywire: removed " + removed + " task station(s) — all six slots are empty now. "
+        CommandReplies.reply(context, "Haywire: removed " + removed + " " + (template ? "TEMPLATE" : "LEGACY")
+                + " task station(s) — all six slots there are empty now. The other layout was not touched. "
                 + "Placed sign blocks stay in the world as decoration; break them by hand if you do not want them.");
     }
 

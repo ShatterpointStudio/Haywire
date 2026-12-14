@@ -582,6 +582,231 @@ public final class GameConfig {
                     (config, value) -> config.dummyWanderRadius = value,
                     config -> config.dummyWanderRadius)
             .add()
+            // Slice 1 (2026-12-13): camera-between-worlds
+            // experiment flag + the TEMPLATE farm layout.
+            // Template* mirrors the legacy farm layout (spawns,
+            // six task stations, pen gate) but is written ONLY
+            // by setup inside the template edit world, so
+            // building the new farm can never clobber the
+            // legacy layout the current match still runs on.
+            // Slice 3 reads Template* when matches move into
+            // fresh instance copies.
+            .append(new KeyedCodec<>("InstanceCameraLockedPrime", Codec.BOOLEAN),
+                    (config, value) -> config.instanceCameraLockedPrime = value,
+                    config -> config.instanceCameraLockedPrime)
+            .add()
+            .append(new KeyedCodec<>("TemplateAnimalSpawnX", Codec.DOUBLE),
+                    (config, value) -> config.templateAnimalSpawnX = value,
+                    config -> config.templateAnimalSpawnX)
+            .add()
+            .append(new KeyedCodec<>("TemplateAnimalSpawnY", Codec.DOUBLE),
+                    (config, value) -> config.templateAnimalSpawnY = value,
+                    config -> config.templateAnimalSpawnY)
+            .add()
+            .append(new KeyedCodec<>("TemplateAnimalSpawnZ", Codec.DOUBLE),
+                    (config, value) -> config.templateAnimalSpawnZ = value,
+                    config -> config.templateAnimalSpawnZ)
+            .add()
+            .append(new KeyedCodec<>("TemplateAnimalSpawnSet", Codec.BOOLEAN),
+                    (config, value) -> config.templateAnimalSpawnSet = value,
+                    config -> config.templateAnimalSpawnSet)
+            .add()
+            .append(new KeyedCodec<>("TemplateFarmerSpawnX", Codec.DOUBLE),
+                    (config, value) -> config.templateFarmerSpawnX = value,
+                    config -> config.templateFarmerSpawnX)
+            .add()
+            .append(new KeyedCodec<>("TemplateFarmerSpawnY", Codec.DOUBLE),
+                    (config, value) -> config.templateFarmerSpawnY = value,
+                    config -> config.templateFarmerSpawnY)
+            .add()
+            .append(new KeyedCodec<>("TemplateFarmerSpawnZ", Codec.DOUBLE),
+                    (config, value) -> config.templateFarmerSpawnZ = value,
+                    config -> config.templateFarmerSpawnZ)
+            .add()
+            .append(new KeyedCodec<>("TemplateFarmerSpawnSet", Codec.BOOLEAN),
+                    (config, value) -> config.templateFarmerSpawnSet = value,
+                    config -> config.templateFarmerSpawnSet)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation1Name", Codec.STRING),
+                    (config, value) -> config.templateTaskStation1Name = value,
+                    config -> config.templateTaskStation1Name)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation1X", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation1X = value,
+                    config -> config.templateTaskStation1X)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation1Y", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation1Y = value,
+                    config -> config.templateTaskStation1Y)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation1Z", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation1Z = value,
+                    config -> config.templateTaskStation1Z)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation1HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.templateTaskStation1HasSign = value,
+                    config -> config.templateTaskStation1HasSign)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation2Name", Codec.STRING),
+                    (config, value) -> config.templateTaskStation2Name = value,
+                    config -> config.templateTaskStation2Name)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation2X", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation2X = value,
+                    config -> config.templateTaskStation2X)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation2Y", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation2Y = value,
+                    config -> config.templateTaskStation2Y)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation2Z", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation2Z = value,
+                    config -> config.templateTaskStation2Z)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation2HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.templateTaskStation2HasSign = value,
+                    config -> config.templateTaskStation2HasSign)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation3Name", Codec.STRING),
+                    (config, value) -> config.templateTaskStation3Name = value,
+                    config -> config.templateTaskStation3Name)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation3X", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation3X = value,
+                    config -> config.templateTaskStation3X)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation3Y", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation3Y = value,
+                    config -> config.templateTaskStation3Y)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation3Z", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation3Z = value,
+                    config -> config.templateTaskStation3Z)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation3HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.templateTaskStation3HasSign = value,
+                    config -> config.templateTaskStation3HasSign)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation4Name", Codec.STRING),
+                    (config, value) -> config.templateTaskStation4Name = value,
+                    config -> config.templateTaskStation4Name)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation4X", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation4X = value,
+                    config -> config.templateTaskStation4X)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation4Y", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation4Y = value,
+                    config -> config.templateTaskStation4Y)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation4Z", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation4Z = value,
+                    config -> config.templateTaskStation4Z)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation4HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.templateTaskStation4HasSign = value,
+                    config -> config.templateTaskStation4HasSign)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation5Name", Codec.STRING),
+                    (config, value) -> config.templateTaskStation5Name = value,
+                    config -> config.templateTaskStation5Name)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation5X", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation5X = value,
+                    config -> config.templateTaskStation5X)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation5Y", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation5Y = value,
+                    config -> config.templateTaskStation5Y)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation5Z", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation5Z = value,
+                    config -> config.templateTaskStation5Z)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation5HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.templateTaskStation5HasSign = value,
+                    config -> config.templateTaskStation5HasSign)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation6Name", Codec.STRING),
+                    (config, value) -> config.templateTaskStation6Name = value,
+                    config -> config.templateTaskStation6Name)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation6X", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation6X = value,
+                    config -> config.templateTaskStation6X)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation6Y", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation6Y = value,
+                    config -> config.templateTaskStation6Y)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation6Z", Codec.DOUBLE),
+                    (config, value) -> config.templateTaskStation6Z = value,
+                    config -> config.templateTaskStation6Z)
+            .add()
+            .append(new KeyedCodec<>("TemplateTaskStation6HasSign", Codec.BOOLEAN),
+                    (config, value) -> config.templateTaskStation6HasSign = value,
+                    config -> config.templateTaskStation6HasSign)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenX", Codec.DOUBLE),
+                    (config, value) -> config.templatePenX = value,
+                    config -> config.templatePenX)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenY", Codec.DOUBLE),
+                    (config, value) -> config.templatePenY = value,
+                    config -> config.templatePenY)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenZ", Codec.DOUBLE),
+                    (config, value) -> config.templatePenZ = value,
+                    config -> config.templatePenZ)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenSet", Codec.BOOLEAN),
+                    (config, value) -> config.templatePenSet = value,
+                    config -> config.templatePenSet)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenGateYawDegrees", Codec.INTEGER),
+                    (config, value) -> config.templatePenGateYawDegrees = value,
+                    config -> config.templatePenGateYawDegrees)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenInteriorSide", Codec.INTEGER),
+                    (config, value) -> config.templatePenInteriorSide = value,
+                    config -> config.templatePenInteriorSide)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenHasGateBlock", Codec.BOOLEAN),
+                    (config, value) -> config.templatePenHasGateBlock = value,
+                    config -> config.templatePenHasGateBlock)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenGateDouble", Codec.BOOLEAN),
+                    (config, value) -> config.templatePenGateDouble = value,
+                    config -> config.templatePenGateDouble)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelAX", Codec.INTEGER),
+                    (config, value) -> config.templatePenGatePanelAX = value,
+                    config -> config.templatePenGatePanelAX)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelAY", Codec.INTEGER),
+                    (config, value) -> config.templatePenGatePanelAY = value,
+                    config -> config.templatePenGatePanelAY)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelAZ", Codec.INTEGER),
+                    (config, value) -> config.templatePenGatePanelAZ = value,
+                    config -> config.templatePenGatePanelAZ)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelBX", Codec.INTEGER),
+                    (config, value) -> config.templatePenGatePanelBX = value,
+                    config -> config.templatePenGatePanelBX)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelBY", Codec.INTEGER),
+                    (config, value) -> config.templatePenGatePanelBY = value,
+                    config -> config.templatePenGatePanelBY)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelBZ", Codec.INTEGER),
+                    (config, value) -> config.templatePenGatePanelBZ = value,
+                    config -> config.templatePenGatePanelBZ)
+            .add()
+            .append(new KeyedCodec<>("TemplatePenGateMirrored", Codec.BOOLEAN),
+                    (config, value) -> config.templatePenGateMirrored = value,
+                    config -> config.templatePenGateMirrored)
+            .add()
             .build();
 
     // How long a match lasts, in minutes.
@@ -914,7 +1139,7 @@ public final class GameConfig {
     // already standing in (so a test farm can just be a fenced-off
     // area of the lobby world). /haywirespawn set writes the world
     // you are standing in into FarmWorld, so the two agree.
-    public String lobbyPadWorld = "";
+    public String lobbyPadWorld = "default";
     public double lobbyAnimalPadX = 0.0;
     public double lobbyAnimalPadY = 0.0;
     public double lobbyAnimalPadZ = 0.0;
@@ -932,8 +1157,8 @@ public final class GameConfig {
 
     // Separate-worlds Slice 0 spike: name of the farm template
     // instance asset on this server (created with the built-in
-    // /instances edit new HaywireFarm, edited with
-    // /instances edit load HaywireFarm). Default matches the
+    // /instances edit new HaywireFarm --pack=ShatterpointStudio:HaywireMaps,
+    // edited via /haywireinstance edit). Default matches the
     // docs walkthrough. Blank = spike refuses with a message.
     public String farmTemplateName = "HaywireFarm";
 
@@ -953,6 +1178,203 @@ public final class GameConfig {
             return null;
         }
         return new Vector3d(instanceArrivalX, instanceArrivalY, instanceArrivalZ);
+    }
+
+    // The lobby world name (Slice 1): LobbyPadWorld in
+    // config.json, default "default". A blank saved value also
+    // means "default" (old configs). Setup commands refuse
+    // outside this world instead of redefining it from wherever
+    // the operator stands (see WorldIdentity).
+    public String lobbyWorldName() {
+        return lobbyPadWorld == null || lobbyPadWorld.isBlank()
+                ? "default" : lobbyPadWorld.trim();
+    }
+
+    // The farm template name, trimmed, never null.
+    public String farmTemplateName() {
+        return farmTemplateName == null ? "" : farmTemplateName.trim();
+    }
+
+    // Camera-between-worlds experiment (Alayna, 2026-12-13):
+    // true = the instance spike primes LOCKED third person in
+    // the lobby before transfer and resets with vanilla's
+    // Custom view on return, testing whether the world change
+    // lets targeting survive AND restores the view you queued
+    // in. False = the proven Slice 0 sequence (unlocked prime,
+    // explicit first person on return). Spike only for now;
+    // normal matches always use the proven sequence. Default
+    // true so this build runs the experiment — flip it in
+    // config.json to revert without a rebuild.
+    public boolean instanceCameraLockedPrime = true;
+
+    // TEMPLATE farm layout (Slice 1): written only by setup in
+    // the template edit world. Same shapes and same "only
+    // counts once set" rules as the legacy layout above.
+    public double templateAnimalSpawnX = 0.0;
+    public double templateAnimalSpawnY = 0.0;
+    public double templateAnimalSpawnZ = 0.0;
+    public boolean templateAnimalSpawnSet = false;
+    public double templateFarmerSpawnX = 0.0;
+    public double templateFarmerSpawnY = 0.0;
+    public double templateFarmerSpawnZ = 0.0;
+    public boolean templateFarmerSpawnSet = false;
+    public String templateTaskStation1Name = "";
+    public double templateTaskStation1X = 0.0;
+    public double templateTaskStation1Y = 0.0;
+    public double templateTaskStation1Z = 0.0;
+    public boolean templateTaskStation1HasSign = false;
+    public String templateTaskStation2Name = "";
+    public double templateTaskStation2X = 0.0;
+    public double templateTaskStation2Y = 0.0;
+    public double templateTaskStation2Z = 0.0;
+    public boolean templateTaskStation2HasSign = false;
+    public String templateTaskStation3Name = "";
+    public double templateTaskStation3X = 0.0;
+    public double templateTaskStation3Y = 0.0;
+    public double templateTaskStation3Z = 0.0;
+    public boolean templateTaskStation3HasSign = false;
+    public String templateTaskStation4Name = "";
+    public double templateTaskStation4X = 0.0;
+    public double templateTaskStation4Y = 0.0;
+    public double templateTaskStation4Z = 0.0;
+    public boolean templateTaskStation4HasSign = false;
+    public String templateTaskStation5Name = "";
+    public double templateTaskStation5X = 0.0;
+    public double templateTaskStation5Y = 0.0;
+    public double templateTaskStation5Z = 0.0;
+    public boolean templateTaskStation5HasSign = false;
+    public String templateTaskStation6Name = "";
+    public double templateTaskStation6X = 0.0;
+    public double templateTaskStation6Y = 0.0;
+    public double templateTaskStation6Z = 0.0;
+    public boolean templateTaskStation6HasSign = false;
+    public double templatePenX = 0.0;
+    public double templatePenY = 0.0;
+    public double templatePenZ = 0.0;
+    public boolean templatePenSet = false;
+    public int templatePenGateYawDegrees = -1;
+    public int templatePenInteriorSide = 0;
+    public boolean templatePenHasGateBlock = false;
+    public boolean templatePenGateDouble = false;
+    public int templatePenGatePanelAX = 0;
+    public int templatePenGatePanelAY = 0;
+    public int templatePenGatePanelAZ = 0;
+    public int templatePenGatePanelBX = 0;
+    public int templatePenGatePanelBY = 0;
+    public int templatePenGatePanelBZ = 0;
+    public boolean templatePenGateMirrored = false;
+
+    // Template-layout spawn helpers, mirroring the legacy ones.
+    public boolean isTemplateFarmSpawnSet(boolean farmer) {
+        return farmer ? templateFarmerSpawnSet : templateAnimalSpawnSet;
+    }
+
+    public Vector3d templateFarmSpawnPosition(boolean farmer) {
+        if (!isTemplateFarmSpawnSet(farmer)) {
+            return null;
+        }
+        return farmer
+                ? new Vector3d(templateFarmerSpawnX, templateFarmerSpawnY, templateFarmerSpawnZ)
+                : new Vector3d(templateAnimalSpawnX, templateAnimalSpawnY, templateAnimalSpawnZ);
+    }
+
+    public void setTemplateFarmSpawn(boolean farmer, double x, double y, double z) {
+        if (farmer) {
+            templateFarmerSpawnX = x; templateFarmerSpawnY = y; templateFarmerSpawnZ = z;
+            templateFarmerSpawnSet = true;
+        } else {
+            templateAnimalSpawnX = x; templateAnimalSpawnY = y; templateAnimalSpawnZ = z;
+            templateAnimalSpawnSet = true;
+        }
+    }
+
+    // Template task-station helpers, mirroring the legacy slot
+    // helpers (empty name = empty slot).
+    public boolean isTemplateTaskStationSet(int slot) {
+        String name = templateTaskStationName(slot);
+        return name != null && !name.isBlank();
+    }
+
+    public String templateTaskStationName(int slot) {
+        return switch (slot) {
+            case 1 -> templateTaskStation1Name;
+            case 2 -> templateTaskStation2Name;
+            case 3 -> templateTaskStation3Name;
+            case 4 -> templateTaskStation4Name;
+            case 5 -> templateTaskStation5Name;
+            case 6 -> templateTaskStation6Name;
+            default -> "";
+        };
+    }
+
+    public Vector3d templateTaskStationPosition(int slot) {
+        if (!isTemplateTaskStationSet(slot)) {
+            return null;
+        }
+        return switch (slot) {
+            case 1 -> new Vector3d(templateTaskStation1X, templateTaskStation1Y, templateTaskStation1Z);
+            case 2 -> new Vector3d(templateTaskStation2X, templateTaskStation2Y, templateTaskStation2Z);
+            case 3 -> new Vector3d(templateTaskStation3X, templateTaskStation3Y, templateTaskStation3Z);
+            case 4 -> new Vector3d(templateTaskStation4X, templateTaskStation4Y, templateTaskStation4Z);
+            case 5 -> new Vector3d(templateTaskStation5X, templateTaskStation5Y, templateTaskStation5Z);
+            case 6 -> new Vector3d(templateTaskStation6X, templateTaskStation6Y, templateTaskStation6Z);
+            default -> null;
+        };
+    }
+
+    public void setTemplateTaskStation(int slot, String name, double x, double y, double z) {
+        switch (slot) {
+            case 1 -> { templateTaskStation1Name = name; templateTaskStation1X = x; templateTaskStation1Y = y; templateTaskStation1Z = z; templateTaskStation1HasSign = false; }
+            case 2 -> { templateTaskStation2Name = name; templateTaskStation2X = x; templateTaskStation2Y = y; templateTaskStation2Z = z; templateTaskStation2HasSign = false; }
+            case 3 -> { templateTaskStation3Name = name; templateTaskStation3X = x; templateTaskStation3Y = y; templateTaskStation3Z = z; templateTaskStation3HasSign = false; }
+            case 4 -> { templateTaskStation4Name = name; templateTaskStation4X = x; templateTaskStation4Y = y; templateTaskStation4Z = z; templateTaskStation4HasSign = false; }
+            case 5 -> { templateTaskStation5Name = name; templateTaskStation5X = x; templateTaskStation5Y = y; templateTaskStation5Z = z; templateTaskStation5HasSign = false; }
+            case 6 -> { templateTaskStation6Name = name; templateTaskStation6X = x; templateTaskStation6Y = y; templateTaskStation6Z = z; templateTaskStation6HasSign = false; }
+            default -> { /* no such slot */ }
+        }
+    }
+
+    public boolean templateTaskStationHasSign(int slot) {
+        return switch (slot) {
+            case 1 -> templateTaskStation1HasSign;
+            case 2 -> templateTaskStation2HasSign;
+            case 3 -> templateTaskStation3HasSign;
+            case 4 -> templateTaskStation4HasSign;
+            case 5 -> templateTaskStation5HasSign;
+            case 6 -> templateTaskStation6HasSign;
+            default -> false;
+        };
+    }
+
+    public void setTemplateTaskStationHasSign(int slot, boolean hasSign) {
+        switch (slot) {
+            case 1 -> templateTaskStation1HasSign = hasSign;
+            case 2 -> templateTaskStation2HasSign = hasSign;
+            case 3 -> templateTaskStation3HasSign = hasSign;
+            case 4 -> templateTaskStation4HasSign = hasSign;
+            case 5 -> templateTaskStation5HasSign = hasSign;
+            case 6 -> templateTaskStation6HasSign = hasSign;
+            default -> { /* no such slot */ }
+        }
+    }
+
+    public int definedTemplateTaskStationCount() {
+        int count = 0;
+        for (int slot = 1; slot <= 6; slot++) {
+            if (isTemplateTaskStationSet(slot)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public int firstEmptyTemplateTaskStationSlot() {
+        for (int slot = 1; slot <= 6; slot++) {
+            if (!isTemplateTaskStationSet(slot)) {
+                return slot;
+            }
+        }
+        return -1;
     }
 
     public double farmAnimalSpawnX = 0.0;

@@ -220,9 +220,11 @@ points_consolation_penned: 25
 # they are, and get a chat message), and dummy bodies stay on their pads.
 # See docs/TESTING.md.
 
-# The world the lobby pads are in. Empty means the server's default world.
-# Default: (empty)
-lobby_pad_world: ""
+# The lobby world name. Pads, lobby return and test dummies only work here;
+# setup commands anywhere else refuse and say where you are.
+# Blank also means "default".
+# Default: "default"
+lobby_pad_world: "default"
 
 # The centre of the Animal pad in the lobby barn (X, Y, Z).
 # A player standing within lobby_pad_radius blocks of this point counts as queued as an animal.
@@ -242,15 +244,21 @@ lobby_farmer_pad_z: 0
 # Default: 2.0 (so a pad is a 4-block-wide circle)
 lobby_pad_radius: 2.0
 
-# The world the farm spawns are in. Empty means "the same world the player is already in".
-# Set this to a world name only once there is a separate farm world to teleport into.
+# The world the LEGACY farm layout is in. Empty (or the lobby world name)
+# means the legacy farm shares the lobby world — that is the current match.
+# A named world that does not exist fails closed: nobody is teleported.
 # Default: (empty)
 farm_world: ""
 
-# Separate-worlds Slice 0 spike: name of the farm template instance asset on THIS
-# server. The template lives on the server, never packed into the plugin, so the
-# farm can be rebuilt and iterated fast. Create it with Hytale's built-in command
-# /instances edit new HaywireFarm, then build in it with /haywireinstance edit.
+# Separate worlds: name of the farm template instance asset on THIS server.
+# The template lives on the server, never packed into the plugin, so the farm
+# can be rebuilt and iterated fast. Create it in the WRITABLE HaywireMaps
+# folder pack (bare edit new fails "Cannot edit instances when using
+# launcher assets"): /instances edit new HaywireFarm --pack=ShatterpointStudio:HaywireMaps
+# then set WorldGen to Flat in instance.bson (SETUP.md Step 6c) and build in
+# it with /haywireinstance edit. Farm setup in the template edit world writes
+# the separate Template* layout below; setup in the lobby writes the legacy
+# layout the current match runs on.
 # Default: "HaywireFarm"
 farm_template_name: "HaywireFarm"
 
@@ -266,6 +274,28 @@ instance_arrival_z: 0
 # False means "not set — do not teleport". An old config.json without this key loads as false.
 # Default: false
 instance_arrival_set: false
+
+# Camera-between-worlds experiment (instance test only, not normal matches).
+# True: locked third-person prime in the lobby before transfer, Custom camera
+# restore on return — tests whether the world change lets targeting survive
+# AND restores the view you queued in. False: proven unlocked prime +
+# explicit first-person return. Flip + restart to revert, no rebuild.
+# Default: true
+instance_camera_locked_prime: true
+
+# TEMPLATE farm layout: written ONLY by setup inside the template edit world
+# (/haywirespawn set, /haywiretask sign/add, /haywirepen gate/set there).
+# Mirrors the legacy layout; building the new farm never clobbers the
+# working game. Same "only counts once set" rules.
+# Defaults: 0 / false / ""
+template_animal_spawn_x: 0
+template_animal_spawn_y: 0
+template_animal_spawn_z: 0
+template_animal_spawn_set: false
+template_farmer_spawn_x: 0
+template_farmer_spawn_y: 0
+template_farmer_spawn_z: 0
+template_farmer_spawn_set: false
 
 # Where animals appear on the farm when the match starts (X, Y, Z).
 # Only used once farm_animal_spawn_set below is true — until then,

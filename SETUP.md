@@ -171,6 +171,89 @@ To make the test quicker, you can temporarily set `LobbyCountdownSeconds` to 10 
 
 ---
 
+### Step 6c — Separate worlds: the farm template (HaywireMaps pack)
+
+The farm is moving into its own template world: the lobby stays in the
+default world, and each match will eventually run in a fresh copy of the
+template. The template lives **on your server, never inside the plugin
+jar** (you host Haywire yourself and rebuild the farm often, so fast
+iteration beats packing it in).
+
+**The writable pack (one-time):** templates can only be edited in a
+*writable* asset pack. The launcher assets and the Haywire plugin jar are
+read-only — creating a template there fails with *"Cannot edit instances
+when using launcher assets"*. So the server needs a folder pack:
+
+1. Stop the server.
+2. In the server `mods` folder (the same folder the Haywire jar is in),
+   create a folder `HaywireMaps` containing `manifest.json`:
+   `{"Group": "ShatterpointStudio", "Name": "HaywireMaps", "Version": "1.0.0", "ServerVersion": ">=0.8.1", "IncludesAssetPack": true}`
+   plus empty `Server/Instances/` and `Common/` folders. It must be a
+   **folder**, not a zip — folder packs are writable, zip/jar packs are not.
+3. Start the server and run `/packs list`. You should see
+   `ShatterpointStudio:HaywireMaps` with a folder path.
+
+**Create the template (flat by default):**
+
+```
+/instances edit new HaywireFarm --pack=ShatterpointStudio:HaywireMaps
+```
+
+Do not enter it yet. Open
+`mods/HaywireMaps/Server/Instances/HaywireFarm/instance.bson` in Notepad
+and replace the `WorldGen` block so a new farm is **flat grass**
+(surface at Y=80, you stand at Y=81):
+
+```json
+"WorldGen": {
+  "Type": "Flat",
+  "Layers": [
+    { "From": 76, "To": 79, "BlockType": "Soil_Dirt" },
+    { "From": 79, "To": 80, "BlockType": "Soil_Grass" }
+  ]
+},
+```
+
+For an empty void instead, use `"WorldGen": { "Type": "Void" }`.
+(`Default_Void` is a template *name*, not a generator config — putting it
+in `Config` fails to load. Generator types are `Flat`, `Void`,
+`HytaleAssets`.) Save, restart the server, then `/haywireinstance edit`
+takes you into the template to build. Stand where animals should arrive
+and run `/haywireinstance setarrival`; return with
+`/haywireinstance return`.
+
+Haywire also defaults a brand-new farm instance to Flat itself: if the
+template has **no saved chunks**, a fresh copy generates the same flat
+grass layers. A template that already has saved chunks (for example a
+flat world file you swapped in) is never overridden.
+
+**Which world setup belongs where (wrong-world guards):**
+
+- Lobby world (`LobbyPadWorld`, default `default`): pads
+  (`/haywirepad set --role=animal|farmer`), lobby return
+  (`/haywirelobby set`, not on a pad), test dummies
+  (`/haywiredummy add --role=animal --count=3`).
+- Farm setup — spawns (`/haywirespawn set --role=animal|farmer`), task
+  signs (`/haywiretask sign`, then place; or
+  `/haywiretask add --name=rusty_barn_latch`, underscores, no spaces),
+  pen gate (`/haywirepen gate`, then place) — works in **two** places,
+  writing **two separate layouts**: in the lobby world it writes the
+  LEGACY layout the current match runs on; in the template edit world
+  it writes the TEMPLATE layout for instance matches. Building the new
+  farm can never clobber the working game. In a live instance copy or
+  any other world, setup refuses and says where you are.
+- `/haywireinstance edit` only from the lobby; `setarrival` only in the
+  template edit world; `start` only from the lobby.
+
+**The edit-world lock:** while the template edit world is loaded it holds
+the template database lock (`db/LOCK`), and copying the template fails
+on Windows. `/haywireinstance start` now unloads the empty edit world
+itself first; if someone is inside it, start refuses with a clear
+message instead of a stack trace. If you ever see the LOCK error anyway:
+restart the server, do not enter edit, then start from the lobby.
+
+---
+
 ## Step 7 — Make a change and save it (your first commit)
 
 1. Edit one small thing — for example, change `timer_minutes` in `src/main/resources/config.yml` from `10` to `9`, then change it back. The point is to practise, not to keep the change.

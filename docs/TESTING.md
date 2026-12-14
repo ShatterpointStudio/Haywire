@@ -15,6 +15,53 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: Slice 1 world guards + camera experiment (2026-12-13)
+
+Slice 0 passed live (fresh copy, transfer targeting, first-person
+return, fresh second copy, normal dummy match intact). Slice 1
+teaches Haywire which world everything belongs to. Matches still
+run in the lobby/default world (LEGACY layout); farm setup inside
+the template edit world now writes a separate TEMPLATE layout and
+cannot clobber the working game. Riskiest first:
+
+1. **Camera experiment (riskiest):** `InstanceCameraLockedPrime`
+   defaults true in this build. Start in FIRST PERSON, no V, in
+   the lobby: `/haywireinstance start`. In the copy, walk far from
+   arrival: block outline/break/place must track the chicken in
+   all directions. `/haywireinstance return`: your view should
+   restore to first person. Then press V (third person) in the
+   lobby, `/haywireinstance start` again, targeting check again,
+   return: view should restore to THIRD person. If targeting is
+   anchored/wrong in either run, set `InstanceCameraLockedPrime`
+   to false in config.json, restart, and confirm the proven
+   sequence is back (unlocked prime, first-person return).
+2. **Wrong-world refusals:** in the template edit world
+   (`/haywireinstance edit`): `/haywirepad set --role=animal`,
+   `/haywirelobby set`, and
+   `/haywiredummy add --role=animal --count=3` must all refuse,
+   naming expected lobby vs actual template edit world, changing
+   nothing. In a live spike copy: `/haywirespawn set --role=animal`
+   and placing a task sign / pen gate must refuse (setup never
+   registers in a copy).
+3. **Template layout without clobbering:** in the template edit
+   world set `/haywirespawn set --role=animal`,
+   `/haywirespawn set --role=farmer`, place one task sign
+   (`/haywiretask sign`) and the pen gate (`/haywirepen gate`).
+   Each reply must say TEMPLATE layout. `/haywirespawn where`,
+   `/haywiretask list`, `/haywirepen where` show LEGACY and
+   TEMPLATE separately; legacy values must be unchanged.
+4. **LOCK guard:** return to the lobby WITHOUT restarting after
+   editing (edit world still loaded), then
+   `/haywireinstance start`. Expect "unloading it first" then a
+   normal fresh copy — no LOCK stack trace, no hang.
+5. **Status labels:** `/haywireinstance status` shows template
+   WorldGen type, camera experiment mode, template layout summary,
+   and which kind of world you are in.
+6. **Regression:** normal dummy match end to end in the default
+   world (farmer pad + `/haywiredummy add --role=animal --count=3`,
+   `/haywireskip` countdown/scramble, task, grab/pen, return),
+   then a second match. Legacy setup in the lobby still works.
+
 ## Retest: Slice 0 separate-worlds spike (2026-12-13)
 
 Slice 0 is a throwaway mechanism test, not a match: prove a
@@ -33,8 +80,11 @@ which is the pad you left from).
    return point is set: stand in the lobby barn, NOT on a pad,
    `/haywirelobby set`. (The spike refuses to start without it,
    so you can never be stranded in a copy.)
-2. Create the template with Hytale's built-in command:
-   `/instances edit new HaywireFarm`
+2. Create the template in the WRITABLE HaywireMaps folder pack
+   (SETUP.md Step 6c — bare `edit new` fails "Cannot edit
+   instances when using launcher assets"):
+   `/instances edit new HaywireFarm --pack=ShatterpointStudio:HaywireMaps`
+   Then set WorldGen to Flat in its instance.bson and restart.
    This only creates the template asset — it does not take you
    there.
 3. `/haywireinstance edit` — loads the template in edit mode

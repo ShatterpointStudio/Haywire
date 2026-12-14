@@ -14,6 +14,7 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.RolePreference;
 import com.shatterpointstudio.haywire.world.WorldBridge;
+import com.shatterpointstudio.haywire.world.WorldIdentity;
 
 // HaywirePadCommand — the operator-only setup command for lobby pads.
 // ====================================================================
@@ -117,6 +118,14 @@ public class HaywirePadCommand extends AbstractPlayerCommand {
     }
 
     private void setPad(CommandContext context, PlayerRef playerRef, World world) {
+        // Slice 1 wrong-world guard: pads live in the lobby.
+        // Refuse elsewhere instead of redefining the lobby
+        // world from wherever the operator stands.
+        String refusal = WorldIdentity.requireLobby(world, game.getGameConfig(), "Setting lobby pads");
+        if (refusal != null) {
+            CommandReplies.reply(context, refusal);
+            return;
+        }
         RolePreference preference = parseRole(context.get(roleArg));
         if (preference == null) {
             CommandReplies.reply(context, "Haywire: role must be 'animal' or 'farmer' (--role=animal or --role=farmer).");
@@ -154,8 +163,8 @@ public class HaywirePadCommand extends AbstractPlayerCommand {
             // warning is shown to the operator, not just the log.
             CommandReplies.reply(context, message);
         });
-        CommandReplies.reply(context, "Haywire pads (world: "
-                + (lobbyWorld == null ? "(not found — see config.json LobbyPadWorld)" : "'" + lobbyWorld.getName() + "'") + "):");
+        CommandReplies.reply(context, "Haywire pads (LOBBY world: "
+                + (lobbyWorld == null ? "'" + config.lobbyWorldName() + "' NOT FOUND — see config.json LobbyPadWorld" : "'" + lobbyWorld.getName() + "'") + "):");
         CommandReplies.reply(context, "  animal pad: " + formatPosition(config.lobbyAnimalPadX, config.lobbyAnimalPadY, config.lobbyAnimalPadZ));
         CommandReplies.reply(context, "  farmer pad: " + formatPosition(config.lobbyFarmerPadX, config.lobbyFarmerPadY, config.lobbyFarmerPadZ));
         CommandReplies.reply(context, "  radius: " + config.lobbyPadRadius + " blocks — lobby state: " + game.getState()

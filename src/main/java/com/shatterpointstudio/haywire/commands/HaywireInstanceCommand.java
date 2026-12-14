@@ -28,10 +28,12 @@ import com.shatterpointstudio.haywire.world.InstanceSpike;
 //   /haywireinstance return      — back to lobby, copy removed
 //
 // Creating the template itself uses Hytale's built-in command
-// (verified in the 0.8.1 JAR: InstancesCommand > edit > new,
-// required positional instanceName):
-//   /instances edit new HaywireFarm
-// Full walkthrough: docs/TESTING.md, "Slice 0" section.
+// into the WRITABLE folder pack (live 2026-12-13: bare
+// edit new and --pack=ShatterpointStudio:Haywire both fail
+// "Cannot edit instances when using launcher assets" — the
+// launcher assets and the plugin jar are read-only):
+//   /instances edit new HaywireFarm --pack=ShatterpointStudio:HaywireMaps
+// Full walkthrough: SETUP.md / docs/TESTING.md.
 public class HaywireInstanceCommand extends AbstractPlayerCommand {
 
     private final InstanceSpike spike;
@@ -43,7 +45,7 @@ public class HaywireInstanceCommand extends AbstractPlayerCommand {
     public HaywireInstanceCommand(HaywireGame game, InstanceSpike spike,
                                   Config<GameConfig> gameConfigFile) {
         super("haywireinstance",
-                "Haywire Slice 0 spike: test a fresh farm-template copy (operator only).");
+                "Haywire instance test: fresh farm-template copy + camera experiment (operator only).");
         this.spike = spike;
         this.gameConfigFile = gameConfigFile;
     }
@@ -73,13 +75,14 @@ public class HaywireInstanceCommand extends AbstractPlayerCommand {
     }
 
     private void sendUsage(CommandContext context) {
-        CommandReplies.reply(context, "Haywire instance spike (Slice 0, operator only) — usage:");
+        CommandReplies.reply(context, "Haywire instance test (operator only) — usage:");
         CommandReplies.reply(context, "  /haywireinstance status      — template, arrival, and live copy state");
         CommandReplies.reply(context, "  /haywireinstance edit        — load the farm template and go build in it");
         CommandReplies.reply(context, "  /haywireinstance setarrival  — in the template edit world, record where players arrive");
         CommandReplies.reply(context, "  /haywireinstance start       — from the lobby, spawn a fresh copy and test as a chicken");
         CommandReplies.reply(context, "  /haywireinstance return      — back to the lobby; the copy is removed once empty");
-        CommandReplies.reply(context, "First time? Create the template with Hytale's built-in "
-                + "/instances edit new HaywireFarm — full walkthrough in docs/TESTING.md.");
+        CommandReplies.reply(context, "First time? Create the template in the writable HaywireMaps pack: "
+                + "/instances edit new HaywireFarm --pack=ShatterpointStudio:HaywireMaps "
+                + "— full walkthrough in SETUP.md.");
     }
 }

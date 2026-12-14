@@ -93,16 +93,27 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
             }
             if (game.getState() != GameState.LOBBY) {
                 event.setCancelled(true);
-                tell(player, "Haywire: setup pieces can only be placed in the lobby — "
-                        + "a match is running, so that placement was refused.");
+                tell(player, "Haywire: setup pieces can only be placed while no match is running — "
+                        + "that placement was refused.");
                 return;
             }
+            // Slice 1 layout routing: lobby writes the LEGACY
+            // layout, template edit writes the TEMPLATE layout,
+            // a live copy / other world registers NOTHING.
+            GameConfig config = game.getGameConfig();
+            WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, config);
+            if (layout == WorldIdentity.Layout.NONE) {
+                event.setCancelled(true);
+                tell(player, WorldIdentity.refusalForFarmSetup(world, config,
+                        "Placing Haywire setup pieces"));
+                return;
+            }
+            boolean template = layout == WorldIdentity.Layout.TEMPLATE;
             // Block centre: the coop/station circle is around
             // the middle of the placed block, at its base.
             double x = target.x() + 0.5;
             double y = target.y();
             double z = target.z() + 0.5;
-            GameConfig config = game.getGameConfig();
             if (penGate) {
                 // DOUBLE GATE (Alayna, 2026-12-12: single gate
                 // too narrow): the placed block is panel A;
@@ -137,48 +148,67 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                             + "gate one block the other way.");
                     return;
                 }
-                config.penGateDouble = true;
-                config.penGateMirrored = true;
-                config.penGatePanelAX = target.x();
-                config.penGatePanelAY = target.y();
-                config.penGatePanelAZ = target.z();
-                config.penGatePanelBX = panelBX;
-                config.penGatePanelBY = target.y();
-                config.penGatePanelBZ = panelBZ;
-                // Coop point = centre between the panels, so
-                // penned animals sit just over half a block inside the
-                // centre of the wide opening.
-                config.penX = (target.x() + panelBX) / 2.0 + 0.5;
-                config.penY = y;
-                config.penZ = (target.z() + panelBZ) / 2.0 + 0.5;
-                config.penSet = true;
-                config.penHasGateBlock = true;
-                // Interior = side OPPOSITE where the placer
-                // stood (place from outside). /haywirepen flip
-                // swaps it if that was wrong.
-                config.penGateYawDegrees = yawDegrees;
-                config.penInteriorSide = interiorSide;
-                config.farmWorld = world.getName();
+                double centreX = (target.x() + panelBX) / 2.0 + 0.5;
+                double centreZ = (target.z() + panelBZ) / 2.0 + 0.5;
+                if (template) {
+                    config.templatePenGateDouble = true;
+                    config.templatePenGateMirrored = true;
+                    config.templatePenGatePanelAX = target.x();
+                    config.templatePenGatePanelAY = target.y();
+                    config.templatePenGatePanelAZ = target.z();
+                    config.templatePenGatePanelBX = panelBX;
+                    config.templatePenGatePanelBY = target.y();
+                    config.templatePenGatePanelBZ = panelBZ;
+                    config.templatePenX = centreX;
+                    config.templatePenY = y;
+                    config.templatePenZ = centreZ;
+                    config.templatePenSet = true;
+                    config.templatePenHasGateBlock = true;
+                    config.templatePenGateYawDegrees = yawDegrees;
+                    config.templatePenInteriorSide = interiorSide;
+                } else {
+                    config.penGateDouble = true;
+                    config.penGateMirrored = true;
+                    config.penGatePanelAX = target.x();
+                    config.penGatePanelAY = target.y();
+                    config.penGatePanelAZ = target.z();
+                    config.penGatePanelBX = panelBX;
+                    config.penGatePanelBY = target.y();
+                    config.penGatePanelBZ = panelBZ;
+                    // Coop point = centre between the panels.
+                    config.penX = centreX;
+                    config.penY = y;
+                    config.penZ = centreZ;
+                    config.penSet = true;
+                    config.penHasGateBlock = true;
+                    // Interior = side OPPOSITE where the placer
+                    // stood (place from outside). /haywirepen
+                    // flip swaps it if that was wrong.
+                    config.penGateYawDegrees = yawDegrees;
+                    config.penInteriorSide = interiorSide;
+                    config.farmWorld = world.getName();
+                }
                 placeSecondPanel(world, panelBX, target.y(), panelBZ, event.getRotation(), yawDegrees);
                 gameConfigFile.save().whenComplete((ignored, error) -> {
                     if (error != null) {
                         log.accept("Haywire: saving placed setup piece failed: " + error);
                     }
                 });
-                tell(player, "Haywire: DOUBLE pen gate placed — panels at ("
+                tell(player, "Haywire: DOUBLE pen gate placed in the "
+                        + (template ? "TEMPLATE" : "LEGACY") + " layout — panels at ("
                         + target.x() + ", " + target.y() + ", " + target.z() + ") and ("
                         + panelBX + ", " + target.y() + ", " + panelBZ + "), coop centre ("
-                        + config.penX + ", " + config.penY + ", " + config.penZ + ") saved. "
+                        + centreX + ", " + y + ", " + centreZ + ") saved. "
                         + "Panel B is mirrored (faces the opposite way, like a vanilla double gate), "
                         + "so both panels swing outwards together on rescue, leaving the wide centre "
                         + "pathway, and shut when a chicken is penned. "
                         + "The coop interior is behind the gate from where you stood; "
                         + "if that is the wrong side, run /haywirepen flip.");
-                log.accept("Haywire: double pen gate placed by "
-                        + (player == null ? "?" : player.getUsername())
+                log.accept("Haywire: double pen gate placed (" + (template ? "TEMPLATE" : "LEGACY")
+                        + " layout) by " + (player == null ? "?" : player.getUsername())
                         + " — panels (" + target.x() + "," + target.y() + "," + target.z()
                         + ") + (" + panelBX + "," + target.y() + "," + panelBZ
-                        + "), centre (" + config.penX + ", " + config.penY + ", " + config.penZ
+                        + "), centre (" + centreX + ", " + y + ", " + centreZ
                         + "), gate yaw " + yawDegrees + ", interior side " + interiorSide + ".");
                 return;
             }
@@ -190,42 +220,58 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
             // different station than the sign says.
             int variantSlot = SetupItems.taskSignSlot(itemId);
             int slot = variantSlot > 0 ? variantSlot
-                    : config.firstEmptyTaskStationSlot();
+                    : template ? config.firstEmptyTemplateTaskStationSlot()
+                            : config.firstEmptyTaskStationSlot();
             if (slot < 0) {
                 event.setCancelled(true);
-                tell(player, "Haywire: all 6 task station slots are full — that sign was not placed. "
-                        + "Use /haywiretask clear to start over.");
+                tell(player, "Haywire: all 6 " + (template ? "TEMPLATE" : "LEGACY")
+                        + " task station slots are full — that sign was not placed. "
+                        + "Use /haywiretask clear in this world to start over.");
                 return;
             }
-            if (variantSlot > 0 && config.isTaskStationSet(slot)) {
+            boolean slotTaken = template ? config.isTemplateTaskStationSet(slot)
+                    : config.isTaskStationSet(slot);
+            if (variantSlot > 0 && slotTaken) {
                 event.setCancelled(true);
-                tell(player, "Haywire: that sign belongs to station " + slot
+                tell(player, "Haywire: that sign belongs to " + (template ? "TEMPLATE" : "LEGACY")
+                        + " station " + slot
                         + ", which is already registered — that sign was not placed. "
                         + "Run /haywiretask sign for the next free station's sign, "
-                        + "or /haywiretask clear to start over.");
+                        + "or /haywiretask clear in this world to start over.");
                 return;
             }
             String name = TaskManager.DEFAULT_NAMES[
                     Math.min(slot - 1, TaskManager.DEFAULT_NAMES.length - 1)];
             for (int other = 1; other <= TaskManager.MAX_STATIONS; other++) {
-                if (config.isTaskStationSet(other) && config.taskStationName(other).equalsIgnoreCase(name)) {
+                boolean set = template ? config.isTemplateTaskStationSet(other)
+                        : config.isTaskStationSet(other);
+                String otherName = template ? config.templateTaskStationName(other)
+                        : config.taskStationName(other);
+                if (set && otherName.equalsIgnoreCase(name)) {
                     name = name + " " + slot;
                     break;
                 }
             }
-            config.setTaskStation(slot, name, x, y, z);
-            config.setTaskStationHasSign(slot, true);
-            config.farmWorld = world.getName();
+            if (template) {
+                config.setTemplateTaskStation(slot, name, x, y, z);
+                config.setTemplateTaskStationHasSign(slot, true);
+            } else {
+                config.setTaskStation(slot, name, x, y, z);
+                config.setTaskStationHasSign(slot, true);
+                config.farmWorld = world.getName();
+            }
             gameConfigFile.save().whenComplete((ignored, error) -> {
                     if (error != null) {
                         log.accept("Haywire: saving placed setup piece failed: " + error);
                     }
                 });
-            tell(player, "Haywire: task sign placed — station " + slot + " \"" + name
+            tell(player, "Haywire: task sign placed — " + (template ? "TEMPLATE" : "LEGACY")
+                    + " station " + slot + " \"" + name
                     + "\" registered at (" + x + ", " + y + ", " + z + ") and saved. "
-                    + config.definedTaskStationCount() + " station(s) defined. "
-                    + "Run /haywiretask sign again for the next sign.");
-            log.accept("Haywire: task sign placed by "
+                    + (template ? config.definedTemplateTaskStationCount()
+                            : config.definedTaskStationCount())
+                    + " station(s) defined there. Run /haywiretask sign again for the next sign.");
+            log.accept("Haywire: task sign placed (" + (template ? "TEMPLATE" : "LEGACY") + " layout) by "
                     + (player == null ? "?" : player.getUsername())
                     + " — station " + slot + " \"" + name + "\" at (" + x + ", " + y + ", " + z + ").");
         } catch (RuntimeException error) {

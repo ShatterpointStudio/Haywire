@@ -531,21 +531,25 @@ public final class WorldBridge implements MatchListener {
         penGate.close(stationMarkerWorld(null), config);
     }
 
-    // Which world the lobby pads are in. Empty LobbyPadWorld ("") in
-    // config means the server's default world. A named world that
-    // does not exist returns null (and logs once) — the pads are
-    // off until that world exists. Also used by DummySpawner, so the
-    // pads and the dummy bodies always agree about the lobby world.
+    // Which world the lobby is in (Slice 1): LobbyPadWorld in
+    // config, default "default" (blank also means "default").
+    // FAIL CLOSED: a named lobby world that does not exist
+    // returns null (and logs once) — never some other world
+    // the player happens to be in. Also used by DummySpawner,
+    // so pads and dummy bodies always agree.
     public static World resolveLobbyWorld(GameConfig config, Consumer<String> log) {
         Universe universe = Universe.get();
         if (universe == null) {
             return null;
         }
-        String name = config.lobbyPadWorld == null ? "" : config.lobbyPadWorld.trim();
-        if (name.isEmpty()) {
-            return universe.getDefaultWorld();
-        }
+        String name = config.lobbyWorldName();
         World world = universe.getWorld(name);
+        if (world == null) {
+            World fallback = universe.getDefaultWorld();
+            if (fallback != null && name.equals(fallback.getName())) {
+                return fallback;
+            }
+        }
         if (world == null && warnedMissingWorlds.add(name)) {
             log.accept("Haywire: lobby world '" + name + "' was not found — pads are off until it exists "
                     + "(see LobbyPadWorld in config.json).");
@@ -553,24 +557,27 @@ public final class WorldBridge implements MatchListener {
         return world;
     }
 
-    // Which world the farm spawns are in. FarmWorld "" in config
-    // means "the world the player is already in", so this returns
-    // null for that case — the caller keeps the player's current
-    // world. A named world that does not exist also returns null
-    // (and logs once), and the caller falls back the same way.
+    // Which world the LEGACY farm layout is in (Slice 1).
+    // FarmWorld "" (or the lobby name) means the legacy farm
+    // shares the lobby world — that is the current match. A
+    // named farm world that does not exist returns null and
+    // callers FAIL CLOSED (no teleport), never "the world the
+    // player is already in": that fallback is how setup used
+    // to silently redefine worlds. The template layout has no
+    // world to resolve yet — it lives in the template asset.
     public static World resolveFarmWorld(GameConfig config, Consumer<String> log) {
         Universe universe = Universe.get();
         if (universe == null) {
             return null;
         }
         String name = config.farmWorld == null ? "" : config.farmWorld.trim();
-        if (name.isEmpty()) {
-            return null;
+        if (name.isEmpty() || name.equals(config.lobbyWorldName())) {
+            return resolveLobbyWorld(config, log);
         }
         World world = universe.getWorld(name);
         if (world == null && warnedMissingWorlds.add(name)) {
-            log.accept("Haywire: farm world '" + name + "' was not found — teleporting "
-                    + "inside the player's current world instead (see FarmWorld in config.json).");
+            log.accept("Haywire: farm world '" + name + "' was not found — refusing to "
+                    + "teleport into some other world (see FarmWorld in config.json).");
         }
         return world;
     }
@@ -3044,32 +3051,12 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
-    // Which world the station markers live in: the named farm
-    // world if config names one, else the farmer's current
-    // world (FarmWorld "" means "the world the player is
-    // already in" — see resolveFarmWorld), else the lobby/default
-    // world. Markers must spawn somewhere real or the hover
-    // prompt silently never appears in the default setup.
+    // Which world the station markers live in: the legacy farm
+    // world, resolved fail-closed (Slice 1). No farmer-world
+    // fallback — markers in the wrong world are worse than
+    // none, and the log already said why.
     private World stationMarkerWorld(String farmerId) {
-        World farmWorld = resolveFarmWorld(config, log);
-        if (farmWorld != null) {
-            return farmWorld;
-        }
-        Universe universe = Universe.get();
-        if (universe != null && farmerId != null && !game.isDummy(farmerId)) {
-            try {
-                PlayerRef farmerRef = universe.getPlayer(UUID.fromString(farmerId));
-                if (farmerRef != null) {
-                    World farmerWorld = universe.getWorld(farmerRef.getWorldUuid());
-                    if (farmerWorld != null) {
-                        return farmerWorld;
-                    }
-                }
-            } catch (IllegalArgumentException notAUuid) {
-                // Fall through to the lobby/default world.
-            }
-        }
-        return resolveLobbyWorld(config, log);
+        return resolveFarmWorld(config, log);
     }
 
     // Show one real player their HUD and their role title at match
@@ -3319,6 +3306,14 @@ public final class WorldBridge implements MatchListener {
     // gone, so there is nothing left to strip, and their model is
     // rebuilt from their skin when they rejoin anyway).
     private void unmorphPlayer(String playerId) {
+        unmorphPlayer(playerId, false);
+    }
+
+    // restoreCustomCamera: Slice 1 spike experiment only —
+    // reset with vanilla's Custom view (restore queued view)
+    // instead of explicit first person. Normal matches pass
+    // false and keep the proven hand-back.
+    private void unmorphPlayer(String playerId, boolean restoreCustomCamera) {
         if (playerId == null) {
             return;
         }
@@ -3380,7 +3375,7 @@ public final class WorldBridge implements MatchListener {
             // and a player whose morph would not come off must not
             // ALSO be stuck in third person. It is a no-op for a
             // player whose camera was never locked.
-            resetThirdPersonCamera(playerRef, playerId);
+            resetThirdPersonCamera(playerRef, playerId, restoreCustomCamera);
             morphTracker.markUnmorphed(playerId);
         });
     }
@@ -3402,16 +3397,27 @@ public final class WorldBridge implements MatchListener {
     // exist so the spike reuses the live-proven code paths instead
     // of copying them. Remove with the spike command when Slice 3
     // wires instances into real matches.
-    public void spikePrimeCamera(PlayerRef playerRef, String playerId) {
-        primeThirdPersonCamera(playerRef, playerId);
+    public void spikePrimeCamera(PlayerRef playerRef, String playerId, boolean lockedPrime) {
+        if (lockedPrime) {
+            // EXPERIMENT (Slice 1): locked prime in the lobby.
+            // Same-world this broke targeting (2026-12-12); the
+            // question is whether the world transfer resets the
+            // client cleanly enough that targeting survives and
+            // the queued view can be restored on return.
+            forceThirdPersonCamera(playerRef, playerId);
+            log.accept("Haywire spike: camera experiment — LOCKED prime in the lobby "
+                    + "(InstanceCameraLockedPrime=true).");
+        } else {
+            primeThirdPersonCamera(playerRef, playerId);
+        }
     }
 
     public void spikeMorph(String playerId) {
         morphAnimal(playerId);
     }
 
-    public void spikeUnmorph(String playerId) {
-        unmorphPlayer(playerId);
+    public void spikeUnmorph(String playerId, boolean restoreCustomCamera) {
+        unmorphPlayer(playerId, restoreCustomCamera);
     }
 
     public void spikeReturnToLobby(String playerId) {
@@ -4687,6 +4693,11 @@ public final class WorldBridge implements MatchListener {
     // that is already known to be online (unmorphPlayer does
     // that). A no-op for a player whose camera was never locked.
     private void resetThirdPersonCamera(PlayerRef playerRef, String playerId) {
+        resetThirdPersonCamera(playerRef, playerId, false);
+    }
+
+    private void resetThirdPersonCamera(PlayerRef playerRef, String playerId,
+                                        boolean restoreCustomCamera) {
         if (!cameraTracker.isLocked(playerId) && !cameraTracker.isPrimed(playerId)) {
             return;
         }
@@ -4697,11 +4708,13 @@ public final class WorldBridge implements MatchListener {
             // leave the player in third person in the lobby
             // (live, 2026-12-12). First person is the
             // default view; third-person players press V.
-            playerRef.getPacketHandler().writeNoCache(
-                    new SetServerCamera(ClientCameraView.FirstPerson, false, null));
+            playerRef.getPacketHandler().writeNoCache(new SetServerCamera(
+                    restoreCustomCamera ? ClientCameraView.Custom : ClientCameraView.FirstPerson,
+                    false, null));
             cameraTracker.markUnlocked(playerId);
-            log.accept("Haywire: " + playerRef.getUsername()
-                    + "'s camera is back to first person (press V for third).");
+            log.accept("Haywire: " + playerRef.getUsername() + (restoreCustomCamera
+                    ? "'s camera reset to Custom (experiment: queued view should restore)."
+                    : "'s camera is back to first person (press V for third)."));
         } catch (RuntimeException error) {
             // The reset failed, so the lock MIGHT still be on —
             // keep the tracker entry, so match end and shutdown
@@ -4902,11 +4915,17 @@ public final class WorldBridge implements MatchListener {
                     + "so you were not teleported back. An operator can set it with /haywirelobby set.");
             return;
         }
-        World targetWorld = currentWorld;
         World lobbyWorld = resolveLobbyWorld(config, log);
-        if (lobbyWorld != null) {
-            targetWorld = lobbyWorld;
+        if (lobbyWorld == null) {
+            // Fail closed (Slice 1): never teleport to lobby
+            // coordinates inside whatever world they are in.
+            log.accept("Haywire: lobby world '" + config.lobbyWorldName()
+                    + "' not found — " + playerRef.getUsername() + " was NOT returned.");
+            sendChat(playerRef, "Haywire: the lobby world could not be found, so you were "
+                    + "not teleported back. An operator should check LobbyPadWorld in config.json.");
+            return;
         }
+        World targetWorld = lobbyWorld;
         Transform target = new Transform(returnPoint.x(), returnPoint.y(), returnPoint.z());
         World finalTargetWorld = targetWorld;
         currentWorld.execute(() -> {
@@ -4988,10 +5007,13 @@ public final class WorldBridge implements MatchListener {
         // world you are already in" (a test farm can just be a
         // fenced-off area of the lobby world). A named farm world
         // that does not exist falls back the same way, with a log.
-        World targetWorld = currentWorld;
-        World namedWorld = resolveFarmWorld(config, log);
-        if (namedWorld != null) {
-            targetWorld = namedWorld;
+        World targetWorld = resolveFarmWorld(config, log);
+        if (targetWorld == null) {
+            log.accept("Haywire: legacy farm world not found — " + playerRef.getUsername()
+                    + " was NOT teleported (fail closed, Slice 1).");
+            playerRef.sendMessage(Message.raw("Haywire: the farm world could not be found, "
+                    + "so you were not teleported. An operator should check FarmWorld in config.json."));
+            return;
         }
         org.joml.Vector3d spawn = config.farmSpawnPosition(isFarmer);
         Transform target = new Transform(spawn.x(), spawn.y(), spawn.z());
