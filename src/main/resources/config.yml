@@ -284,6 +284,11 @@ instance_camera_locked_prime: false
 # Camera mode for the instance test only (not normal matches):
 # "proven"     = unlocked prime in the lobby, first-person return.
 # "vtrack"     = proven, but return restores your V-tracked view.
+# "unlocklockauto" = candidate: transfer, morph, unlocked third,
+#                settle, auto-lock (targeting proven live 2026-12-14).
+# "returnpref-*" = same entry, return camera packet varies
+#                (noreset/customafter/unlockafter/custombefore/
+#                firstafter) — spawn-preference reapply spike.
 # "lobbylock" / "unlockthenlock" / "lockaftermove" / "readygated" /
 # "gamemode" = deep-dive native-fix spikes (2026-12-14).
 # "relock" / "morphfirst" / "lockmorph" = diagnostics.

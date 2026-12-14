@@ -15,7 +15,47 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
-## Retest: deep-dive camera spike (2026-12-14)
+## Retest: reset-order camera spike (2026-12-14)
+
+Deep-dive results live: lobbylock anchored at the lock spot
+(teleport irrelevant), lockaftermove anchored at cameralock,
+readygated only worked starting third, microteleport no change,
+gamemode anchored at spawn — but **unlockthenlock targeting
+WORKS** before and after locking. Return always lands third.
+New candidate entry, automated (no manual cameralock): transfer
+in queued view, morph, UNLOCKED third, settle, lock. The
+returnpref variants share that entry; ONLY the return camera
+packet differs, testing whether Camera Preference (On Spawn)
+(Settings -> Gameplay -> Camera) reapplies on joining the lobby
+world. Join camera forcing is still HELD; if this spike fails,
+fallback is vtrack + join override (default view configurable).
+
+For each mode: set the spawn preference, queue in the stated
+view, start, quick targeting check far from arrival, return,
+record landing view WITHOUT touching V, then press V once
+(does it toggle?). Full matrix per mode: preference First /
+Third / Remember Last Used x queued first / third. Start with
+preference First + queued first (the native-restore hope), then
+preference First + queued third, then preference Third.
+
+1. **unlocklockauto** (candidate control, expect land third):
+   `/haywireinstance camera --mode=unlocklockauto`,
+   `/haywireinstance start`, check targeting, `/haywireinstance return`.
+2. **returnpref-noreset** (no camera packet at all; may land
+   still locked — release with `/haywireinstance cameraunlock`):
+   `--mode=returnpref-noreset`, start, return, record, V?, cameraunlock.
+3. **returnpref-customafter**: `--mode=returnpref-customafter`, start, return, record, V?
+4. **returnpref-custombefore** (current-behaviour control, expect third):
+   `--mode=returnpref-custombefore`, start, return, record, V?
+5. **returnpref-unlockafter** (expect third): `--mode=returnpref-unlockafter`, start, return, record, V?
+6. **returnpref-firstafter** (expect first): `--mode=returnpref-firstafter`, start, return, record, V?
+7. **Sanity + regression:** `--mode=vtrack` restore; `--mode=proven`;
+   normal dummy match (`/haywiredummy add --role=animal --count=3`,
+   `/haywireskip`, task, grab/pen, return), second match.
+
+Report per run: preference, queued view, landing view, V toggles?
+
+## Retest: deep-dive camera spike (2026-12-14) — done live, superseded above
 
 V-tracking works and vtrack restores third (live). Relock and
 lockmorph anchored; morphfirst targeting worked, no restore.

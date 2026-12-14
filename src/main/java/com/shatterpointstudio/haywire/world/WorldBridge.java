@@ -3380,6 +3380,19 @@ public final class WorldBridge implements MatchListener {
     // of explicit first person. Normal matches and proven
     // spike mode pass false and keep the proven hand-back.
     private void unmorphPlayer(String playerId, boolean restoreCustomCamera) {
+        unmorphPlayer(playerId, restoreCustomCamera, false);
+    }
+
+    // skipCameraReset: reset-order spike only — strip the
+    // morph but send NO camera packet, so the return teleport
+    // happens with the locked third-person camera untouched.
+    // Tests whether Camera Preference (On Spawn) reapplies on
+    // joining the lobby world. The camera tracker deliberately
+    // KEEPS the lock entry: the lock is still on until a later
+    // packet (return-variant *AFTER, or cameraunlock) releases
+    // it, and V-tracking must keep treating V as locked.
+    private void unmorphPlayer(String playerId, boolean restoreCustomCamera,
+                               boolean skipCameraReset) {
         if (playerId == null) {
             return;
         }
@@ -3441,7 +3454,12 @@ public final class WorldBridge implements MatchListener {
             // and a player whose morph would not come off must not
             // ALSO be stuck in third person. It is a no-op for a
             // player whose camera was never locked.
-            resetThirdPersonCamera(playerRef, playerId, restoreCustomCamera);
+            if (!skipCameraReset) {
+                resetThirdPersonCamera(playerRef, playerId, restoreCustomCamera);
+            } else {
+                log.accept("Haywire spike: camera reset-order — unmorphed "
+                        + playerRef.getUsername() + " with NO camera packet.");
+            }
             morphTracker.markUnmorphed(playerId);
         });
     }
@@ -3725,6 +3743,43 @@ public final class WorldBridge implements MatchListener {
 
     public void spikeUnmorph(String playerId, boolean restoreCustomCamera) {
         unmorphPlayer(playerId, restoreCustomCamera);
+    }
+
+    // Reset-order spike: unmorph, camera packet untouched.
+    public void spikeUnmorphNoCamera(String playerId) {
+        unmorphPlayer(playerId, false, true);
+    }
+
+    // Reset-order spike: the ONE camera packet sent AFTER the
+    // return teleport lands, per returnpref variant. Also the
+    // cameraunlock safety release (Custom). Explicit first/
+    // third calibrate V-tracking to the known view; Custom
+    // leaves parity untouched (landing view is the question).
+    public void spikeReturnCamera(String playerId, String variant) {
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) {
+            return;
+        }
+        ClientCameraView view = switch (variant) {
+            case "third" -> ClientCameraView.ThirdPerson;
+            case "first" -> ClientCameraView.FirstPerson;
+            default -> ClientCameraView.Custom;
+        };
+        try {
+            playerRef.getPacketHandler().writeNoCache(
+                    new SetServerCamera(view, false, null));
+            cameraTracker.markUnlocked(playerId);
+            if (view == ClientCameraView.ThirdPerson) {
+                cameraViewTracker.calibrate(playerId, true);
+            } else if (view == ClientCameraView.FirstPerson) {
+                cameraViewTracker.calibrate(playerId, false);
+            }
+            log.accept("Haywire spike: camera reset-order — sent " + view
+                    + " (unlocked) after return for " + playerRef.getUsername() + ".");
+        } catch (RuntimeException error) {
+            log.accept("Haywire spike: return camera packet failed for "
+                    + playerRef.getUsername() + ": " + error);
+        }
     }
 
     public void spikeReturnToLobby(String playerId) {

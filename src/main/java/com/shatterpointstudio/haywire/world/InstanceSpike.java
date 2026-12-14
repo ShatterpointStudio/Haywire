@@ -135,7 +135,7 @@ public final class InstanceSpike {
                 + WorldIdentity.describe(WorldIdentity.of(world, config), config) + ".");
         chat(playerRef, "  camera mode: " + config.instanceCameraMode().configValue()
                 + " — " + config.instanceCameraMode().description()
-                + ". Change with /haywireinstance camera --mode=<mode> (proven|vtrack|lobbylock|unlockthenlock|lockaftermove|readygated|gamemode|relock|morphfirst|lockmorph|custom|delayed)");
+                + ". Change with /haywireinstance camera --mode=<mode> (proven|vtrack|unlocklockauto|returnpref-noreset|returnpref-customafter|returnpref-unlockafter|returnpref-custombefore|returnpref-firstafter|lobbylock|unlockthenlock|lockaftermove|readygated|gamemode|relock|morphfirst|lockmorph|custom|delayed)");
         chat(playerRef, "  " + worldBridge.cameraStateDescribe(playerRef.getUuid().toString())
                 + " (/haywireinstance camerastate, cameracalibrate --view=first|third)");
         chat(playerRef, "  template layout: animal spawn " + (config.templateAnimalSpawnSet ? "set" : "NOT SET")
@@ -175,7 +175,10 @@ public final class InstanceSpike {
         InstanceCameraMode mode = InstanceCameraMode.parseStrict(value);
         if (mode == null) {
             chat(playerRef, "Haywire: unknown camera mode '" + value
-                    + "'. Use --mode=proven, vtrack, lobbylock, unlockthenlock, "
+                    + "'. Use --mode=proven, vtrack, unlocklockauto, "
+                    + "returnpref-noreset, returnpref-customafter, "
+                    + "returnpref-unlockafter, returnpref-custombefore, "
+                    + "returnpref-firstafter, lobbylock, unlockthenlock, "
                     + "lockaftermove, readygated, gamemode, relock, morphfirst, "
                     + "lockmorph, custom or delayed (last two FAILED live). "
                     + "Nothing was changed.");
@@ -585,6 +588,30 @@ public final class InstanceSpike {
                         });
                     });
                 }
+                case UNLOCKLOCKAUTO, RETURNPREF_NORESET, RETURNPREF_CUSTOMAFTER,
+                        RETURNPREF_UNLOCKAFTER, RETURNPREF_CUSTOMBEFORE,
+                        RETURNPREF_FIRSTAFTER -> {
+                    // Candidate entry, automated (unlockthenlock
+                    // proven live 2026-12-14): transfer in queued
+                    // view, morph, UNLOCKED third, settle, lock.
+                    // No lobby prime, no manual cameralock. The
+                    // returnpref variants differ ONLY in the
+                    // return camera packet (see returnToLobby).
+                    chat(playerRef, "Haywire spike: copy ready. Camera " + mode.configValue()
+                            + ": transferring in your current view, morphing, "
+                            + "unlocked third, then auto-lock…");
+                    transferIn(playerRef, playerId, copy, arrival);
+                    delayed(500, playerId, copy, () -> {
+                        worldBridge.spikeMorphNoLock(playerId);
+                        delayed(500, playerId, copy, () -> {
+                            worldBridge.spikeUnlockedThirdCamera(playerId);
+                            delayed(500, playerId, copy, () -> {
+                                worldBridge.spikeLockCamera(playerId);
+                                chatChicken(playerRef);
+                            });
+                        });
+                    });
+                }
                 case READYGATED -> {
                     // Deep-dive: morph+lock wait for the client's
                     // PlayerReadyEvent in the copy (join handshake
@@ -719,6 +746,19 @@ public final class InstanceSpike {
                 + "check outline/break/place — anchored here, at arrival, or correct?");
     }
 
+    // /haywireinstance cameraunlock — safety release: Custom
+    // reset wherever you stand. Needed after a
+    // returnpref-noreset return, which deliberately sends no
+    // camera packet and may land still locked in third.
+    public void cameraUnlock(PlayerRef playerRef, World world) {
+        String playerId = playerRef.getUuid().toString();
+        worldBridge.spikeReturnCamera(playerId, "custom");
+        log.accept("Haywire spike: cameraunlock (Custom reset) for "
+                + playerRef.getUsername() + " in world '" + world.getName() + "'.");
+        chat(playerRef, "Haywire spike: camera released (Custom reset). "
+                + "Check your view and that V toggles again.");
+    }
+
     // /haywireinstance microteleport --distance=0|2 — same-world
     // teleport re-sync test after lock (any spike mode).
     public void microTeleport(PlayerRef playerRef, World world, String distanceValue) {
@@ -822,12 +862,22 @@ public final class InstanceSpike {
             mode = spikeCameraMode;
         }
         boolean restoreCustom = copy != null && mode.usesCustomReset();
+        // Reset-order spike: these variants unmorph with NO
+        // camera packet, teleport, and only then (except
+        // NORESET) send one packet after landing — testing
+        // whether Camera Preference (On Spawn) reapplies on
+        // joining the lobby world when nothing suppresses it.
+        boolean skipPreCamera = copy != null && mode.returnSkipsPreTeleportCamera();
         synchronized (this) { readyPending = false; }
         if (copy != null && mode == InstanceCameraMode.GAMEMODE) {
             // Engine exit removes morph effect + camera lock.
             worldBridge.spikeExitGameMode(playerId);
         }
-        worldBridge.spikeUnmorph(playerId, restoreCustom);
+        if (skipPreCamera) {
+            worldBridge.spikeUnmorphNoCamera(playerId);
+        } else {
+            worldBridge.spikeUnmorph(playerId, restoreCustom);
+        }
         CameraViewTracker.View captured;
         synchronized (this) {
             captured = spikeCapturedView;
@@ -835,6 +885,18 @@ public final class InstanceSpike {
         boolean vtrackRestore = copy != null && mode == InstanceCameraMode.VTRACK;
         CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> {
             worldBridge.spikeReturnToLobby(playerId);
+            if (skipPreCamera && mode != InstanceCameraMode.RETURNPREF_NORESET) {
+                // One packet AFTER landing (700ms settle, same
+                // as vtrack restore): which packet, if any,
+                // lets the spawn preference win is the test.
+                String variant = switch (mode) {
+                    case RETURNPREF_UNLOCKAFTER -> "third";
+                    case RETURNPREF_FIRSTAFTER -> "first";
+                    default -> "custom";
+                };
+                CompletableFuture.delayedExecutor(700, TimeUnit.MILLISECONDS).execute(
+                        () -> worldBridge.spikeReturnCamera(playerId, variant));
+            }
             if (vtrackRestore) {
                 // Let the return teleport land, then explicitly
                 // restore the tracked pre-start view. Unknown
@@ -858,8 +920,14 @@ public final class InstanceSpike {
             }
         });
         chat(playerRef, "Haywire spike: returning you to the lobby ("
-                + (restoreCustom ? "camera mode " + mode.configValue()
-                        + " — view should restore to the one you started in, check it"
+                + (skipPreCamera ? "camera mode " + mode.configValue()
+                        + " — NO camera packet before teleport"
+                        + (mode == InstanceCameraMode.RETURNPREF_NORESET
+                                ? " and none after: record landing view, V works?, "
+                                        + "release with /haywireinstance cameraunlock if stuck locked"
+                                : ", one packet after landing: record landing view, V works?")
+                        : restoreCustom ? "camera mode " + mode.configValue()
+                                + " — record landing view (expect third), V works?"
                         : vtrackRestore ? "camera vtrack — restoring tracked view: "
                                 + captured.description() + ", check it"
                         : "first person") + ")"

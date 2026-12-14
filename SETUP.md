@@ -244,9 +244,14 @@ flat world file you swapped in) is never overridden.
   any other world, setup refuses and says where you are.
 - `/haywireinstance edit` only from the lobby; `setarrival` only in the
   template edit world; `start` only from the lobby.
-- Spike camera mode: `/haywireinstance camera --mode=proven|vtrack|lobbylock|unlockthenlock|lockaftermove|readygated|gamemode|relock|morphfirst|lockmorph|custom|delayed`
+- Spike camera mode: `/haywireinstance camera --mode=proven|vtrack|unlocklockauto|returnpref-noreset|returnpref-customafter|returnpref-unlockafter|returnpref-custombefore|returnpref-firstafter|lobbylock|unlockthenlock|lockaftermove|readygated|gamemode|relock|morphfirst|lockmorph|custom|delayed`
   (proven = unlocked prime, the only targeting-correct sequence;
-  vtrack adds V-tracked view restore; lobbylock/unlockthenlock/
+  vtrack adds V-tracked view restore; unlocklockauto is the
+  automated unlock-then-lock candidate (targeting proven live
+  2026-12-14, return lands third); returnpref-* test whether
+  spawn camera preference reapplies on return (cameraunlock is
+  the safety release after returnpref-noreset);
+  lobbylock/unlockthenlock/
   lockaftermove/readygated/gamemode are deep-dive native-fix spikes
   (cameralock locks in place for the two-step modes;
   microteleport --distance=0|2 tests teleport re-sync);
