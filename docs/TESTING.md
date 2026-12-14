@@ -15,6 +15,42 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: camera Modes A/B (2026-12-14)
+
+Locked prime failed live (targeting anchored wrong across the
+transfer) and is removed/ignored — a saved
+`InstanceCameraLockedPrime: true` can no longer activate it.
+Two new spike-only sequences, neither primes in the lobby, so
+the view you start in should be the view you return to.
+Normal matches are unchanged (proven unlocked prime).
+`/haywireinstance status` shows the mode; change it with
+`/haywireinstance camera --mode=custom|delayed|proven`
+(saved, no restart). Pass for a mode = targeting exactly at
+the crosshair everywhere AND return view = starting view,
+both starting views. Riskiest first:
+
+1. **Mode A custom overlay:** `/haywireinstance camera
+   --mode=custom`. Run twice — once starting FIRST PERSON
+   (no V), once starting THIRD (V in the lobby). Each run:
+   `/haywireinstance start`; aim at a block at arrival; walk
+   10+ blocks, turn 180°; outline + break + place + F prompt
+   on a task sign / pen gate at pitch about -45 / 0 / +45;
+   press V in the copy (must do nothing);
+   `/haywireinstance return` and check your view WITHOUT
+   touching V; then V once to confirm the toggle still works.
+2. **Mode B delayed vanilla lock:** `/haywireinstance camera
+   --mode=delayed`, then the same two runs and checks.
+3. **Proven sanity:** `/haywireinstance camera --mode=proven`,
+   start first person, targeting far from arrival, return
+   first person (queued-third restore is NOT expected here).
+4. **Regression:** normal dummy match end to end (farmer pad
+   + `/haywiredummy add --role=animal --count=3`,
+   `/haywireskip`, task, grab/pen, return), second match.
+
+Report per mode: targeting at crosshair or anchored/diverged
+(where, which pitch), V-in-copy behaviour, and return view
+for each starting view.
+
 ## Retest: Slice 1 world guards + camera experiment (2026-12-13)
 
 Slice 0 passed live (fresh copy, transfer targeting, first-person
@@ -24,8 +60,9 @@ run in the lobby/default world (LEGACY layout); farm setup inside
 the template edit world now writes a separate TEMPLATE layout and
 cannot clobber the working game. Riskiest first:
 
-1. **Camera experiment (riskiest):** `InstanceCameraLockedPrime`
-   defaults true in this build. Start in FIRST PERSON, no V, in
+1. **Camera experiment (SUPERSEDED by Modes A/B above —
+   locked prime failed live):** `InstanceCameraLockedPrime`
+   defaulted true in that build. Start in FIRST PERSON, no V, in
    the lobby: `/haywireinstance start`. In the copy, walk far from
    arrival: block outline/break/place must track the chicken in
    all directions. `/haywireinstance return`: your view should

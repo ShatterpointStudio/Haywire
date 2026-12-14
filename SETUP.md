@@ -244,6 +244,10 @@ flat world file you swapped in) is never overridden.
   any other world, setup refuses and says where you are.
 - `/haywireinstance edit` only from the lobby; `setarrival` only in the
   template edit world; `start` only from the lobby.
+- Spike camera mode: `/haywireinstance camera --mode=custom|delayed|proven`
+  (custom = Mode A overlay, delayed = Mode B vanilla lock after morph,
+  proven = unlocked prime). `/haywireinstance status` shows the mode.
+  The old locked-prime experiment is retired and ignored.
 
 **The edit-world lock:** while the template edit world is loaded it holds
 the template database lock (`db/LOCK`), and copying the template fails

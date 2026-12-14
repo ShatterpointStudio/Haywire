@@ -275,13 +275,21 @@ instance_arrival_z: 0
 # Default: false
 instance_arrival_set: false
 
-# Camera-between-worlds experiment (instance test only, not normal matches).
-# True: locked third-person prime in the lobby before transfer, Custom camera
-# restore on return — tests whether the world change lets targeting survive
-# AND restores the view you queued in. False: proven unlocked prime +
-# explicit first-person return. Flip + restart to revert, no rebuild.
-# Default: true
-instance_camera_locked_prime: true
+# Retired locked-prime experiment. It failed live (targeting anchored at
+# the wrong spot even across a world transfer) and is IGNORED now: any
+# saved true is read as false and saved back false. Never re-enable.
+# Default: false
+instance_camera_locked_prime: false
+
+# Camera mode for the instance test only (not normal matches):
+# "custom"  = Mode A: no prime, Custom camera overlay after morph,
+#             Custom reset on return (queued view should restore).
+# "delayed" = Mode B: no prime, vanilla third-person lock after morph,
+#             Custom reset on return.
+# "proven"  = unlocked prime in the lobby, first-person return.
+# Set in game: /haywireinstance camera --mode=custom|delayed|proven
+# Default: "custom"
+instance_camera_mode: "custom"
 
 # TEMPLATE farm layout: written ONLY by setup inside the template edit world
 # (/haywirespawn set, /haywiretask sign/add, /haywirepen gate/set there).

@@ -591,9 +591,19 @@ public final class GameConfig {
             // legacy layout the current match still runs on.
             // Slice 3 reads Template* when matches move into
             // fresh instance copies.
+            // Retired locked-prime experiment (failed live
+            // 2026-12-13: targeting anchored wrong even across
+            // a world transfer). The key is still read so old
+            // config.json files load, but the value is IGNORED
+            // and always saved back false — a saved true can
+            // never reactivate it. See InstanceCameraMode.
             .append(new KeyedCodec<>("InstanceCameraLockedPrime", Codec.BOOLEAN),
-                    (config, value) -> config.instanceCameraLockedPrime = value,
-                    config -> config.instanceCameraLockedPrime)
+                    (config, value) -> config.instanceCameraLockedPrime = false,
+                    config -> false)
+            .add()
+            .append(new KeyedCodec<>("InstanceCameraMode", Codec.STRING),
+                    (config, value) -> config.instanceCameraMode = value,
+                    config -> config.instanceCameraMode)
             .add()
             .append(new KeyedCodec<>("TemplateAnimalSpawnX", Codec.DOUBLE),
                     (config, value) -> config.templateAnimalSpawnX = value,
@@ -1195,17 +1205,24 @@ public final class GameConfig {
         return farmTemplateName == null ? "" : farmTemplateName.trim();
     }
 
-    // Camera-between-worlds experiment (Alayna, 2026-12-13):
-    // true = the instance spike primes LOCKED third person in
-    // the lobby before transfer and resets with vanilla's
-    // Custom view on return, testing whether the world change
-    // lets targeting survive AND restores the view you queued
-    // in. False = the proven Slice 0 sequence (unlocked prime,
-    // explicit first person on return). Spike only for now;
-    // normal matches always use the proven sequence. Default
-    // true so this build runs the experiment — flip it in
-    // config.json to revert without a rebuild.
-    public boolean instanceCameraLockedPrime = true;
+    // Retired locked-prime experiment flag. Kept only so old
+    // config.json files still load; the codec ignores any
+    // saved value and always saves false (see CODEC above).
+    // It failed live 2026-12-13 and must never reactivate.
+    public boolean instanceCameraLockedPrime = false;
+
+    // Camera mode for the instance spike (Alayna, 2026-12-14):
+    // "custom" (Mode A overlay, default), "delayed" (Mode B
+    // vanilla lock after morph), or "proven" (unlocked prime).
+    // Set in game with /haywireinstance camera --mode=custom
+    // (or delayed/proven); unknown values fall back to custom.
+    // Spike only — normal matches always use the proven
+    // sequence. See InstanceCameraMode.
+    public String instanceCameraMode = "custom";
+
+    public InstanceCameraMode instanceCameraMode() {
+        return InstanceCameraMode.parse(instanceCameraMode);
+    }
 
     // TEMPLATE farm layout (Slice 1): written only by setup in
     // the template edit world. Same shapes and same "only

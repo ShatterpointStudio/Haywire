@@ -12,6 +12,7 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.shatterpointstudio.haywire.config.GameConfig;
+import com.shatterpointstudio.haywire.config.InstanceCameraMode;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 
@@ -82,6 +83,10 @@ public final class InstanceSpike {
     private World spikeWorld;
     private String spikePlayerId;
     private boolean spikeBusy;
+    // Camera mode captured at start, so changing the config
+    // mid-run can never change how THIS run hands the camera
+    // back on return.
+    private InstanceCameraMode spikeCameraMode = InstanceCameraMode.CUSTOM;
 
     public InstanceSpike(HaywireGame game, GameConfig config,
                          WorldBridge worldBridge, Consumer<String> log) {
@@ -118,11 +123,9 @@ public final class InstanceSpike {
                 ? "NOT SET (/haywirelobby set in the lobby, not on a pad)" : "set"));
         chat(playerRef, "  you are in world '" + world.getName() + "' — "
                 + WorldIdentity.describe(WorldIdentity.of(world, config), config) + ".");
-        chat(playerRef, "  camera experiment: InstanceCameraLockedPrime="
-                + config.instanceCameraLockedPrime
-                + (config.instanceCameraLockedPrime
-                        ? " (locked prime + Custom restore — targeting is the test)"
-                        : " (proven unlocked prime + first-person return)"));
+        chat(playerRef, "  camera mode: " + config.instanceCameraMode().configValue()
+                + " — " + config.instanceCameraMode().description()
+                + ". Change with /haywireinstance camera --mode=custom|delayed|proven");
         chat(playerRef, "  template layout: animal spawn " + (config.templateAnimalSpawnSet ? "set" : "NOT SET")
                 + ", farmer spawn " + (config.templateFarmerSpawnSet ? "set" : "NOT SET")
                 + ", task stations " + config.definedTemplateTaskStationCount() + "/6"
@@ -148,6 +151,35 @@ public final class InstanceSpike {
         return instance.isEditMode()
                 ? " (template EDIT world — setup here writes to the template)"
                 : " (live copy of template '" + instance.getInstanceName() + "')";
+    }
+
+    // /haywireinstance camera --mode=custom|delayed|proven
+    // Pick which camera sequence the next spike start uses.
+    // Saved to config.json so it survives restart; refused
+    // while a spike is live so a run never changes meaning
+    // halfway (return uses the mode captured at start anyway).
+    public synchronized void setCameraMode(PlayerRef playerRef, String value,
+                                           Runnable saveConfig) {
+        InstanceCameraMode mode = InstanceCameraMode.parseStrict(value);
+        if (mode == null) {
+            chat(playerRef, "Haywire: unknown camera mode '" + value
+                    + "'. Use /haywireinstance camera --mode=custom (Mode A overlay), "
+                    + "--mode=delayed (Mode B vanilla lock after morph), or "
+                    + "--mode=proven (unlocked prime). Nothing was changed.");
+            return;
+        }
+        if (spikeBusy || spikeWorld != null) {
+            chat(playerRef, "Haywire: a spike copy is live — return from it before "
+                    + "changing camera mode. Nothing was changed.");
+            return;
+        }
+        config.instanceCameraMode = mode.configValue();
+        saveConfig.run();
+        log.accept("Haywire spike: camera mode set to " + mode.configValue()
+                + " by " + playerRef.getUsername() + ".");
+        chat(playerRef, "Haywire spike: camera mode is now " + mode.configValue()
+                + " — " + mode.description() + ". Saved. "
+                + "Next: /haywireinstance start.");
     }
 
     // /haywireinstance edit — load the template in edit mode and
@@ -245,6 +277,7 @@ public final class InstanceSpike {
             }
             spikeBusy = true;
             spikePlayerId = playerId;
+            spikeCameraMode = config.instanceCameraMode();
         }
         try {
             startChecked(playerRef, world, playerId);
@@ -389,33 +422,64 @@ public final class InstanceSpike {
             synchronized (this) {
                 spikeWorld = copy;
             }
-            boolean lockedPrime = config.instanceCameraLockedPrime;
+            InstanceCameraMode mode;
+            synchronized (this) {
+                mode = spikeCameraMode;
+            }
             log.accept("Haywire spike: copy ready — world '" + copy.getName() + "'"
-                    + describeWorld(copy) + ". Priming camera (" + (lockedPrime ? "LOCKED experiment" : "unlocked proven")
-                    + ") in the lobby.");
-            chat(playerRef, "Haywire spike: copy ready ('" + copy.getName()
-                    + "'). Priming third person (" + (lockedPrime ? "locked — camera experiment" : "unlocked")
-                    + "), transferring in 1 second…");
-            // Order: prime in the lobby, 1s settle, transfer,
-            // morph + lock 500ms after that. Only the prime's
-            // locked flag is the experiment variable.
-            worldBridge.spikePrimeCamera(playerRef, playerId, lockedPrime);
-            CompletableFuture.delayedExecutor(1000, TimeUnit.MILLISECONDS).execute(() -> {
-                if (!stillSpike(playerId, copy)) {
-                    return;
-                }
+                    + describeWorld(copy) + ". Camera mode " + mode.configValue()
+                    + " (" + mode.description() + ").");
+            if (mode == InstanceCameraMode.PROVEN) {
+                // Proven: prime unlocked in the lobby, 1s
+                // settle, transfer, morph + lock 500ms later.
+                chat(playerRef, "Haywire spike: copy ready ('" + copy.getName()
+                        + "'). Camera proven: priming unlocked third person, "
+                        + "transferring in 1 second…");
+                worldBridge.spikePrimeCamera(playerRef, playerId);
+                CompletableFuture.delayedExecutor(1000, TimeUnit.MILLISECONDS).execute(() -> {
+                    if (!stillSpike(playerId, copy)) {
+                        return;
+                    }
+                    transferIn(playerRef, playerId, copy, arrival);
+                    CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> {
+                        if (!stillSpike(playerId, copy)) {
+                            return;
+                        }
+                        worldBridge.spikeMorph(playerId, mode);
+                        chatChicken(playerRef);
+                    });
+                });
+            } else {
+                // Modes A/B: NO prime at all. Transfer in the
+                // queued view, morph 500ms later (no vanilla
+                // lock), settle another 500ms, then apply the
+                // mode's camera. Return releases it with
+                // vanilla's Custom reset.
+                chat(playerRef, "Haywire spike: copy ready ('" + copy.getName()
+                        + "'). Camera " + mode.configValue()
+                        + ": no prime, transferring in your current view…");
                 transferIn(playerRef, playerId, copy, arrival);
                 CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> {
                     if (!stillSpike(playerId, copy)) {
                         return;
                     }
-                    worldBridge.spikeMorph(playerId);
-                    chat(playerRef, "Haywire spike: you are a chicken in a fresh copy. Check block "
-                            + "outlines/break/place FAR from arrival in all directions, then "
-                            + "/haywireinstance return. Break a block too — the next start must be fresh.");
+                    worldBridge.spikeMorph(playerId, mode);
+                    CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> {
+                        if (!stillSpike(playerId, copy)) {
+                            return;
+                        }
+                        worldBridge.spikeApplyCamera(playerId, mode);
+                        chatChicken(playerRef);
+                    });
                 });
-            });
+            }
         });
+    }
+
+    private void chatChicken(PlayerRef playerRef) {
+        chat(playerRef, "Haywire spike: you are a chicken in a fresh copy. Check block "
+                + "outlines/break/place FAR from arrival in all directions, then "
+                + "/haywireinstance return. Break a block too — the next start must be fresh.");
     }
 
     private void transferIn(PlayerRef playerRef, String playerId, World copy,
@@ -480,11 +544,16 @@ public final class InstanceSpike {
         }
         // Unmorph first, return teleport 500ms later — same
         // order as match end. Camera hand-back follows the
-        // experiment flag for spike copies: Custom restore when
-        // locked-prime is on, explicit first person when off.
+        // mode captured at start: Modes A/B release the
+        // overlay with vanilla's Custom reset (queued view
+        // should restore); proven mode explicit first person.
         // Returning from the EDIT world always first person
-        // (no prime happened there).
-        boolean restoreCustom = copy != null && config.instanceCameraLockedPrime;
+        // (no camera sequence happened there).
+        InstanceCameraMode mode;
+        synchronized (this) {
+            mode = spikeCameraMode;
+        }
+        boolean restoreCustom = copy != null && mode != InstanceCameraMode.PROVEN;
         worldBridge.spikeUnmorph(playerId, restoreCustom);
         CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> {
             worldBridge.spikeReturnToLobby(playerId);
@@ -503,7 +572,8 @@ public final class InstanceSpike {
             }
         });
         chat(playerRef, "Haywire spike: returning you to the lobby ("
-                + (restoreCustom ? "camera should restore to the view you started in — check it"
+                + (restoreCustom ? "camera mode " + mode.configValue()
+                        + " — view should restore to the one you started in, check it"
                         : "first person") + ")"
                 + (copy == null ? "." : " and removing the copy once it is empty."));
     }
@@ -551,9 +621,15 @@ public final class InstanceSpike {
             spikeBusy = false;
             spikePlayerId = null;
         }
-        // If the prime already landed, hand the camera back
-        // the same way the experiment would have.
-        worldBridge.spikeUnmorph(playerId, config.instanceCameraLockedPrime);
+        // If a prime/camera already landed, hand it back the
+        // same way this run's mode would have. Before any
+        // camera packet the tracker is empty and this no-ops,
+        // so a queued view is never overwritten on failure.
+        InstanceCameraMode mode;
+        synchronized (this) {
+            mode = spikeCameraMode;
+        }
+        worldBridge.spikeUnmorph(playerId, mode != InstanceCameraMode.PROVEN);
         log.accept("Haywire spike: start refused/failed for " + playerRef.getUsername() + " — " + reason);
         chat(playerRef, "Haywire spike: " + reason);
     }
