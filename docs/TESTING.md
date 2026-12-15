@@ -15,6 +15,59 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: dummy chickens wander + grab mount in farm copy (2026-12-15)
+
+Fix for: dummy chickens standing still at animal spawn and grab
+hands animation with no chicken in hands. Dummies now spawn after
+a real player is in the farm copy, the copy is forced
+ticking/unfrozen, body refs re-resolve by UUID, Wander is
+verified at spawn and swept once a second, and the carry mount
+invariant is repaired remove-then-add with a MountedUpdate resend.
+
+Pull, `mvn package`, replace jar, restart. Copyable:
+
+1. **Farmer match (riskiest first):**
+   ```
+   /haywiredummy add --role=animal --count=3
+   ```
+   Step on the FARMER pad, then:
+   ```
+   /haywireskip
+   ```
+   In the farm copy, dummy chickens should appear near animal
+   spawn within a couple of seconds and WANDER (not stand still).
+   Console should log copy config inherited values, dummy state=
+   Wander, and no stale-ref spam. Then:
+   ```
+   /haywireskip
+   ```
+2. **Grab/carry/drop:** look directly at a wandering chicken,
+   left-click grab — chicken must be IN your hands, wiggling,
+   following smoothly while you walk/turn. Right-click drop,
+   grab again.
+3. **Pen/rescue:** carry a chicken to the coop (penned, wanders
+   pen, gate shuts). As farmer you cannot rescue your own pen;
+   check penned chicken wanders, then:
+   ```
+   /haywireskip
+   ```
+   Land lobby third person, V toggles.
+4. **Animal match + rescue:** dummy farmer + step on animal pad:
+   ```
+   /haywiredummy add --role=farmer --count=1
+   /haywiredummy add --role=animal --count=2
+   /haywireskip
+   /haywireskip
+   ```
+   Task sign + F works; if a dummy gets penned
+   (`/haywirepen testpen` pens a free dummy), hold F at gate 5s
+   to rescue — freed chicken runs out and wanders.
+5. **Second match:** repeat step 1 — chickens wander and grab
+   works again, fresh copy.
+
+Report: wander yes/no, chicken in hands yes/no, any Haywire
+mount/ref/state log lines.
+
 ## Retest: match into farm instance, legacy deleted (2026-12-14)
 
 Every match now spawns a **fresh copy** of the HaywireFarm template

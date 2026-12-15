@@ -16,6 +16,7 @@ import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.Invulnerable;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.builtin.mounts.MountedComponent;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.npc.NPCPlugin;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 // DummySpawner — gives test dummies a visible body in the world.
@@ -184,7 +186,7 @@ public final class DummySpawner {
     // One visible body: which world it lives in, which entity it
     // is, and which role it stands for (so it can be moved to the
     // right farm spawn when the match starts).
-    private record Body(Ref<EntityStore> ref, World world, RolePreference role, boolean npc) {
+    private record Body(Ref<EntityStore> ref, World world, RolePreference role, boolean npc, UUID uuid) {
     }
 
     // The NPC role dummy ANIMAL bodies use (see the header
@@ -239,6 +241,18 @@ public final class DummySpawner {
     // removeDummy bump it, and a stale spawn aborts.
     private volatile int spawnGeneration = 0;
 
+    // Desired NPC state per dummy (Wander/Held/Penned/...).
+    // A section unload/reload can re-add the NPC in its role
+    // StartState (Idle) with a NEW entity Ref (live bug
+    // 2026-12-15: chickens still at spawn, grab mount failed
+    // on the stale cached Ref). The UUID survives that; the
+    // Ref does not. resolveRef() re-finds the body by UUID,
+    // and sweepDesiredStates() puts a free dummy back in
+    // Wander if a reload dropped it to Idle.
+    private final Map<String, String> desiredStates = new HashMap<>();
+    private int refReresolutionsLogged = 0;
+    private int stateRestoresLogged = 0;
+
     public DummySpawner(GameConfig config, Consumer<String> log) {
         this.config = config;
         this.log = log;
@@ -285,6 +299,16 @@ public final class DummySpawner {
     // The actual spawn, on the world thread. Separated out so the
     // world.execute() wrapper above stays readable.
     private void spawnNow(String dummyId, RolePreference preference, World world, Vector3d position) {
+        spawnNow(dummyId, preference, world, position, false);
+    }
+
+    // requireNpc: in the farm copy a dummy animal MUST be a
+    // real NPC chicken. A silent prop fallback there looks
+    // exactly like the frozen-chicken bug and cannot wander
+    // or be mount-carried properly, so failure is loud and
+    // body-less instead of quietly wrong.
+    private void spawnNow(String dummyId, RolePreference preference, World world, Vector3d position,
+                          boolean requireNpc) {
         if (bodies.containsKey(dummyId)) {
             return;
         }
@@ -322,9 +346,16 @@ public final class DummySpawner {
         // (role asset did not load — check the log for [NPC]
         // FAIL lines at startup), fall back to the prop body so
         // the dummy is still visible and testable.
-        if (preference == RolePreference.ANIMAL && "Chicken".equals(assetId)
-                && spawnNpcNow(dummyId, preference, world, position)) {
-            return;
+        if (preference == RolePreference.ANIMAL && "Chicken".equals(assetId)) {
+            if (spawnNpcNow(dummyId, preference, world, position)) {
+                return;
+            }
+            if (requireNpc) {
+                log.accept("Haywire: dummy " + dummyId + " has NO body in the farm copy — "
+                        + "the NPC chicken spawn failed and Haywire will not silently "
+                        + "substitute a prop. Check the startup log for [NPC] FAIL lines.");
+                return;
+            }
         }
         try {
             Model model = Model.createScaledModel(asset, 1.0f);
@@ -335,11 +366,12 @@ public final class DummySpawner {
                     new TransformComponent(position, new Rotation3f()));
             holder.addComponent(ModelComponent.getComponentType(), new ModelComponent(model));
             holder.addComponent(BoundingBox.getComponentType(), new BoundingBox(model.getBoundingBox()));
-            holder.addComponent(UUIDComponent.getComponentType(), UUIDComponent.randomUUID());
+            UUIDComponent uuidComponent = UUIDComponent.randomUUID();
+            holder.addComponent(UUIDComponent.getComponentType(), uuidComponent);
             holder.addComponent(NetworkId.getComponentType(), new NetworkId(entityStore.takeNextNetworkId()));
             holder.addComponent(PropComponent.getComponentType(), PropComponent.get());
             Ref<EntityStore> ref = store.addEntity(holder, AddReason.SPAWN);
-            bodies.put(dummyId, new Body(ref, world, preference, false));
+            bodies.put(dummyId, new Body(ref, world, preference, false, uuidComponent.getUuid()));
             bodyPositions.put(dummyId, new Vector3d(position));
             // 40-100 ticks is 2-5 seconds of standing still.
             log.accept("Haywire: test dummy " + dummyId + " now has a visible body (" + assetId
@@ -371,7 +403,12 @@ public final class DummySpawner {
                 return false;
             }
             store.putComponent(ref, Invulnerable.getComponentType(), Invulnerable.INSTANCE);
-            bodies.put(dummyId, new Body(ref, world, preference, true));
+            UUIDComponent uuidComponent = store.getComponent(ref, UUIDComponent.getComponentType());
+            if (uuidComponent == null) {
+                uuidComponent = UUIDComponent.randomUUID();
+                store.putComponent(ref, UUIDComponent.getComponentType(), uuidComponent);
+            }
+            bodies.put(dummyId, new Body(ref, world, preference, true, uuidComponent.getUuid()));
             bodyPositions.put(dummyId, new Vector3d(position));
             log.accept("Haywire: test dummy " + dummyId
                     + " now has a visible body (NPC chicken) at the animal pad.");
@@ -394,7 +431,87 @@ public final class DummySpawner {
     // farmer as a passenger, like a carried real player).
     public Ref<EntityStore> bodyRef(String dummyId) {
         Body body = bodies.get(dummyId);
-        return body == null ? null : body.ref();
+        return body == null ? null : resolveRef(dummyId, body);
+    }
+
+    // The body's CURRENT entity ref. The cached Ref goes
+    // stale when the engine unloads/reloads the entity's
+    // section (it comes back with a new Ref, same UUID), so
+    // a stale or wrong-entity Ref is re-resolved by UUID
+    // through the body's world EntityStore and the cache is
+    // updated. Callers run this on the body world's thread
+    // (mount/state/move paths all do); the map update is
+    // also safe from the fast tick.
+    public Ref<EntityStore> resolveRef(String dummyId, Body body) {
+        if (body == null) return null;
+        Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
+        if (ref != null && ref.isValid() && uuidMatches(ref, body.uuid())) {
+            return ref;
+        }
+        if (body.uuid() == null || body.world() == null) {
+            return ref != null && ref.isValid() ? ref : null;
+        }
+        try {
+            Ref<EntityStore> fresh = body.world().getEntityStore().getRefFromUUID(body.uuid());
+            if (fresh != null && fresh.isValid()) {
+                if (fresh != ref) {
+                    bodies.put(dummyId, new Body(fresh, body.world(), body.role(), body.npc(), body.uuid()));
+                    if (refReresolutionsLogged < 10) {
+                        refReresolutionsLogged++;
+                        log.accept("Haywire: dummy " + dummyId + " body ref was stale — "
+                                + "re-resolved by UUID in '" + body.world().getName() + "'.");
+                    }
+                }
+                return fresh;
+            }
+        } catch (RuntimeException ignored) {
+            // Fall through: caller treats null as no body yet.
+        }
+        return null;
+    }
+
+    private boolean uuidMatches(Ref<EntityStore> ref, UUID uuid) {
+        if (uuid == null) return true;
+        try {
+            UUIDComponent component = ref.getStore().getComponent(
+                    ref, UUIDComponent.getComponentType());
+            return component != null && uuid.equals(component.getUuid());
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
+    // Desired-state sweep (called about once a second from
+    // the fast tick): any NPC dummy whose live state is not
+    // the state Haywire last asked for — the section-reload
+    // Idle drop — is put back. Only on mismatch, so a live
+    // Wander is never restarted. Logs capped.
+    public void sweepDesiredStates() {
+        for (Map.Entry<String, Body> entry : new HashMap<>(bodies).entrySet()) {
+            String dummyId = entry.getKey();
+            Body body = entry.getValue();
+            String wanted = desiredStates.get(dummyId);
+            if (!body.npc() || wanted == null) continue;
+            body.world().execute(() -> {
+                try {
+                    Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
+                    if (ref == null || !ref.isValid()) return;
+                    Store<EntityStore> store = ref.getStore();
+                    StateSupport support = store.getComponent(ref, StateSupport.getComponentType());
+                    if (support != null && !support.inState(wanted, null)) {
+                        if (stateRestoresLogged < 10) {
+                            stateRestoresLogged++;
+                            log.accept("Haywire: dummy " + dummyId + " was in state "
+                                    + support.getStateName() + ", wanted " + wanted
+                                    + " — restoring (section reload drop?).");
+                        }
+                        support.setState(ref, wanted, null, store);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Next sweep retries.
+                }
+            });
+        }
     }
 
     // Switch an NPC dummy's state (Idle / Wander / Held — see
@@ -402,15 +519,15 @@ public final class DummySpawner {
     // no-op for props. Deferred to the world thread, like
     // every entity change here.
     public void setBodyState(String dummyId, String state) {
+        if (state != null) desiredStates.put(dummyId, state);
         Body body = bodies.get(dummyId);
         if (body == null || !body.npc() || state == null) {
             return;
         }
-        World world = body.ref() != null && body.ref().isValid()
-                ? body.ref().getStore().getExternalData().getWorld() : body.world();
+        World world = body.world();
         world.execute(() -> {
             try {
-                Ref<EntityStore> ref = body.ref();
+                Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                 if (ref == null || !ref.isValid()) {
                     return;
                 }
@@ -438,15 +555,15 @@ public final class DummySpawner {
     // stop the chicken walking, but a lost transition must
     // not leave it standing still forever.
     public void ensureBodyState(String dummyId, String state) {
+        if (state != null) desiredStates.put(dummyId, state);
         Body body = bodies.get(dummyId);
         if (body == null || !body.npc() || state == null) {
             return;
         }
-        World world = body.ref() != null && body.ref().isValid()
-                ? body.ref().getStore().getExternalData().getWorld() : body.world();
+        World world = body.world();
         world.execute(() -> {
             try {
-                Ref<EntityStore> ref = body.ref();
+                Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                 if (ref == null || !ref.isValid()) {
                     return;
                 }
@@ -477,11 +594,10 @@ public final class DummySpawner {
             return;
         }
         Vector3d target = new Vector3d(point);
-        World world = body.ref() != null && body.ref().isValid()
-                ? body.ref().getStore().getExternalData().getWorld() : body.world();
+        World world = body.world();
         world.execute(() -> {
             try {
-                Ref<EntityStore> ref = body.ref();
+                Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                 if (ref == null || !ref.isValid()) {
                     return;
                 }
@@ -509,11 +625,10 @@ public final class DummySpawner {
                 continue;
             }
             String dummyId = entry.getKey();
-            World world = body.ref() != null && body.ref().isValid()
-                    ? body.ref().getStore().getExternalData().getWorld() : body.world();
+            World world = body.world();
             world.execute(() -> {
                 try {
-                    Ref<EntityStore> ref = body.ref();
+                    Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                     if (ref == null || !ref.isValid()) {
                         return;
                     }
@@ -533,12 +648,13 @@ public final class DummySpawner {
     // is removed (HaywireDummyCommand).
     public void removeDummy(String dummyId) {
         spawnGeneration++;
+        desiredStates.remove(dummyId);
         Body body = bodies.remove(dummyId);
         bodyPositions.remove(dummyId);
         if (body == null) {
             return;
         }
-        body.world().execute(() -> removeNow(body));
+        body.world().execute(() -> removeNow(dummyId, body));
     }
 
     // Remove every dummy body. Called when the match ends
@@ -557,23 +673,30 @@ public final class DummySpawner {
     public void clearAll() {
         spawnGeneration++;
         if (bodies.isEmpty()) {
+            desiredStates.clear();
             bodyPositions.clear();
             return;
         }
         Map<String, Body> copy = new HashMap<>(bodies);
+        desiredStates.clear();
         bodies.clear();
         bodyPositions.clear();
-        for (Body body : copy.values()) {
-            body.world().execute(() -> removeNow(body));
+        for (Map.Entry<String, Body> entry : copy.entrySet()) {
+            Body body = entry.getValue();
+            String id = entry.getKey();
+            body.world().execute(() -> removeNow(id, body));
         }
         log.accept("Haywire: removed " + copy.size() + " test dummy bod(ies).");
     }
 
     // The actual removal, on the world thread.
-    private void removeNow(Body body) {
+    private void removeNow(String dummyId, Body body) {
         try {
-            Ref<EntityStore> ref = body.ref();
+            Ref<EntityStore> ref = resolveRef(dummyId, body);
             if (ref != null && ref.isValid()) {
+                // Unmount before removal so no passenger/mount
+                // invariant is left dangling on the farmer.
+                ref.getStore().tryRemoveComponent(ref, MountedComponent.getComponentType());
                 ref.getStore().removeEntity(ref, RemoveReason.REMOVE);
             }
         } catch (RuntimeException error) {
@@ -625,7 +748,7 @@ public final class DummySpawner {
         bodyPositions.put(dummyId, new Vector3d(target));
         // Bodies live in the farm copy during a match (spawned
         // fresh there); moves stay in the body's own world.
-        moveBodyNow(body, target, body.world(), rotation == null ? new Rotation3f() : new Rotation3f(rotation));
+        moveBodyNow(dummyId, body, target, body.world(), rotation == null ? new Rotation3f() : new Rotation3f(rotation));
     }
 
     // The actual Teleport-component move, on the body's world
@@ -634,15 +757,12 @@ public final class DummySpawner {
     // (see the comment on moveBodiesToFarmSpawn — direct
     // TransformComponent writes never show, only a Teleport
     // component moves the body visibly).
-    private void moveBodyNow(Body body, Vector3d target, World targetWorld) {
-        moveBodyNow(body, target, targetWorld, new Rotation3f());
-    }
-
-    private void moveBodyNow(Body body, Vector3d target, World targetWorld, Rotation3f rotation) {
+    private void moveBodyNow(String dummyId, Body body, Vector3d target, World targetWorld,
+                             Rotation3f rotation) {
         World sourceWorld = body.world();
         sourceWorld.execute(() -> {
             try {
-                Ref<EntityStore> ref = body.ref();
+                Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                 if (ref == null || !ref.isValid()) {
                     return;
                 }
@@ -684,15 +804,38 @@ public final class DummySpawner {
                     log.accept("Haywire: dummy " + dummyId + " has no body — farm spawn not set.");
                     continue;
                 }
-                spawnNow(dummyId, role, copy, new Vector3d(spawn));
+                spawnNow(dummyId, role, copy, new Vector3d(spawn), !farmer);
                 if (!farmer && bodies.containsKey(dummyId) && bodies.get(dummyId).npc()) {
+                    desiredStates.put(dummyId, STATE_WANDER);
                     Body body = bodies.get(dummyId);
-                    try {
-                        NPCComponent npc = body.ref().getStore().getComponent(
-                                body.ref(), NPCComponent.getComponentType());
-                        if (npc != null) npc.setLeashPoint(new Vector3d(spawn));
-                    } catch (RuntimeException ignored) { }
-                    setBodyState(dummyId, STATE_WANDER);
+                    Ref<EntityStore> ref = resolveRef(dummyId, body);
+                    if (ref != null && ref.isValid()) {
+                        Store<EntityStore> store = ref.getStore();
+                        try {
+                            NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
+                            if (npc != null) npc.setLeashPoint(new Vector3d(spawn));
+                        } catch (RuntimeException ignored) { }
+                        // Set + VERIFY Wander right here on the
+                        // copy thread (not a queued hope): the
+                        // live bug was chickens standing in
+                        // Idle at spawn. One retry, then loud.
+                        StateSupport support = store.getComponent(ref, StateSupport.getComponentType());
+                        if (support == null) {
+                            log.accept("Haywire: dummy " + dummyId
+                                    + " spawned in farm copy with NO state support — it will not wander.");
+                        } else {
+                            support.setState(ref, STATE_WANDER, null, store);
+                            if (!support.inState(STATE_WANDER, null)) {
+                                support.setState(ref, STATE_WANDER, null, store);
+                            }
+                            log.accept("Haywire: dummy " + dummyId + " in farm copy, state="
+                                    + support.getStateName() + " (wanted Wander), uuid="
+                                    + body.uuid() + ".");
+                        }
+                    } else {
+                        log.accept("Haywire: dummy " + dummyId
+                                + " spawned in farm copy but its ref does not resolve — grab may fail.");
+                    }
                 }
             }
             log.accept("Haywire: dummy bodies spawned fresh in farm copy '" + copy.getName() + "'.");

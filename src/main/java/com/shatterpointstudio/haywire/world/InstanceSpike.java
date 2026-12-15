@@ -376,8 +376,21 @@ public final class InstanceSpike {
         try {
             spawned = plugin.spawnInstance(template, null, lobbyWorld, engineReturn,
                     cfg -> {
-                        InstanceWorldConfig.ensureAndGet(cfg).setRemovalConditions(
+                        InstanceWorldConfig instanceCfg = InstanceWorldConfig.ensureAndGet(cfg);
+                        instanceCfg.setRemovalConditions(
                                 com.hypixel.hytale.builtin.instances.removal.WorldEmptyCondition.REMOVE_WHEN_EMPTY);
+                        // Live copy, not the editor: ticking on,
+                        // NPCs unfrozen (see WorldBridge match
+                        // spawn — frozen flags must not ride in).
+                        log.accept("Haywire spike: copy config inherited ticking=" + cfg.isTicking()
+                                + " allNPCFrozen=" + cfg.isAllNPCFrozen()
+                                + " editMode=" + instanceCfg.isEditMode()
+                                + " — forcing ticking/unfrozen.");
+                        instanceCfg.setEditMode(false);
+                        cfg.setTicking(true);
+                        cfg.setBlockTicking(true);
+                        cfg.setIsAllNPCFrozen(false);
+                        cfg.setSpawningNPC(true);
                         if (flatDefault) {
                             cfg.setWorldGenProvider(flatGrassProvider());
                         }

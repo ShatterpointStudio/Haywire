@@ -2,6 +2,7 @@ package com.shatterpointstudio.haywire.world;
 
 import com.hypixel.hytale.builtin.instances.InstancesPlugin;
 import com.hypixel.hytale.builtin.instances.config.InstanceWorldConfig;
+import com.hypixel.hytale.builtin.mounts.MountedByComponent;
 import com.hypixel.hytale.builtin.mounts.MountedComponent;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
@@ -519,6 +520,9 @@ public final class WorldBridge implements MatchListener {
     private volatile World sessionWorld;
     private volatile long sessionGeneration = -1;
     private final Set<String> disconnectedInMatch = new HashSet<>();
+    // Pending delayed dummy spawn (see scheduleDummySpawn):
+    // session generation it belongs to, -1 = none.
+    private volatile long pendingDummySpawnGeneration = -1;
 
     public World farmWorld() {
         MatchSession session = game.getSession();
@@ -656,8 +660,25 @@ public final class WorldBridge implements MatchListener {
         java.util.concurrent.CompletableFuture<World> spawned;
         try {
             spawned = plugin.spawnInstance(template, null, lobbyWorld, engineReturn, cfg -> {
-                InstanceWorldConfig.ensureAndGet(cfg).setRemovalConditions(
+                InstanceWorldConfig instanceCfg = InstanceWorldConfig.ensureAndGet(cfg);
+                instanceCfg.setRemovalConditions(
                         com.hypixel.hytale.builtin.instances.removal.WorldEmptyCondition.REMOVE_WHEN_EMPTY);
+                // A live match copy must tick and its NPCs must
+                // not be frozen. The template EDIT world is
+                // Creative with frozen NPCs; if those flags
+                // ride into the copy, dummy chickens stand
+                // still (live bug 2026-12-15). Log what was
+                // inherited, then force the live values.
+                log.accept("Haywire: farm copy config inherited ticking=" + cfg.isTicking()
+                        + " blockTicking=" + cfg.isBlockTicking()
+                        + " allNPCFrozen=" + cfg.isAllNPCFrozen()
+                        + " editMode=" + instanceCfg.isEditMode()
+                        + " — forcing ticking/unfrozen for the match.");
+                instanceCfg.setEditMode(false);
+                cfg.setTicking(true);
+                cfg.setBlockTicking(true);
+                cfg.setIsAllNPCFrozen(false);
+                cfg.setSpawningNPC(true);
                 if (flatDefault) cfg.setWorldGenProvider(InstanceSpike.flatGrassProvider());
             });
         } catch (RuntimeException error) {
@@ -714,7 +735,11 @@ public final class WorldBridge implements MatchListener {
     public void onPrepareFailed(String reason, boolean requeued, List<String> realPlayerIds) {
         sessionWorld = null;
         sessionGeneration = -1;
-        if (!requeued) dummySpawner.clearAll();
+        if (!requeued) {
+            if (mountedAnimalId != null) unmountCarry(mountedAnimalId);
+            pendingDummySpawnGeneration = -1;
+            dummySpawner.clearAll();
+        }
         for (String playerId : realPlayerIds) {
             PlayerRef ref = playerRefOf(playerId);
             if (ref == null) continue;
@@ -1740,6 +1765,9 @@ public final class WorldBridge implements MatchListener {
         // player, cheap at match size (max 9).
         if (carryTickCount % 2 == 0) {
             pollAim();
+        }
+        if (carryTickCount % 40 == 0) {
+            dummySpawner.sweepDesiredStates();
         }
         if (state != GameState.PLAYING) {
             return;
@@ -3187,7 +3215,7 @@ public final class WorldBridge implements MatchListener {
         // Mouse clicks for the match are set with the morph,
         // ~1s after the teleport (see above) — never in the
         // teleport tick itself.
-        dummySpawner.spawnBodiesInInstance(farmWorld(), farmerId, animalIds, dummyIds);
+        scheduleDummySpawn(farmerId, animalIds, dummyIds);
         // Hover prompts at the active stations, so animals can
         // find them during the scramble (pressing F there gets
         // the "tasks are locked" hint until the farmer releases).
@@ -3200,6 +3228,79 @@ public final class WorldBridge implements MatchListener {
             }
             showHudAndRoleTitle(universe, farmerId, true);
         }
+    }
+
+    // Dummy bodies spawn AFTER a real player is actually in
+    // the farm copy, plus a short settle — never in the same
+    // breath as the transfer. Live bug 2026-12-15: dummies
+    // spawned before the farmer arrived were unloaded with
+    // their section and re-added in Idle with new entity
+    // refs: chickens stood still at spawn and the grab mount
+    // failed on the stale cached ref. Player-in-copy means
+    // the spawn chunks/sections are loading and ticking.
+    // Polls every 500 ms, gives up waiting after ~10 s (and
+    // spawns anyway, loudly) so a transfer failure cannot
+    // leave a match dummy-less forever. Generation/state
+    // guarded: a stale schedule never spawns into a new match.
+    private void scheduleDummySpawn(String farmerId, List<String> animalIds, List<String> dummyIds) {
+        if (dummyIds == null || dummyIds.isEmpty()) return;
+        MatchSession session = game.getSession();
+        long gen = session == null ? -1 : session.generation();
+        pendingDummySpawnGeneration = gen;
+        List<String> animalsCopy = List.copyOf(animalIds);
+        List<String> dummiesCopy = List.copyOf(dummyIds);
+        log.accept("Haywire: dummy bodies will spawn once a real player is in the farm copy.");
+        dummySpawnAttempt(farmerId, animalsCopy, dummiesCopy, gen, 0, false);
+    }
+
+    private void dummySpawnAttempt(String farmerId, List<String> animalIds, List<String> dummyIds,
+                                   long gen, int attempt, boolean sawPlayerInCopy) {
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+            if (pendingDummySpawnGeneration != gen) return;
+            GameState state = game.getState();
+            MatchSession session = game.getSession();
+            World copy = farmWorld();
+            if (copy == null || session == null || session.generation() != gen
+                    || (state != GameState.SCRAMBLE && state != GameState.PLAYING)) {
+                log.accept("Haywire: delayed dummy spawn dropped (match moved on).");
+                return;
+            }
+            boolean playerInCopy = sawPlayerInCopy || realPlayerInCopy(farmerId, animalIds, copy);
+            // Saw the player last poll -> one settle poll has
+            // passed -> spawn now. ~10 s with nobody in copy:
+            // spawn anyway so testing can proceed, loudly.
+            if ((sawPlayerInCopy && playerInCopy) || attempt >= 20) {
+                pendingDummySpawnGeneration = -1;
+                if (attempt >= 20 && !playerInCopy) {
+                    log.accept("Haywire: no real player seen in farm copy after ~10s — "
+                            + "spawning dummy bodies anyway; they may stand still.");
+                } else {
+                    log.accept("Haywire: real player in farm copy — spawning dummy bodies now.");
+                }
+                dummySpawner.spawnBodiesInInstance(copy, farmerId, animalIds, dummyIds);
+                return;
+            }
+            dummySpawnAttempt(farmerId, animalIds, dummyIds, gen, attempt + 1, playerInCopy);
+        });
+    }
+
+    private boolean realPlayerInCopy(String farmerId, List<String> animalIds, World copy) {
+        Universe universe = Universe.get();
+        if (universe == null) return false;
+        List<String> roster = new ArrayList<>();
+        if (farmerId != null) roster.add(farmerId);
+        roster.addAll(animalIds);
+        for (String playerId : roster) {
+            if (game.isDummy(playerId)) continue;
+            PlayerRef ref = playerRefOf(playerId);
+            if (ref == null) continue;
+            World playerWorld = universe.getWorld(ref.getWorldUuid());
+            if (playerWorld != null && playerWorld.getName().equals(copy.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Which world the station markers live in: the legacy farm
@@ -3935,6 +4036,15 @@ public final class WorldBridge implements MatchListener {
     // (see the MOUNT-CARRY note above). Engine owns the
     // passenger list — only MountedComponent is put here.
     private void mountCarry(String farmerId, String animalId) {
+        // Guard reset on every fresh grab attempt: a previous
+        // carry that gave up must never block this one.
+        if (!animalId.equals(mountedAnimalId)) {
+            mountGivenUp = false;
+            mountFailureLogged = false;
+            mountRetryCooldownTicks = 0;
+            mountReasserts = 0;
+            mountDismountLogged = false;
+        }
         PlayerRef farmerRef = playerRefOf(farmerId);
         if (farmerRef == null) {
             return;
@@ -3943,14 +4053,28 @@ public final class WorldBridge implements MatchListener {
         if (universe == null) {
             return;
         }
-        World world = universe.getWorld(farmerRef.getWorldUuid());
-        if (world == null) {
+        // Farm-copy scoped: the mount only ever happens in
+        // the live match copy, with farmer and animal in the
+        // SAME entity store. A farmer still in the lobby (or
+        // an animal ref from another world) must not mount.
+        World world = farmWorld();
+        World farmerWorld = universe.getWorld(farmerRef.getWorldUuid());
+        if (world == null || farmerWorld == null
+                || !farmerWorld.getName().equals(world.getName())) {
+            if (!mountFailureLogged) {
+                mountFailureLogged = true;
+                log.accept("Haywire: mount skipped — farmer is not in the farm copy yet; "
+                        + "the fast tick will retry.");
+            }
             return;
         }
         mountedAnimalId = animalId;
         mountedFarmerId = farmerId;
         mountReasserts = 0;
         mountDismountLogged = false;
+        mountGivenUp = false;
+        mountFailureLogged = false;
+        mountRetryCooldownTicks = 0;
         world.execute(() -> {
             try {
                 Ref<EntityStore> farmerEntity = farmerRef.getReference();
@@ -3967,6 +4091,40 @@ public final class WorldBridge implements MatchListener {
                     return;
                 }
                 Store<EntityStore> store = farmerEntity.getStore();
+                if (animalEntity.getStore() != store) {
+                    if (!mountFailureLogged) {
+                        mountFailureLogged = true;
+                        log.accept("Haywire: mount skipped — carried animal is in a "
+                                + "different entity store than the farmer; will retry.");
+                    }
+                    mountedAnimalId = null;
+                    mountedFarmerId = null;
+                    return;
+                }
+                // Full invariant repair: a leftover Mounted
+                // component pointing elsewhere (or a stale
+                // passenger entry) makes the engine reject /
+                // instantly remove a fresh mount. Remove the
+                // old Mounted first and let the engine clean
+                // its passenger list, then re-add on a short
+                // delay — never edit the passenger list by
+                // hand (the 2026-12-11 self-collision loop).
+                MountedComponent existing = store.getComponent(
+                        animalEntity, MountedComponent.getComponentType());
+                if (existing != null && !mountInvariantOk(store, farmerEntity, animalEntity)) {
+                    store.tryRemoveComponent(animalEntity, MountedComponent.getComponentType());
+                    log.accept("Haywire: stale mount invariant on carried animal — "
+                            + "removed it, re-mounting in a moment.");
+                    mountedAnimalId = null;
+                    mountedFarmerId = null;
+                    java.util.concurrent.CompletableFuture.delayedExecutor(
+                            250, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                        if (animalId.equals(game.getPenManager().carriedAnimalId())) {
+                            mountCarry(farmerId, animalId);
+                        }
+                    });
+                    return;
+                }
                 // ONLY the MountedComponent goes on the animal.
                 // Do NOT create MountedByComponent on the farmer
                 // and do NOT addPassenger by hand: the engine's
@@ -3988,6 +4146,7 @@ public final class WorldBridge implements MatchListener {
                                 MovementControllerType.Passenger));
                 playCarryWiggle(store, animalEntity, animalId);
                 log.accept("Haywire: carried animal is riding in the farmer's hands (mount).");
+                scheduleMountVerify(farmerId, animalId);
             } catch (RuntimeException error) {
                 if (!mountFailureLogged) {
                     mountFailureLogged = true;
@@ -4076,6 +4235,71 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
+    // Is the mount invariant whole? Mounted on the animal
+    // points at THIS farmer in seat 1, and the farmer's
+    // MountedBy passenger list contains the animal. Either
+    // half alone is the broken state the engine silently
+    // drops (chicken not in hands, no error).
+    private boolean mountInvariantOk(Store<EntityStore> store,
+                                     Ref<EntityStore> farmerEntity,
+                                     Ref<EntityStore> animalEntity) {
+        MountedComponent mounted = store.getComponent(
+                animalEntity, MountedComponent.getComponentType());
+        if (mounted == null || mounted.getSeatIndex() != 1
+                || !sameEntity(mounted.getMountedToEntity(), farmerEntity)) {
+            return false;
+        }
+        MountedByComponent mountedBy = store.getComponent(
+                farmerEntity, MountedByComponent.getComponentType());
+        if (mountedBy == null) return false;
+        for (Ref<EntityStore> passenger : mountedBy.getPassengers()) {
+            if (sameEntity(passenger, animalEntity)) return true;
+        }
+        return false;
+    }
+
+    // One verify ~750 ms after a mount: if the invariant is
+    // broken, repair remove-then-add; if it is whole, re-put
+    // the MountedComponent once so the engine resends the
+    // MountedUpdate to clients (a chicken spawned before
+    // the farmer arrived may never have been tracked by
+    // their client, so the first update can be missed —
+    // hands pose with no chicken, live 2026-12-15).
+    private void scheduleMountVerify(String farmerId, String animalId) {
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                750, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+            if (!animalId.equals(mountedAnimalId) || !farmerId.equals(mountedFarmerId)) return;
+            World world = farmWorld();
+            PlayerRef farmerRef = playerRefOf(farmerId);
+            if (world == null || farmerRef == null) return;
+            world.execute(() -> {
+                try {
+                    if (!animalId.equals(mountedAnimalId)) return;
+                    Ref<EntityStore> farmerEntity = farmerRef.getReference();
+                    Ref<EntityStore> animalEntity = carriedEntityRef(animalId);
+                    if (farmerEntity == null || !farmerEntity.isValid()
+                            || animalEntity == null || !animalEntity.isValid()
+                            || animalEntity.getStore() != farmerEntity.getStore()) {
+                        return;
+                    }
+                    Store<EntityStore> store = farmerEntity.getStore();
+                    if (!mountInvariantOk(store, farmerEntity, animalEntity)) {
+                        store.tryRemoveComponent(animalEntity, MountedComponent.getComponentType());
+                        log.accept("Haywire: mount verify found a broken invariant — "
+                                + "removed it; the fast tick will re-mount.");
+                        return;
+                    }
+                    store.putComponent(animalEntity, MountedComponent.getComponentType(),
+                            MountedComponent.forEntity(farmerEntity, 1, null,
+                                    carryMountOffset(), MovementControllerType.Passenger));
+                    log.accept("Haywire: mount verified whole; MountedUpdate resent.");
+                } catch (RuntimeException ignored) {
+                    // Assert tick remains the safety net.
+                }
+            });
+        });
+    }
+
     // Re-assert the mount on the fast tick: if the carried
     // animal pressed the dismount key, the engine removes
     // MountedComponent — put it straight back. Struggle (4 F
@@ -4110,7 +4334,24 @@ public final class WorldBridge implements MatchListener {
                     return;
                 }
                 Store<EntityStore> store = animalEntity.getStore();
-                if (store.getComponent(animalEntity, MountedComponent.getComponentType()) == null) {
+                if (animalEntity.getStore() != farmerEntity.getStore()) {
+                    return;
+                }
+                MountedComponent current = store.getComponent(
+                        animalEntity, MountedComponent.getComponentType());
+                if (current != null && !mountInvariantOk(store, farmerEntity, animalEntity)) {
+                    // Broken invariant (wrong mount/seat, or
+                    // passenger list disagrees): remove, let
+                    // the engine clean up, re-add next assert.
+                    store.tryRemoveComponent(animalEntity, MountedComponent.getComponentType());
+                    if (!mountDismountLogged) {
+                        mountDismountLogged = true;
+                        log.accept("Haywire: carried mount invariant was broken — "
+                                + "removed it; re-mounting on the next tick.");
+                    }
+                    return;
+                }
+                if (current == null) {
                     // The mount is gone. Put it back — but
                     // bounded and quiet (see the guard fields):
                     // log at most once per carry, and after
@@ -4879,6 +5120,10 @@ public final class WorldBridge implements MatchListener {
         escapingDummies.clear();
         staleClicksChecked.clear();
         penGate.close(stationMarkerWorld(farmerId), config);
+        // Unmount before bodies are removed, so no mount
+        // invariant dangles on the farmer into the lobby.
+        if (mountedAnimalId != null) unmountCarry(mountedAnimalId);
+        pendingDummySpawnGeneration = -1;
         dummySpawner.clearAll();
         stationMarkers.clearAll();
         // Carry effects first, before anyone is sent back to the
