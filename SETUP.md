@@ -142,7 +142,7 @@ If the build succeeds, you will see `BUILD SUCCESS` at the end. If it fails, do 
 
 This is how you test the plugin the way the plan intends: a local Hytale server, hosted by you.
 
-1. Install Hytale and start a Hytale server once, following Hytale's own server instructions, so the server creates its folders. (The exact server setup is Hytale's documentation, not this plugin's — it changes between Hytale versions, so follow the version for 0.8.1.)
+1. Install Hytale and start a Hytale server once, following Hytale's own server instructions, so the server creates its folders. (The exact server setup is Hytale's documentation, not this plugin's — it changes between Hytale versions, so follow the version for 0.8.2.)
 2. Find the server's `Mods` folder. It is inside the server's folder — if you cannot find it, start the server once and look again, because Hytale creates it on first run.
 3. Copy `target/haywire-0.1.0-SNAPSHOT.jar` into that `Mods` folder. Do not unzip it — Hytale reads the JAR file as it is.
 4. Start (or restart) the server. In the server log you should see:
@@ -152,7 +152,7 @@ This is how you test the plugin the way the plan intends: a local Hytale server,
    - `Haywire started — lobby is open. ...`
 
    If you see those lines, the plugin loaded and the lobby is open. There is still no game to play yet in the sense of tasks and pens — but the lobby, countdown, roles and timers are real now (see Step 6b below).
-5. To change the game numbers, edit the live JSON files — `config.json`, `chicken.json`, `farmer.json` — in the plugin's data folder. The folder is printed in the "Haywire config loaded from ..." log line above. Then restart the server. **Do not edit the `.yml` files in the JAR to change the game** — Hytale reads the JSON files, not the YAML ones. The `.yml` files in the repo are the commented master list of the same numbers (see docs/CONFIG.md for the full explanation and the key-by-key mapping). You do not need to recompile just to change a number — but the number only takes effect after a restart.
+5. To change the game numbers, edit the live JSON files — `lobby/match/tasks/camera/instance/testing.json`, `chicken.json`, `farmer.json` — in the plugin's data folder. The folder is printed in the "Haywire config loaded from ..." log line above. Then restart the server. **Do not edit the `.yml` files in the JAR to change the game** — Hytale reads the JSON files, not the YAML ones. The `.yml` files in the repo are the commented master list of the same numbers (see docs/CONFIG.md for the full explanation and the key-by-key mapping). You do not need to recompile just to change a number — but the number only takes effect after a restart.
 
 ### Step 6b — Test the lobby alone, with dummies
 
@@ -165,7 +165,7 @@ A match needs at least 4 players (3 animals + 1 farmer), and you are probably te
 
 That queues 4 dummies (3 animals + 1 farmer), which is exactly the minimum to start a match. You can also queue yourself now: stand on the animal pad or the farmer pad in the lobby barn (set the pads first with `/haywirepad set --role=animal` / `--role=farmer` — see docs/TESTING.md). **Before any match, set the farm spawns and the coop too** — stand on open, flat ground where the animals should appear and run `/haywirespawn set --role=animal`, then where the farmer should appear and run `/haywirespawn set --role=farmer`, then where the coop should be and run `/haywirepen set`. Until a spawn is set, that role is not teleported at match start (they stay where they are), so nobody is ever sent to the 0, 0, 0 default by mistake — and until the coop is set, the farmer can grab animals but cannot pen them. The countdown should start at 60 seconds in the log, then role assignment, then "scramble started — 15 seconds", then "the farmer is released" and the 10-minute timer. When the timer ends, the match ends, the dummies are cleared, and the lobby reopens on its own — walk back to the barn and the pads work again for the next match, with no server restart. Dummies do nothing in-game and earn no points — they only test the lobby flow.
 
-To make the test quicker, you can temporarily set `LobbyCountdownSeconds` to 10 and `ScrambleSeconds` to 5 in `config.json` before restarting the server — and put them back afterwards.
+To make the test quicker, you can temporarily set `LobbyCountdownSeconds` to 10 in `lobby.json` and `ScrambleSeconds` to 5 in `match.json` before restarting the server — and put them back afterwards.
 
 **Port forwarding:** if you want friends to join your local test server from outside your house, that is a router setting (port forwarding), not a plugin setting. That is your setup to handle, and it is separate from this guide.
 
@@ -187,7 +187,7 @@ when using launcher assets"*. So the server needs a folder pack:
 1. Stop the server.
 2. In the server `mods` folder (the same folder the Haywire jar is in),
    create a folder `HaywireMaps` containing `manifest.json`:
-   `{"Group": "ShatterpointStudio", "Name": "HaywireMaps", "Version": "1.0.0", "ServerVersion": ">=0.8.1", "IncludesAssetPack": true}`
+   `{"Group": "ShatterpointStudio", "Name": "HaywireMaps", "Version": "1.0.0", "ServerVersion": ">=0.8.2", "IncludesAssetPack": true}`
    plus empty `Server/Instances/` and `Common/` folders. It must be a
    **folder**, not a zip — folder packs are writable, zip/jar packs are not.
 3. Start the server and run `/packs list`. You should see
@@ -244,28 +244,10 @@ flat world file you swapped in) is never overridden.
   any other world, setup refuses and says where you are.
 - `/haywireinstance edit` only from the lobby; `setarrival` only in the
   template edit world; `start` only from the lobby.
-- Spike camera mode: `/haywireinstance camera --mode=proven|vtrack|vtrackjoin|unlocklockauto|returnpref-noreset|returnpref-customafter|returnpref-unlockafter|returnpref-custombefore|returnpref-firstafter|lobbylock|unlockthenlock|lockaftermove|readygated|gamemode|relock|morphfirst|lockmorph|custom|delayed`
-  (proven = unlocked prime, the only targeting-correct sequence;
-  vtrack adds V-tracked view restore; vtrackjoin is the
-  candidate system (join camera override forces JoinCameraView,
-  first default / third configurable, on a fresh lobby join so
-  tracking starts known, then automated entry + tracked
-  restore; selecting it enables the override, any other mode
-  disables it); unlocklockauto is the
-  automated unlock-then-lock candidate (targeting proven live
-  2026-12-14, return lands third); returnpref-* test whether
-  spawn camera preference reapplies on return (cameraunlock is
-  the safety release after returnpref-noreset);
-  lobbylock/unlockthenlock/
-  lockaftermove/readygated/gamemode are deep-dive native-fix spikes
-  (cameralock locks in place for the two-step modes;
-  microteleport --distance=0|2 tests teleport re-sync);
-  relock/morphfirst/lockmorph are
-  diagnostics; custom/delayed FAILED live and are comparison only).
-  `/haywireinstance status` shows the mode and V-tracked view;
-  `/haywireinstance camerastate` and
-  `/haywireinstance cameracalibrate --view=first|third` manage tracking.
-  The old locked-prime experiment is retired and ignored.
+- Camera is final (no modes): transfer in queued view, morph,
+  unlocked third, settle, lock. Lobby return view is
+  `LobbyReturnCameraView` in `camera.json` (`"third"` default or
+  `"first"`, unlocked, V works). No join forcing, no key tracking.
 
 **The edit-world lock:** while the template edit world is loaded it holds
 the template database lock (`db/LOCK`), and copying the template fails
@@ -278,7 +260,7 @@ restart the server, do not enter edit, then start from the lobby.
 
 ## Step 7 — Make a change and save it (your first commit)
 
-1. Edit one small thing — for example, change `timer_minutes` in `src/main/resources/config.yml` from `10` to `9`, then change it back. The point is to practise, not to keep the change.
+1. Edit one small thing — for example, change `timer_minutes` in `src/main/resources/match.yml` from `10` to `9`, then change it back. The point is to practise, not to keep the change.
 2. In a terminal in the `Haywire` folder:
    ```
    git status
@@ -295,6 +277,6 @@ restart the server, do not enter edit, then start from the lobby.
 
 - **"java is not recognized" / "mvn is not recognized":** the program is not on your PATH, or you are in an old terminal. Close the terminal, open a new one, and try again.
 - **"Unsupported class file major version" or a Java version error:** you are compiling with the wrong Java. Check `java -version` and `mvn -version` — both should say 25.
-- **"Could not resolve dependencies" / download errors:** check your internet, and check the version `0.8.1` in `pom.xml` is still the Hytale release version.
-- **The plugin does not appear in the server log:** check the JAR is in the `Mods` folder (not `mods` with different capitalisation, and not unzipped), check the server version is 0.8.1, and check `manifest.json` — its `Main` line must match `HaywirePlugin.java` exactly.
+- **"Could not resolve dependencies" / download errors:** check your internet, and check the version `0.8.2` in `pom.xml` is still the Hytale release version.
+- **The plugin does not appear in the server log:** check the JAR is in the `Mods` folder (not `mods` with different capitalisation, and not unzipped), check the server version is 0.8.2, and check `manifest.json` — its `Main` line must match `HaywirePlugin.java` exactly.
 - **"manifest.json is invalid":** that file must stay pure JSON — no `//` comments in it. The explanations live in `README.md`, not in the file.

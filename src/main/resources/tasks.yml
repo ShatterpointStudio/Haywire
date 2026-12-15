@@ -1,0 +1,109 @@
+# Haywire — Tasks config master (tasks.yml)
+# ================================================
+# Task-station scaling, work rules, farmer regress, approach hint, glow, and legacy station slots.
+#
+# LIVE FILE: tasks.json in the plugin data folder. Hytale reads JSON,
+# not YAML, and live JSON comments were tested and rejected, so
+# comments live here. Change values in tasks.json (Capitalised keys),
+# restart the server, and mirror the change here.
+# Every option below has a comment explaining it and its default.
+# See docs/CONFIG.md for the full beginner guide and migration.
+
+# How many good timed hits it takes to finish one task station.
+# Default: 3
+# Draft: may be revisited if it feels bad in game.
+task_hits_to_complete: 3
+
+# Work circle for a task station, in blocks: right-click the sign
+# inside this distance to start working (DbD-style); walking beyond
+# it ends work but progress stays on the station.
+# Default: 2.0
+task_station_radius: 2.0
+
+# How many animals may work one station at the same time.
+# Default: 2 (a third animal is told the station is full)
+task_max_workers: 2
+
+# Farmer messing a station up while nobody works it: hits removed
+# per right-click, and the per-station cooldown in seconds.
+# Default: 1 hit, 10 seconds
+task_farmer_regress_hits: 1
+task_farmer_regress_cooldown_seconds: 10
+
+# Approach HUD: approaching a station or the gate shows a styled
+# HUD hint ("Right-click the crank feed winch to start") within
+# this distance, in blocks. Hovering shows the vanilla prompt
+# with just the station name. Default: 4.5
+approach_prompt_range: 4.5
+
+# Station glow: active task signs sparkle faint amber while PLAYING
+# (particles on the sign, no light on entities; completed stop).
+# Everyone sees it, farmer included. Default: true
+station_glow_enabled: true
+
+# How many task stations are on the map when 3-4 animals are playing.
+# Default: 4
+task_stations_3_to_4_animals: 4
+
+# How many tasks must be completed to fill the damage meter when 3-4 animals are playing.
+# Default: 3
+tasks_needed_3_to_4_animals: 3
+
+# How many task stations are on the map when 5-6 animals are playing.
+# Default: 5
+task_stations_5_to_6_animals: 5
+
+# How many tasks must be completed to fill the damage meter when 5-6 animals are playing.
+# Default: 4
+tasks_needed_5_to_6_animals: 4
+
+# How many task stations are on the map when 7-8 animals are playing.
+# Default: 6
+task_stations_7_to_8_animals: 6
+
+# How many tasks must be completed to fill the damage meter when 7-8 animals are playing.
+# Default: 5
+tasks_needed_7_to_8_animals: 5
+
+# Station 1: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_1_name: ""
+task_station_1_x: 0
+task_station_1_y: 0
+task_station_1_z: 0
+
+# Station 2: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_2_name: ""
+task_station_2_x: 0
+task_station_2_y: 0
+task_station_2_z: 0
+
+# Station 3: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_3_name: ""
+task_station_3_x: 0
+task_station_3_y: 0
+task_station_3_z: 0
+
+# Station 4: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_4_name: ""
+task_station_4_x: 0
+task_station_4_y: 0
+task_station_4_z: 0
+
+# Station 5: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_5_name: ""
+task_station_5_x: 0
+task_station_5_y: 0
+task_station_5_z: 0
+
+# Station 6: name and position (X, Y, Z).
+# Default: "" (empty — no station)
+task_station_6_name: ""
+task_station_6_x: 0
+task_station_6_y: 0
+task_station_6_z: 0
+

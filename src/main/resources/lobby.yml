@@ -1,0 +1,60 @@
+# Haywire — Lobby config master (lobby.yml)
+# ================================================
+# Countdown, role pads, and where players land when a match ends.
+#
+# LIVE FILE: lobby.json in the plugin data folder. Hytale reads JSON,
+# not YAML, and live JSON comments were tested and rejected, so
+# comments live here. Change values in lobby.json (Capitalised keys),
+# restart the server, and mirror the change here.
+# Every option below has a comment explaining it and its default.
+# See docs/CONFIG.md for the full beginner guide and migration.
+
+# How long the lobby countdown lasts, in seconds, once enough players are queued.
+# Default: 60
+lobby_countdown_seconds: 60
+
+# How many seconds the lobby countdown jumps to when the lobby fills to max players.
+# Default: 10
+lobby_countdown_full_seconds: 10
+
+# The lobby world name. Pads, lobby return and test dummies only work here;
+# setup commands anywhere else refuse and say where you are.
+# Blank also means "default".
+# Default: "default"
+lobby_pad_world: "default"
+
+# The centre of the Animal pad in the lobby barn (X, Y, Z).
+# A player standing within lobby_pad_radius blocks of this point counts as queued as an animal.
+# Default: 0
+lobby_animal_pad_x: 0
+lobby_animal_pad_y: 0
+lobby_animal_pad_z: 0
+
+# The centre of the Farmer pad in the lobby barn (X, Y, Z).
+# A player standing within lobby_pad_radius blocks of this point counts as queued as the farmer.
+# Default: 0
+lobby_farmer_pad_x: 0
+lobby_farmer_pad_y: 0
+lobby_farmer_pad_z: 0
+
+# How far from a pad's centre a player can stand and still count as "on the pad", in blocks.
+# Default: 2.0 (so a pad is a 4-block-wide circle)
+lobby_pad_radius: 2.0
+
+# Where players land in the lobby when a match ends (X, Y, Z).
+# Set it in-game with /haywirelobby set (operator only): stand where players should
+# land and run it. Do NOT stand on a pad when you set it — a player who lands on a
+# pad is instantly re-queued for the next match. Stand a few blocks away from both
+# pads, in the barn.
+# Only used once lobby_return_spawn_set below is true — until then, players are NOT
+# teleported back when a match ends (they stay where they are, and get a chat message).
+# Default: 0
+lobby_return_spawn_x: 0
+lobby_return_spawn_y: 0
+lobby_return_spawn_z: 0
+
+# Has the lobby return point been set in-game yet (with /haywirelobby set)?
+# False means "not set — do not teleport anyone back". An old config.json without this key loads as false.
+# Default: false
+lobby_return_spawn_set: false
+

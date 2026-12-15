@@ -1,5 +1,7 @@
 package com.shatterpointstudio.haywire.world;
 
+import com.shatterpointstudio.haywire.config.GameConfigStore;
+
 import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
@@ -17,7 +19,6 @@ import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
-import com.hypixel.hytale.server.core.util.Config;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
@@ -53,10 +54,10 @@ import java.util.function.Consumer;
 public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, PlaceBlockEvent> {
 
     private final HaywireGame game;
-    private final Config<GameConfig> gameConfigFile;
+    private final GameConfigStore gameConfigFile;
     private final Consumer<String> log;
 
-    public SetupPlacementSystem(HaywireGame game, Config<GameConfig> gameConfigFile,
+    public SetupPlacementSystem(HaywireGame game, GameConfigStore gameConfigFile,
                                 Consumer<String> log) {
         super(PlaceBlockEvent.class);
         this.game = game;

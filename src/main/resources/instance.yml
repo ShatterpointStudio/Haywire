@@ -1,0 +1,131 @@
+# Haywire — Instance / farm template config master (instance.yml)
+# ================================================
+# Farm template name, arrival point, and template layout written only by setup in the template edit world.
+#
+# LIVE FILE: instance.json in the plugin data folder. Hytale reads JSON,
+# not YAML, and live JSON comments were tested and rejected, so
+# comments live here. Change values in instance.json (Capitalised keys),
+# restart the server, and mirror the change here.
+# Every option below has a comment explaining it and its default.
+# See docs/CONFIG.md for the full beginner guide and migration.
+
+# Separate worlds: name of the farm template instance asset on THIS server.
+# The template lives on the server, never packed into the plugin, so the farm
+# can be rebuilt and iterated fast. Create it in the WRITABLE HaywireMaps
+# folder pack (bare edit new fails "Cannot edit instances when using
+# launcher assets"): /instances edit new HaywireFarm --pack=ShatterpointStudio:HaywireMaps
+# then set WorldGen to Flat in instance.bson (SETUP.md Step 6c) and build in
+# it with /haywireinstance edit. Farm setup in the template edit world writes
+# the separate Template* layout below; setup in the lobby writes the legacy
+# layout the current match runs on.
+# Default: "HaywireFarm"
+farm_template_name: "HaywireFarm"
+
+# Where a player arrives inside a fresh farm copy (X, Y, Z). Set it standing in
+# the template edit world with /haywireinstance setarrival. Only used once
+# instance_arrival_set below is true — until then, the spike refuses to start.
+# Default: 0
+instance_arrival_x: 0
+instance_arrival_y: 0
+instance_arrival_z: 0
+
+# Has the instance arrival point been set in-game yet?
+# False means "not set — do not teleport". An old config.json without this key loads as false.
+# Default: false
+instance_arrival_set: false
+
+# Retired locked-prime experiment. It failed live (targeting anchored at
+# the wrong spot even across a world transfer) and is IGNORED now: any
+# saved true is read as false and saved back false. Never re-enable.
+# Default: false
+instance_camera_locked_prime: false
+
+# Camera mode for the instance test only (not normal matches):
+# "proven"     = unlocked prime in the lobby, first-person return.
+# "vtrack"     = proven, but return restores your V-tracked view.
+# "vtrackjoin" = candidate system: join override (below) +
+#                automated unlock-then-lock entry + V-tracked
+#                restore. Selecting it enables the join
+#                override; any other mode disables it.
+# "unlocklockauto" = candidate: transfer, morph, unlocked third,
+#                settle, auto-lock (targeting proven live 2026-12-14).
+# "returnpref-*" = same entry, return camera packet varies
+#                (noreset/customafter/unlockafter/custombefore/
+#                firstafter) — spawn-preference reapply spike.
+# "lobbylock" / "unlockthenlock" / "lockaftermove" / "readygated" /
+# "gamemode" = deep-dive native-fix spikes (2026-12-14).
+# "relock" / "morphfirst" / "lockmorph" = diagnostics.
+# "custom" / "delayed" FAILED live 2026-12-14 (anchored outlines);
+# comparison only. A saved custom/delayed migrates to proven once.
+# Set in game: /haywireinstance camera --mode=proven (etc.)
+# Default: "proven"
+instance_camera_mode: "proven"
+instance_camera_mode_migrated: false
+
+# TEMPLATE farm layout: written ONLY by setup inside the template edit world
+# (/haywirespawn set, /haywiretask sign/add, /haywirepen gate/set there).
+# Mirrors the legacy layout; building the new farm never clobbers the
+# working game. Same "only counts once set" rules.
+# Defaults: 0 / false / ""
+template_animal_spawn_x: 0
+template_animal_spawn_y: 0
+template_animal_spawn_z: 0
+template_animal_spawn_set: false
+template_farmer_spawn_x: 0
+template_farmer_spawn_y: 0
+template_farmer_spawn_z: 0
+template_farmer_spawn_set: false
+
+# Template task stations 1-6: name, position, placed-sign flag.
+# Written by /haywiretask sign/add inside the template edit world.
+# Empty name = no station in that slot.
+# Default: "" / 0 / false for every slot
+template_task_station_1_name: ""
+template_task_station_1_x: 0
+template_task_station_1_y: 0
+template_task_station_1_z: 0
+template_task_station_1_placed_sign: false
+template_task_station_2_name: ""
+template_task_station_2_x: 0
+template_task_station_2_y: 0
+template_task_station_2_z: 0
+template_task_station_2_placed_sign: false
+template_task_station_3_name: ""
+template_task_station_3_x: 0
+template_task_station_3_y: 0
+template_task_station_3_z: 0
+template_task_station_3_placed_sign: false
+template_task_station_4_name: ""
+template_task_station_4_x: 0
+template_task_station_4_y: 0
+template_task_station_4_z: 0
+template_task_station_4_placed_sign: false
+template_task_station_5_name: ""
+template_task_station_5_x: 0
+template_task_station_5_y: 0
+template_task_station_5_z: 0
+template_task_station_5_placed_sign: false
+template_task_station_6_name: ""
+template_task_station_6_x: 0
+template_task_station_6_y: 0
+template_task_station_6_z: 0
+template_task_station_6_placed_sign: false
+# Template coop/gate: centre, set flag, gate yaw/interior side,
+# gate-block/double/mirrored flags and panel A/B cells.
+# Written by /haywirepen gate/set/flip in the template edit world.
+# Default: 0 / false / -1 / 0 / false
+template_pen_x: 0
+template_pen_y: 0
+template_pen_z: 0
+template_pen_set: false
+template_pen_gate_yaw_degrees: -1
+template_pen_interior_side: 0
+template_pen_has_gate_block: false
+template_pen_gate_double: false
+template_pen_gate_mirrored: false
+template_pen_gate_panel_a_x: 0
+template_pen_gate_panel_a_y: 0
+template_pen_gate_panel_a_z: 0
+template_pen_gate_panel_b_x: 0
+template_pen_gate_panel_b_y: 0
+template_pen_gate_panel_b_z: 0

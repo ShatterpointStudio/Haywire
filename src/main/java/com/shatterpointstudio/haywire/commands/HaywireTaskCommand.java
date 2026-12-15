@@ -1,5 +1,7 @@
 package com.shatterpointstudio.haywire.commands;
 
+import com.shatterpointstudio.haywire.config.GameConfigStore;
+
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.arguments.system.DefaultArg;
 import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
@@ -7,7 +9,6 @@ import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.command.system.basecommands.AbstractPlayerCommand;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.util.Config;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.shatterpointstudio.haywire.config.GameConfig;
@@ -97,14 +98,14 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 public class HaywireTaskCommand extends AbstractPlayerCommand {
 
     private final HaywireGame game;
-    private final Config<GameConfig> gameConfigFile;
+    private final GameConfigStore gameConfigFile;
 
     private final RequiredArg<String> actionArg =
             withRequiredArg("action", "sign, add, list, or clear", ArgTypes.STRING);
     private final DefaultArg<String> nameArg =
             withDefaultArg("name", "station name (for add)", ArgTypes.STRING, "", "");
 
-    public HaywireTaskCommand(HaywireGame game, Config<GameConfig> gameConfigFile) {
+    public HaywireTaskCommand(HaywireGame game, GameConfigStore gameConfigFile) {
         // The command name is "haywiretask" and the second string
         // is its description, shown in Hytale's help.
         super("haywiretask", "Haywire setup: add, list, or clear task stations (operator only).");
@@ -266,7 +267,7 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
         gameConfigFile.save();
         CommandReplies.reply(context, "Haywire: task station " + slot + " \"" + name + "\" set to "
                 + formatPosition(position) + " in the " + (template ? "TEMPLATE" : "LEGACY")
-                + " layout — saved to config.json. "
+                + " layout — saved to tasks/instance.json. "
                 + (template ? config.definedTemplateTaskStationCount() : config.definedTaskStationCount())
                 + " station(s) defined there (need 4 for 3-4 animals, 5 for 5-6, 6 for 7-8).");
     }

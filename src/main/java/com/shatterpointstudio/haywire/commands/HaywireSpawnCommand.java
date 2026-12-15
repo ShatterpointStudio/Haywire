@@ -1,5 +1,7 @@
 package com.shatterpointstudio.haywire.commands;
 
+import com.shatterpointstudio.haywire.config.GameConfigStore;
+
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.arguments.system.DefaultArg;
 import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
@@ -7,7 +9,6 @@ import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.command.system.basecommands.AbstractPlayerCommand;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.util.Config;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.shatterpointstudio.haywire.config.GameConfig;
@@ -81,14 +82,14 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 public class HaywireSpawnCommand extends AbstractPlayerCommand {
 
     private final HaywireGame game;
-    private final Config<GameConfig> gameConfigFile;
+    private final GameConfigStore gameConfigFile;
 
     private final RequiredArg<String> actionArg =
             withRequiredArg("action", "set or where", ArgTypes.STRING);
     private final DefaultArg<String> roleArg =
             withDefaultArg("role", "animal or farmer (for set)", ArgTypes.STRING, "animal", "animal");
 
-    public HaywireSpawnCommand(HaywireGame game, Config<GameConfig> gameConfigFile) {
+    public HaywireSpawnCommand(HaywireGame game, GameConfigStore gameConfigFile) {
         // The command name is "haywirespawn" and the second string
         // is its description, shown in Hytale's help.
         super("haywirespawn", "Haywire setup: set the farm spawn positions or show where they are (operator only).");
@@ -174,7 +175,7 @@ public class HaywireSpawnCommand extends AbstractPlayerCommand {
                 + (layout == WorldIdentity.Layout.TEMPLATE
                         ? "TEMPLATE layout (template edit world — legacy layout untouched)"
                         : "LEGACY layout (lobby world '" + world.getName() + "')")
-                + " — saved to config.json.");
+                + " — saved to match/instance.json.");
     }
 
     private void showSpawns(CommandContext context) {

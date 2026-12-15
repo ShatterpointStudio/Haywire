@@ -1,11 +1,11 @@
 package com.shatterpointstudio.haywire;
 
+import com.hypixel.hytale.server.core.util.Config;
+import com.shatterpointstudio.haywire.config.GameConfigStore;
+
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
-import com.hypixel.hytale.server.core.event.events.player.PlayerDisconnectEvent;
-import com.hypixel.hytale.server.core.event.events.player.PlayerReadyEvent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
-import com.hypixel.hytale.server.core.util.Config;
 import com.hypixel.hytale.server.core.util.ConsoleColorUtil;
 import com.shatterpointstudio.haywire.commands.HaywireDummyCommand;
 import com.shatterpointstudio.haywire.commands.HaywireInstanceCommand;
@@ -90,7 +90,7 @@ import java.util.logging.Level;
 // SEVERE lines are left alone: the formatter already colours those
 // red, and a red line should always mean "something went wrong".
 //
-// NOTE ON HYTALE VERSION: Haywire is pinned to Hytale 0.8.1
+// NOTE ON HYTALE VERSION: Haywire is pinned to Hytale 0.8.2
 // (pom.xml dependency + manifest.json ServerVersion). It was
 // bumped from 0.8.0 on 2026-12-11: every Hytale class Haywire
 // uses was diffed between the 0.8.0 and 0.8.1 JARs with javap
@@ -111,7 +111,13 @@ public class HaywirePlugin extends JavaPlugin {
     // become the file names config.json, chicken.json and farmer.json
     // in the plugin's data folder. Hytale loads them during preLoad(),
     // and setup() below loads them explicitly as well (see there).
-    private final Config<GameConfig> gameConfigFile = withConfig("config", GameConfig.CODEC);
+    private final Config<GameConfig> lobbyConfigFile = withConfig("lobby", GameConfig.LOBBY_CODEC);
+    private final Config<GameConfig> matchConfigFile = withConfig("match", GameConfig.MATCH_CODEC);
+    private final Config<GameConfig> tasksConfigFile = withConfig("tasks", GameConfig.TASKS_CODEC);
+    private final Config<GameConfig> cameraConfigFile = withConfig("camera", GameConfig.CAMERA_CODEC);
+    private final Config<GameConfig> instanceConfigFile = withConfig("instance", GameConfig.INSTANCE_CODEC);
+    private final Config<GameConfig> testingConfigFile = withConfig("testing", GameConfig.TESTING_CODEC);
+    private GameConfigStore gameConfigFile;
     private final Config<ChickenConfig> chickenConfigFile = withConfig("chicken", ChickenConfig.CODEC);
     private final Config<FarmerConfig> farmerConfigFile = withConfig("farmer", FarmerConfig.CODEC);
 
@@ -200,17 +206,18 @@ public class HaywirePlugin extends JavaPlugin {
         // and save() below writes the file out so it can be edited.
         // Verified in the 0.8.0 JAR: Config.load(), Config.get() and
         // Config.save() all exist with exactly these signatures.
-        gameConfig = gameConfigFile.load().join();
+        gameConfigFile = new GameConfigStore(lobbyConfigFile, matchConfigFile,
+                tasksConfigFile, cameraConfigFile, instanceConfigFile, testingConfigFile,
+                getDataDirectory(), log);
+        gameConfig = gameConfigFile.load();
         chickenConfig = chickenConfigFile.load().join();
         farmerConfig = farmerConfigFile.load().join();
         // Clamp (and self-heal, e.g. a placed pen gate whose
         // PenSet flag was lost) BEFORE saving, so the healed
         // state is what lands on disk — saving first used to
         // cement a partial config across restarts.
-        gameConfig.clampToSaneRanges();
         chickenConfig.clampToSaneRanges();
         farmerConfig.clampToSaneRanges();
-        gameConfigFile.save().join();
         chickenConfigFile.save().join();
         farmerConfigFile.save().join();
 
@@ -219,8 +226,9 @@ public class HaywirePlugin extends JavaPlugin {
                 + " animals, max " + gameConfig.maxAnimals + " animals, scramble " + gameConfig.scrambleSeconds
                 + "s, lobby countdown " + gameConfig.lobbyCountdownSeconds + "s, chicken speed "
                 + chickenConfig.speed + ", farmer speed " + farmerConfig.speed + ".");
-        logInfo("Haywire: to change these numbers, edit config.json, chicken.json and "
-                + "farmer.json in the folder above (see docs/CONFIG.md), then restart the server.");
+        logInfo("Haywire: to change these numbers, edit lobby.json, match.json, tasks.json, "
+                + "camera.json, instance.json, testing.json, chicken.json and farmer.json "
+                + "in the folder above (see docs/CONFIG.md), then restart the server.");
 
         // Create the match manager. It starts in LOBBY with an empty
         // queue; start() opens the lobby for real.
@@ -406,50 +414,7 @@ public class HaywirePlugin extends JavaPlugin {
         // damage pipeline, and right-click has no server event
         // in normal play). Both are rebindable in Settings ->
         // Controls ("Haywire Pickup", "Haywire Drop").
-        // V-parity camera watch: declared on V, the vanilla
-        // view-toggle key. EXPERIMENT (2026-12-14): does it
-        // fire alongside the toggle, or shadow it? Logging +
-        // /haywireinstance camerastate answer it live.
-        registerInputAction(PlayerInputActionEvent.Started.class,
-                "Haywire_CameraWatch", worldBridge::onHaywireCameraWatch);
 
-        // Deep-dive readygated camera spike: morph+lock wait
-        // for the client's PlayerReadyEvent in the destination
-        // world instead of fixed delays. The spike ignores the
-        // event unless a readygated run is waiting for it.
-        // vtrackjoin candidate: the same ready hook drives
-        // the join camera override (first ready in the lobby
-        // only; see InstanceSpike.maybeJoinCameraOverride).
-        getEventRegistry().registerGlobal(PlayerReadyEvent.class, event -> {
-            try {
-                if (instanceSpike != null && event.getPlayerRef() != null
-                        && event.getPlayerRef().isValid()
-                        && event.getPlayerRef().getStore() != null) {
-                    com.hypixel.hytale.server.core.universe.PlayerRef readyRef =
-                            event.getPlayerRef().getStore().getComponent(event.getPlayerRef(),
-                                    com.hypixel.hytale.server.core.universe.PlayerRef.getComponentType());
-                    if (readyRef != null) {
-                        instanceSpike.onPlayerReady(readyRef.getUuid().toString(),
-                                readyRef.getWorldUuid());
-                    }
-                }
-            } catch (RuntimeException error) {
-                logInfo("Haywire spike: PlayerReadyEvent hook failed: " + error);
-            }
-        });
-
-        // Disconnect: forget V-tracked view so a rejoin starts
-        // from the join override, never stale parity.
-        getEventRegistry().registerGlobal(PlayerDisconnectEvent.class, event -> {
-            try {
-                if (instanceSpike != null && event.getPlayerRef() != null) {
-                    instanceSpike.onPlayerDisconnect(
-                            event.getPlayerRef().getUuid().toString());
-                }
-            } catch (RuntimeException error) {
-                logInfo("Haywire camera watch: disconnect hook failed: " + error);
-            }
-        });
 
         registerInputAction(PlayerInputActionEvent.Started.class,
                 "Haywire_Pickup", worldBridge::onHaywirePickup);

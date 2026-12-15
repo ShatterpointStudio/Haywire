@@ -301,7 +301,7 @@ public final class DummySpawner {
             if (!warnedNoModel) {
                 warnedNoModel = true;
                 log.accept("Haywire: test dummy " + dummyId + " has no visible body — " + configKey
-                        + " is empty in config.json. Set it to a real model asset id (for example \"Cactee\") "
+                        + " is empty in testing.json. Set it to a real model asset id (for example \"Cactee\") "
                         + "to give dummies a body. (The Training Dummy is a decoration block, not a model — see "
                         + "docs/TESTING.md.)");
             }
@@ -311,7 +311,7 @@ public final class DummySpawner {
         if (asset == null) {
             if (warnedBadAssets.add(assetId)) {
                 log.accept("Haywire: test dummy " + dummyId + " has no visible body — model asset '" + assetId
-                        + "' does not exist. Check " + configKey + " in config.json (for example \"Cactee\").");
+                        + "' does not exist. Check " + configKey + " in testing.json (for example \"Cactee\").");
             }
             return;
         }
@@ -711,7 +711,7 @@ public final class DummySpawner {
             World targetWorld = WorldBridge.resolveFarmWorld(config, log);
             if (targetWorld == null) {
                 log.accept("Haywire: test dummy " + dummyId + " stays on its pad — legacy farm "
-                        + "world not found (check FarmWorld in config.json).");
+                        + "world not found (check FarmWorld in match.json).");
                 continue;
             }
             Vector3d finalSpawn = new Vector3d(spawn);

@@ -15,61 +15,61 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
-## Retest: vtrackjoin candidate camera system (2026-12-14)
+## Retest: Hytale 0.8.2 + final camera + split config (2026-12-14)
 
-Reset-order failed live (noreset/customafter did not restore
-first), so the candidate is **vtrack + join override**:
-fresh lobby join forces `JoinCameraView` (first default,
-third configurable in config.json) and calibrates tracking;
-entry is automated unlock-then-lock (targeting proven);
-return restores the tracked queued view. Selecting
-`--mode=vtrackjoin` enables the override (persisted); any
-other mode disables it. It never forces on return-to-lobby
-or reconnect-into-match. Disconnect forgets tracked view.
+V-tracking/join forcing/camera modes are scrapped. Final camera:
+transfer in queued view -> morph -> unlocked third -> settle ->
+lock. Lobby return puts everyone in `LobbyReturnCameraView`
+(`camera.json`, default `"third"`, unlocked, V works).
+Config is split (live JSON comments were tested and rejected):
+`lobby/match/tasks/camera/instance/testing.json` + chicken/farmer.
+Old `split config files (see docs/CONFIG.md)` migrates on first boot, then is ignored.
 
-Pull, `mvn package`, fresh reboot, boot-check. Copyable:
+Pull, `mvn package`, replace jar, restart on Hytale 0.8.2. Copyable:
 
-1. **Join override beats preference:** set Settings ->
-   Gameplay -> Camera Preference to **Third Person**, then:
+1. **Boot + migration:** log shows Haywire loaded, no asset
+   validation failure, and a migration line if `split config files (see docs/CONFIG.md)`
+   existed. In the plugin data folder, split files exist:
+   `lobby.json match.json tasks.json camera.json instance.json
+   testing.json chicken.json farmer.json`. Pads/spawns/stations/
+   coop/template layout preserved (`/haywirepad where`,
+   `/haywirespawn where`, `/haywiretask list`, `/haywirepen where`,
+   `/haywireinstance status`).
+2. **Dummy match targeting:**
    ```
-   /haywireinstance camera --mode=vtrackjoin
+   /haywiredummy add --role=animal --count=3
    ```
-   Disconnect and reconnect. You should land **first person**
-   with a Haywire chat note, despite the preference.
+   Step on animal pad, then:
    ```
-   /haywireinstance camerastate
+   /haywireskip
+   /haywireskip
+   ```
+   As chicken, walk far from spawn: outline/break/place where you
+   stand, right-click a task sign (prompt + work), F PRESS NOW.
+3. **Return third + V:** end match:
+   ```
+   /haywireskip
+   ```
+   Land in lobby **third person**, press V -> first, V -> third.
+4. **Config first:** set `"LobbyReturnCameraView": "first"` in
+   `camera.json`, restart, run a dummy match to return (steps
+   2-3) — land **first person**, V toggles. Set back to
+   `"third"` after if third should stay default.
+5. **Spike final camera:**
+   ```
    /haywireinstance status
-   ```
-   Tracked = first, join override ACTIVE.
-2. **V flips tracking:** press V (view -> third),
-   `/haywireinstance camerastate` says tracked third.
-3. **Restore third:** still in third:
-   ```
    /haywireinstance start
    ```
-   Targeting check far from arrival (outline/break/place),
-   press V in the copy (must do nothing), then:
+   Targeting check far from arrival, V does nothing while locked,
+   then:
    ```
    /haywireinstance return
    ```
-   Land back in **third** without touching V.
-4. **Restore first:** V to first, camerastate first,
-   `/haywireinstance start`, targeting check,
-   `/haywireinstance return` — land **first**.
-5. **Chat/menu V risk:** open chat, type a message containing
-   v, check camerastate did NOT flip and view unchanged.
-   Repeat V in a menu if possible. Report either way.
-6. **Join default third:** set `"JoinCameraView": "third"` in
-   config.json, restart, reconnect — land **third**,
-   camerastate third. (Set it back to "first" after if
-   first should stay the default.)
-7. **Regression:** `--mode=proven` (join override off —
-   reconnect should NOT be forced), normal dummy match
-   (`/haywiredummy add --role=animal --count=3`,
-   `/haywireskip`, task, grab/pen, return), second match.
+   Land in configured return view, V works. Start again = fresh copy.
+6. **Second match:** repeat dummy match once; grab/pen a dummy
+   as farmer if testing that role.
 
-Report: landing view + camerastate at each step, targeting,
-chat-V result.
+Report: boot/migration, targeting, return views, V, spike.
 
 ## Retest: reset-order camera spike (2026-12-14) — done live, superseded above
 
@@ -246,7 +246,7 @@ cannot clobber the working game. Riskiest first:
    lobby, `/haywireinstance start` again, targeting check again,
    return: view should restore to THIRD person. If targeting is
    anchored/wrong in either run, set `InstanceCameraLockedPrime`
-   to false in config.json, restart, and confirm the proven
+   to false in split config files (see docs/CONFIG.md), restart, and confirm the proven
    sequence is back (unlocked prime, first-person return).
 2. **Wrong-world refusals:** in the template edit world
    (`/haywireinstance edit`): `/haywirepad set --role=animal`,
@@ -819,9 +819,9 @@ To place the pads, stand where the pad should be in-game and run:
 - This is setup only, like the dummy command — it never runs during
   a match. It also only works in-game (the console has nowhere to
   stand). Only operators can run it.
-- Setting a pad saves it into `config.json` straight away (and
+- Setting a pad saves it into `split config files (see docs/CONFIG.md)` straight away (and
   records which world the barn is in), so it survives a restart.
-  You can also type the numbers into `config.json` by hand — see
+  You can also type the numbers into `split config files (see docs/CONFIG.md)` by hand — see
   `LobbyPadWorld`, `LobbyAnimalPadX/Y/Z`, `LobbyFarmerPadX/Y/Z` and
   `LobbyPadRadius` in docs/CONFIG.md.
 - The default radius is 2 blocks (a 4-block-wide circle). If your
@@ -858,9 +858,9 @@ ground where the spawn should be and run:
 - This is setup only, like the pad command — it never runs during
   a match. It also only works in-game (the console has nowhere to
   stand). Only operators can run it.
-- Setting a spawn saves it into `config.json` straight away (and
+- Setting a spawn saves it into `split config files (see docs/CONFIG.md)` straight away (and
   records which world the farm is in), so it survives a restart.
-  You can also type the numbers into `config.json` by hand — see
+  You can also type the numbers into `split config files (see docs/CONFIG.md)` by hand — see
   `FarmAnimalSpawnX/Y/Z`, `FarmFarmerSpawnX/Y/Z`, and the
   `FarmAnimalSpawnSet` / `FarmFarmerSpawnSet` flags in docs/CONFIG.md.
   If you type numbers by hand, set the matching flag to `true`
@@ -900,9 +900,9 @@ stand where players should land and run:
 - This is setup only, like the pad and spawn commands — it never
   runs during a match. It also only works in-game (the console has
   nowhere to stand). Only operators can run it.
-- Setting the return point saves it into `config.json` straight
+- Setting the return point saves it into `split config files (see docs/CONFIG.md)` straight
   away (and records which world the lobby is in), so it survives
-  a restart. You can also type the numbers into `config.json` by
+  a restart. You can also type the numbers into `split config files (see docs/CONFIG.md)` by
   hand — see `LobbyReturnSpawnX/Y/Z` and the `LobbyReturnSpawnSet`
   flag in docs/CONFIG.md. If you type numbers by hand, set the
   flag to `true` yourself, or the return point still counts as unset.
@@ -960,7 +960,7 @@ What it skips depends on where the match is:
 - There is no way to set an arbitrary timer — skipping the current
   stage is the whole job. If you want a shorter countdown for
   repeated tests, set `LobbyCountdownSeconds` to something small
-  like 10 in `config.json` and restart instead (see step 8 of the
+  like 10 in `split config files (see docs/CONFIG.md)` and restart instead (see step 8 of the
   walkthrough below).
 
 ## Task stations and the damage meter
@@ -981,7 +981,7 @@ is met, and the log + chat say so).
   seconds and tells you in chat. Press at the right moment:
   - **Press while the window is open = a good hit.** 3 good hits
     finish the station (that number is `TaskHitsToComplete` in
-    config.json). The station cannot be redone afterwards.
+    split config files (see docs/CONFIG.md)). The station cannot be redone afterwards.
   - **Press while the window is closed = a miss.** You lose one
     hit of progress (never below 0), and the farmer is told in
     chat where the noise came from.
@@ -1135,9 +1135,9 @@ Stations are set up before any match, standing on the farm:
   Names with spaces do NOT survive the parser (proven live
   2026-12-10) — use one word or underscores
   (--name=rusty_barn_latch), or leave the name off.
-- Setting a station saves it into `config.json` straight away
+- Setting a station saves it into `split config files (see docs/CONFIG.md)` straight away
   (and records which world the farm is in), so it survives a
-  restart. You can also type a name and numbers into `config.json`
+  restart. You can also type a name and numbers into `split config files (see docs/CONFIG.md)`
   by hand — see `TaskStation1Name` / `TaskStation1X/Y/Z` (up to 6)
   and `TaskStationRadius` in docs/CONFIG.md. An empty name ("")
   means "no station in this slot".
@@ -1327,7 +1327,7 @@ The coop is set up before any match, standing on the farm:
   pen them: they stay carried, and the log + chat say the coop is
   not set yet. Nobody is ever penned at the 0, 0, 0 placeholder.
 - The coop's pen-arrival circle is 2 blocks by default
-  (`PenRadius` in config.json). The gate rescue prompt/hold
+  (`PenRadius` in split config files (see docs/CONFIG.md)). The gate rescue prompt/hold
   radius is a little lower: 1.5 blocks (`PenGatePromptRadius`).
 - **Retest (2026-12-11 fix):** as a free animal, stand at a
   task sign in the scramble and again in PLAYING — "BREAK IT
@@ -1388,9 +1388,9 @@ The coop is set up before any match, standing on the farm:
 
 By default, dummy animals now have a **Chicken body** and dummy
 farmers have a **Cactee body**: `DummyAnimalModelAsset` in
-`config.json` defaults to `"Chicken"`, `DummyFarmerModelAsset` to
+`split config files (see docs/CONFIG.md)` defaults to `"Chicken"`, `DummyFarmerModelAsset` to
 `"Cactee"`. (The old single `DummyModelAsset` key is kept in the
-code only so old config.json files still load — it is no longer
+code only so old split config files (see docs/CONFIG.md) files still load — it is no longer
 read.) That is deliberate, because of something found while
 building this piece:
 
@@ -1407,7 +1407,7 @@ the hytalemodding.dev Entities / AssetMap list. Dummy animals use
 request — the dummies had not been transforming, and dummy animals
 should look like the animals they stand in for. The Chicken model
 id is proven live: real animal players morph into it every match.)
-Set a per-role key to `""` (empty) in `config.json` to go back to
+Set a per-role key to `""` (empty) in `split config files (see docs/CONFIG.md)` to go back to
 invisible, queue-only dummies for that role, or to another real
 model asset id to change the body. A farmer dummy must never look
 like a chicken.
@@ -1529,7 +1529,7 @@ than guessed.
    You should also see it in chat — "match starting in 60
    seconds!" — then "10 seconds left!" when 10 seconds remain.
    (For a quicker test, you can temporarily set `LobbyCountdownSeconds`
-   to something small like 10 in `config.json` — see docs/CONFIG.md —
+   to something small like 10 in `split config files (see docs/CONFIG.md)` — see docs/CONFIG.md —
    and restart the server first. Or, once the countdown is running,
    just type `/haywireskip` to finish it early — see "Skipping time
    while testing" above.)

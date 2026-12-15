@@ -1,5 +1,7 @@
 package com.shatterpointstudio.haywire.commands;
 
+import com.shatterpointstudio.haywire.config.GameConfigStore;
+
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.arguments.system.DefaultArg;
 import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
@@ -7,7 +9,6 @@ import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.command.system.basecommands.AbstractPlayerCommand;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.util.Config;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.shatterpointstudio.haywire.config.GameConfig;
@@ -69,14 +70,14 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 public class HaywirePadCommand extends AbstractPlayerCommand {
 
     private final HaywireGame game;
-    private final Config<GameConfig> gameConfigFile;
+    private final GameConfigStore gameConfigFile;
 
     private final RequiredArg<String> actionArg =
             withRequiredArg("action", "set or where", ArgTypes.STRING);
     private final DefaultArg<String> roleArg =
             withDefaultArg("role", "animal or farmer (for set)", ArgTypes.STRING, "animal", "animal");
 
-    public HaywirePadCommand(HaywireGame game, Config<GameConfig> gameConfigFile) {
+    public HaywirePadCommand(HaywireGame game, GameConfigStore gameConfigFile) {
         // The command name is "haywirepad" and the second string
         // is its description, shown in Hytale's help.
         super("haywirepad", "Haywire setup: set the lobby pad positions or show where they are (operator only).");
@@ -153,7 +154,7 @@ public class HaywirePadCommand extends AbstractPlayerCommand {
         gameConfigFile.save();
         CommandReplies.reply(context, "Haywire: " + (isFarmer ? "farmer" : "animal") + " pad set to "
                 + formatPosition(position) + " in world '" + world.getName()
-                + "' (radius " + config.lobbyPadRadius + " blocks) — saved to config.json.");
+                + "' (radius " + config.lobbyPadRadius + " blocks) — saved to lobby.json.");
     }
 
     private void showPads(CommandContext context) {
@@ -164,7 +165,7 @@ public class HaywirePadCommand extends AbstractPlayerCommand {
             CommandReplies.reply(context, message);
         });
         CommandReplies.reply(context, "Haywire pads (LOBBY world: "
-                + (lobbyWorld == null ? "'" + config.lobbyWorldName() + "' NOT FOUND — see config.json LobbyPadWorld" : "'" + lobbyWorld.getName() + "'") + "):");
+                + (lobbyWorld == null ? "'" + config.lobbyWorldName() + "' NOT FOUND — see lobby.json LobbyPadWorld" : "'" + lobbyWorld.getName() + "'") + "):");
         CommandReplies.reply(context, "  animal pad: " + formatPosition(config.lobbyAnimalPadX, config.lobbyAnimalPadY, config.lobbyAnimalPadZ));
         CommandReplies.reply(context, "  farmer pad: " + formatPosition(config.lobbyFarmerPadX, config.lobbyFarmerPadY, config.lobbyFarmerPadZ));
         CommandReplies.reply(context, "  radius: " + config.lobbyPadRadius + " blocks — lobby state: " + game.getState()

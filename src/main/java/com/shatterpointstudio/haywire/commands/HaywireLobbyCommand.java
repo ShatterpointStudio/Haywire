@@ -1,12 +1,13 @@
 package com.shatterpointstudio.haywire.commands;
 
+import com.shatterpointstudio.haywire.config.GameConfigStore;
+
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
 import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.command.system.basecommands.AbstractPlayerCommand;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.util.Config;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.shatterpointstudio.haywire.config.GameConfig;
@@ -83,12 +84,12 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 public class HaywireLobbyCommand extends AbstractPlayerCommand {
 
     private final HaywireGame game;
-    private final Config<GameConfig> gameConfigFile;
+    private final GameConfigStore gameConfigFile;
 
     private final RequiredArg<String> actionArg =
             withRequiredArg("action", "set or where", ArgTypes.STRING);
 
-    public HaywireLobbyCommand(HaywireGame game, Config<GameConfig> gameConfigFile) {
+    public HaywireLobbyCommand(HaywireGame game, GameConfigStore gameConfigFile) {
         // The command name is "haywirelobby" and the second string
         // is its description, shown in Hytale's help.
         super("haywirelobby", "Haywire setup: set the lobby return point or show where it is (operator only).");
@@ -156,7 +157,7 @@ public class HaywireLobbyCommand extends AbstractPlayerCommand {
         gameConfigFile.save();
         CommandReplies.reply(context, "Haywire: lobby return point set to "
                 + formatPosition(position) + " in world '" + world.getName()
-                + "' — saved to config.json. Players will now be teleported back here when a match ends. "
+                + "' — saved to lobby.json. Players will now be teleported back here when a match ends. "
                 + "Make sure this spot is NOT on a pad, or players will be re-queued the moment they land.");
     }
 

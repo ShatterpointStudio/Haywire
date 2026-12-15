@@ -1,0 +1,19 @@
+# Haywire — Camera config master (camera.yml)
+# ================================================
+# Camera hand-back when players return to the lobby.
+#
+# LIVE FILE: camera.json in the plugin data folder. Hytale reads JSON,
+# not YAML, and live JSON comments were tested and rejected, so
+# comments live here. Change values in camera.json (Capitalised keys),
+# restart the server, and mirror the change here.
+# Every option below has a comment explaining it and its default.
+# See docs/CONFIG.md for the full beginner guide and migration.
+
+
+# Camera view every returning player is put into in the lobby.
+# "third" = third person (default), "first" = first person.
+# This is explicit and unlocked: V works immediately after return.
+# Any typo falls back to "third" and logs a warning.
+# Live JSON key: "LobbyReturnCameraView"
+# Default: "third"
+lobby_return_camera_view: "third"

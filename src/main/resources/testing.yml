@@ -1,0 +1,38 @@
+# Haywire — Testing config master (testing.yml)
+# ================================================
+# Test dummy bodies. Operator/test only; dummies never earn points or leak into real matches.
+#
+# LIVE FILE: testing.json in the plugin data folder. Hytale reads JSON,
+# not YAML, and live JSON comments were tested and rejected, so
+# comments live here. Change values in testing.json (Capitalised keys),
+# restart the server, and mirror the change here.
+# Every option below has a comment explaining it and its default.
+# See docs/CONFIG.md for the full beginner guide and migration.
+
+# Which model a test dummy's visible body uses, as a Hytale model asset id.
+# Default is "Cactee" (a real model asset id — see docs/TESTING.md).
+# Empty ("") means NO physical body: dummies stay queue-only and invisible, like before.
+# The Training Dummy is a decoration BLOCK in Hytale (item Tinkering_Target_Dummy),
+# not a mob or a model asset — there is no "TrainingDummy" model id to put here.
+# Do NOT invent one. Set this to a real model asset id that exists on the server
+# to give dummies a visible body. See docs/TESTING.md.
+# Default: "Cactee"
+# NOTE: dummy_model_asset is now DEPRECATED — it is kept in the code only so old
+# config.json files still load. Dummy bodies now use the per-role keys below.
+dummy_model_asset: "Cactee"
+
+# Which model a test dummy ANIMAL's visible body uses.
+# Default: "Chicken" — dummy chickens look like the animals they stand in for.
+# The Chicken model id is proven live (real animal players morph into it).
+dummy_animal_model_asset: "Chicken"
+
+# Which model a test dummy FARMER's visible body uses.
+# Default: "Cactee" — the farmer dummy must never look like a chicken.
+dummy_farmer_model_asset: "Cactee"
+
+# How far a wandering dummy chicken roams from the farm animal spawn, in blocks.
+# Dummy chickens wander slowly around the farm during a match so the farmer can
+# test grabbing them. Dummy farmers never wander — they stand still, as before.
+# Default: 8.0
+dummy_wander_radius: 8.0
+

@@ -2,7 +2,7 @@
 
 **A Hytale chaotic minigame where farm animals try to escape while a farmer tries to keep them all in their pens.**
 
-Haywire is an asymmetrical, Dead by Daylight-style minigame for Hytale 0.8.1. Three to eight animals (in V1, chickens) cause chaos and damage around a farm to fill a damage meter and escape through one of two exit gates. One farmer grabs animals one at a time — left-click to pick up, right-click to set down — and walks them back to their pen. Penned animals are never out forever: a teammate can rescue them. Animals win if over half escape. The farmer wins if the timer runs out with under half escaped, or if all animals are penned at the same time.
+Haywire is an asymmetrical, Dead by Daylight-style minigame for Hytale 0.8.2. Three to eight animals (in V1, chickens) cause chaos and damage around a farm to fill a damage meter and escape through one of two exit gates. One farmer grabs animals one at a time — left-click to pick up, right-click to set down — and walks them back to their pen. Penned animals are never out forever: a teammate can rescue them. Animals win if over half escape. The farmer wins if the timer runs out with under half escaped, or if all animals are penned at the same time.
 
 This repository is the plugin that makes that game happen. It is a Hytale server plugin, written in Java.
 
@@ -16,8 +16,7 @@ server). This commit adds the lobby and game state on top of it:
 
 - **Config loading, for real:** `config.yml` / `animals/chicken.yml` /
   `farmer.yml` are the commented master list of the numbers, and
-  Hytale's own config system now loads them as `config.json` /
-  `chicken.json` / `farmer.json` on the server, with the plan's defaults.
+  Hytale's own config system now loads them as split `lobby/match/tasks/camera/instance/testing.json` + `chicken.json` / `farmer.json` on the server, with the plan's defaults.
   See [docs/CONFIG.md](docs/CONFIG.md) — it explains the YAML/JSON
   split, where the live files are, and the key-by-key mapping.
 - **Lobby queue + role assignment:** minimum 4 total (3 animals + 1
@@ -50,7 +49,7 @@ server). This commit adds the lobby and game state on top of it:
   that role is not teleported at all, so a default config can never
   teleport a player to the 0, 0, 0 placeholder and kill them.
 - **Physical dummy bodies:** a dummy animal gets a visible Chicken
-  body by default (`DummyAnimalModelAsset` in `config.json`
+  body by default (`DummyAnimalModelAsset` in `testing.json`
   defaults to "Chicken") and a dummy farmer a Cactee body
   (`DummyFarmerModelAsset` defaults to "Cactee"), at its pad,
   moving to the farm spawn when the match starts, and despawning
@@ -284,7 +283,7 @@ haywire/
 - `Version`: `0.1.0` — our version.
 - `Description`: one sentence about the game.
 - `Main`: `com.shatterpointstudio.haywire.HaywirePlugin` — the main class, package name included. This must match `HaywirePlugin.java` exactly, or the plugin will not load.
-- `ServerVersion`: `>=0.8.1` — needs Hytale 0.8.1 or newer. This field is part of the documented Hytale manifest format.
+- `ServerVersion`: `>=0.8.2` — needs Hytale 0.8.2 or newer. This field is part of the documented Hytale manifest format.
 
 ## How to build and run (short version)
 
@@ -299,7 +298,7 @@ Full steps are in [SETUP.md](SETUP.md). Short version:
 ## How to change the game without touching code
 
 Edit the numbers in the **live JSON files on the server** —
-`config.json`, `chicken.json` and `farmer.json` in the plugin's data
+`lobby/match/tasks/camera/instance/testing.json`, `chicken.json` and `farmer.json` in the plugin's data
 folder (the folder is printed in the server log when Haywire starts).
 Then restart the server. The full explanation, including the
 key-by-key mapping and where the live files are, is in

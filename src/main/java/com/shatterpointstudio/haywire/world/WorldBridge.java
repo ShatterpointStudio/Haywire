@@ -19,19 +19,13 @@ import com.hypixel.hytale.server.core.modules.entity.component.TransformComponen
 import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.protocol.MovementControllerType;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
-import com.hypixel.hytale.server.core.modules.entity.gamemode.GameModeTypes;
 import com.hypixel.hytale.server.core.modules.interaction.Interactions;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.EventTitleUtil;
-import com.hypixel.hytale.protocol.AttachedToType;
 import com.hypixel.hytale.protocol.ClientCameraView;
-import com.hypixel.hytale.protocol.MovementForceRotationType;
-import com.hypixel.hytale.protocol.MouseInputType;
-import com.hypixel.hytale.protocol.PositionDistanceOffsetType;
-import com.hypixel.hytale.protocol.ServerCameraSettings;
 import com.hypixel.hytale.protocol.packets.camera.SetServerCamera;
 import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.server.core.asset.type.blockhitbox.BlockBoundingBoxes;
@@ -40,10 +34,8 @@ import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.protocol.packets.interface_.EventTitleStyle;
 import com.shatterpointstudio.haywire.config.GameConfig;
-import com.shatterpointstudio.haywire.config.InstanceCameraMode;
 import com.shatterpointstudio.haywire.game.AimMath;
 import com.shatterpointstudio.haywire.game.CameraTracker;
-import com.shatterpointstudio.haywire.game.CameraViewTracker;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
@@ -398,12 +390,6 @@ public final class WorldBridge implements MatchListener {
     // never happened.
     private final CameraTracker cameraTracker = new CameraTracker();
 
-    // V-parity view tracking (CameraViewTracker): hears V via
-    // the Haywire_CameraWatch input action and infers each
-    // player's view, since no packet reports it. Spike
-    // experiment first (vtrack restore); logging is capped.
-    private final CameraViewTracker cameraViewTracker = new CameraViewTracker();
-    private int cameraWatchLogged;
 
     // Have we already warned that the morph effect asset is
     // missing? A bad or missing effect must log ONCE (like a bad
@@ -567,7 +553,7 @@ public final class WorldBridge implements MatchListener {
         }
         if (world == null && warnedMissingWorlds.add(name)) {
             log.accept("Haywire: lobby world '" + name + "' was not found — pads are off until it exists "
-                    + "(see LobbyPadWorld in config.json).");
+                    + "(see LobbyPadWorld in lobby.json).");
         }
         return world;
     }
@@ -592,7 +578,7 @@ public final class WorldBridge implements MatchListener {
         World world = universe.getWorld(name);
         if (world == null && warnedMissingWorlds.add(name)) {
             log.accept("Haywire: farm world '" + name + "' was not found — refusing to "
-                    + "teleport into some other world (see FarmWorld in config.json).");
+                    + "teleport into some other world (see FarmWorld in match.json).");
         }
         return world;
     }
@@ -2330,83 +2316,6 @@ public final class WorldBridge implements MatchListener {
         pressForPlayer(event.getPlayerRefComponent(), false);
     }
 
-    // The Haywire_CameraWatch input action fired: the player
-    // pressed V (or their rebound key). EXPERIMENT: does this
-    // fire AND the vanilla view toggle still happen, or does
-    // declaring the action shadow the toggle? Live test
-    // answers it — every press is logged (capped) with the
-    // tracked view after it, and /haywireinstance camerastate
-    // shows the same in chat. V while Haywire locks the
-    // camera must not flip parity (vanilla ignores it then).
-    public void onHaywireCameraWatch(PlayerInputActionEvent.Started event) {
-        if (event == null || event.getPlayerRefComponent() == null) {
-            return;
-        }
-        PlayerRef playerRef = event.getPlayerRefComponent();
-        String playerId = playerRef.getUuid().toString();
-        boolean locked = cameraTracker.isLocked(playerId);
-        CameraViewTracker.View after = cameraViewTracker.onVPressed(
-                playerId, locked, System.currentTimeMillis());
-        if (cameraWatchLogged < 50) {
-            cameraWatchLogged++;
-            log.accept("Haywire camera watch: " + playerRef.getUsername()
-                    + " pressed V (locked by Haywire: " + locked
-                    + ") — tracked view now " + after.description() + ".");
-        }
-    }
-
-    public CameraViewTracker.View trackedCameraView(String playerId) {
-        return cameraViewTracker.view(playerId);
-    }
-
-    public String cameraStateDescribe(String playerId) {
-        return cameraViewTracker.describe(playerId,
-                cameraTracker.isLocked(playerId), System.currentTimeMillis());
-    }
-
-    public void calibrateCameraView(String playerId, boolean thirdPerson) {
-        cameraViewTracker.calibrate(playerId, thirdPerson);
-    }
-
-    // Disconnect: tracked view and any camera lock entry are
-    // stale the moment the client leaves. Forget both so the
-    // next join starts from the join override, not parity
-    // left over from a previous session.
-    public void forgetCameraView(String playerId) {
-        cameraViewTracker.forget(playerId);
-        cameraTracker.markUnlocked(playerId);
-    }
-
-    // Join camera override (vtrackjoin): force the configured
-    // view on a fresh lobby join and calibrate tracking to
-    // it. This overrides the client's Camera Preference (On
-    // Spawn) — that is the point: tracking must start KNOWN.
-    // Returns true when the packet was sent.
-    public boolean applyJoinCameraView(String playerId, boolean thirdPerson) {
-        PlayerRef playerRef = playerRefOf(playerId);
-        if (playerRef == null) {
-            return false;
-        }
-        try {
-            playerRef.getPacketHandler().writeNoCache(new SetServerCamera(
-                    thirdPerson ? ClientCameraView.ThirdPerson
-                            : ClientCameraView.FirstPerson, false, null));
-            cameraTracker.markUnlocked(playerId);
-            cameraViewTracker.calibrate(playerId, thirdPerson);
-            log.accept("Haywire camera join override: set " + playerRef.getUsername()
-                    + " to " + (thirdPerson ? "third" : "first")
-                    + " person on join; V-tracking calibrated.");
-            playerRef.sendMessage(Message.raw("Haywire set your camera to "
-                    + (thirdPerson ? "third" : "first")
-                    + " person so view tracking starts known. Press V to change it."));
-            return true;
-        } catch (RuntimeException error) {
-            log.accept("Haywire camera join override failed for "
-                    + playerRef.getUsername() + ": " + error);
-            return false;
-        }
-    }
-
     // The Haywire_Pickup input action fired: the farmer
     // pressed Q. Same look-at grab as left-click (below).
     public void onHaywirePickup(PlayerInputActionEvent.Started event) {
@@ -3031,93 +2940,38 @@ public final class WorldBridge implements MatchListener {
         // The coop starts shut, whatever state the gate was
         // left in last match.
         penGate.close(stationMarkerWorld(farmerId), config);
-        // CAMERA BEFORE TELEPORT (Alayna's breakthrough,
-        // 2026-12-12): pressing V into third person BEFORE
-        // stepping on the pad made vanilla targeting work
-        // correctly all match, while our server camera lock
-        // sent after the farm teleport (from first person)
-        // anchored block outlines/breaking/placing at the
-        // farm spawn. The working round's server sequence
-        // was identical — the only difference was the client
-        // already being in third person before queueing.
-        // So mimic her V press: prime every real animal into
-        // UNLOCKED third person HERE, in the lobby, let the
-        // client settle, and only then teleport; the lock
-        // lands after the morph, when the view is already
-        // third person and does not change. That exact
-        // sequence is the one proven live (2026-12-12: block
-        // breaking aligned with the chicken, gate flawless).
-        // A LOCKED prime (tried for camera restore in the
-        // polish round) broke it again the same day: outlines
-        // only appeared when the round was started in third
-        // person. The First->Third transition must happen
-        // UNLOCKED, like a V press — never lock the prime.
-        // Timings keep the proven 1s prime settle before the
-        // teleport; morph + lock + clicks follow 500ms after
-        // arrival (that step is after the teleport has
-        // landed and the view no longer changes, so it does
-        // not need the old extra second). The farmer's
-        // camera is never touched.
+        // FINAL CAMERA SEQUENCE (live-proven 2026-12-14):
+        // transfer in queued view -> morph -> UNLOCKED third
+        // person -> settle -> lock. No lobby prime. A locked
+        // view change activating snapshots targeting origin;
+        // unlocked change then lock targets exactly at crosshair.
+        // Farmer camera untouched during match.
         List<String> morphIds = List.copyOf(animalIds);
-        for (String animalId : morphIds) {
-            PlayerRef animalRef = playerRefOf(animalId);
-            if (animalRef != null && !game.isDummy(animalId)) {
-                log.accept("Haywire: priming third-person camera for " + animalRef.getUsername()
-                        + " BEFORE the farm teleport (block-origin fix).");
-                primeThirdPersonCamera(animalRef, animalId);
-            }
-        }
-        // Morph: every REAL animal becomes a chicken for the whole
-        // round (see morphAnimal). The farmer is never morphed.
-        // This runs even if a farm spawn was never set and the
-        // teleport above was refused — the morph is about what the
-        // player LOOKS like, not where they stand.
-        // Teleport everyone together 1s after the prime (the
-        // proven settle), morph + lock 500ms after that. If
-        // the prime packet failed, morphAnimal still applies
-        // the lock after the morph so the player at least
-        // sees their chicken. The far break/place guard +
-        // diagnostic stay as the labelled bandage until this
-        // sequence is re-proven live from first person.
         String scrambleFarmerId = farmerId;
-        log.accept("Haywire: scramble transition — unlocked camera prime now, "
-                + "teleport +1000ms, morph + lock +1500ms.");
+        log.accept("Haywire: scramble transition — teleport now, morph + unlocked third +500ms, lock +1000ms.");
+        teleportPlayer(scrambleFarmerId, true);
+        for (String animalId : morphIds) {
+            if (game.getAnimalIds().contains(animalId)) teleportPlayer(animalId, false);
+        }
         java.util.concurrent.CompletableFuture.delayedExecutor(
-                1000, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
-            if (game.getState() == GameState.SCRAMBLE
-                    || game.getState() == GameState.PLAYING) {
-                teleportPlayer(scrambleFarmerId, true);
+                500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+            if (game.getState() == GameState.SCRAMBLE || game.getState() == GameState.PLAYING) {
                 for (String animalId : morphIds) {
-                    if (game.getAnimalIds().contains(animalId)) {
-                        teleportPlayer(animalId, false);
-                    }
+                    if (game.getAnimalIds().contains(animalId)) morphAnimal(animalId);
                 }
             }
         });
         java.util.concurrent.CompletableFuture.delayedExecutor(
-                1500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
-            if (game.getState() == GameState.SCRAMBLE
-                    || game.getState() == GameState.PLAYING) {
+                1000, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+            if (game.getState() == GameState.SCRAMBLE || game.getState() == GameState.PLAYING) {
                 for (String animalId : morphIds) {
                     if (game.getAnimalIds().contains(animalId)) {
-                        morphAnimal(animalId);
+                        PlayerRef ref = playerRefOf(animalId);
+                        if (ref != null) forceThirdPersonCamera(ref, animalId);
                     }
                 }
-                // Mouse-click overrides go on LAST, with the
-                // morph — not in the teleport tick. They were
-                // the only client-context change with no delay,
-                // so their InteractionsUpdate could land in the
-                // same network sync as the ClientTeleport and
-                // rebuild the client's interaction origin at
-                // the pad (block-origin bug, 2026-12-11).
                 setFarmerClicks(scrambleFarmerId);
-                for (String animalId : morphIds) {
-                    setAnimalClicks(animalId);
-                }
-                // No re-anchor teleport: it demonstrably did
-                // not rebuild the locked targeting origin
-                // (live, 2026-12-12), and keeping it would
-                // confound the camera-prime live test.
+                for (String animalId : morphIds) setAnimalClicks(animalId);
             }
         });
         // Farmer speed: the farmer walks 15% faster than the
@@ -3295,16 +3149,6 @@ public final class WorldBridge implements MatchListener {
     // never passed here — but the rule is checked anyway, so a
     // future caller cannot morph a farmer or a dummy by mistake.
     private void morphAnimal(String playerId) {
-        morphAnimal(playerId, true);
-    }
-
-    // lockCameraAfterMorph: normal matches and the proven
-    // spike mode lock vanilla third person right after the
-    // morph. Camera Modes A/B pass false — their camera is
-    // applied separately after a settle (spikeApplyCamera),
-    // and a vanilla lock here would be exactly the view
-    // change those modes exist to avoid/move.
-    private void morphAnimal(String playerId, boolean lockCameraAfterMorph) {
         if (!MorphTracker.shouldMorph(playerId, false, game.isDummy(playerId))) {
             return;
         }
@@ -3344,7 +3188,7 @@ public final class WorldBridge implements MatchListener {
                 if (effects == null) {
                     log.accept("Haywire: could not morph " + playerRef.getUsername()
                             + " — no effect controller on their entity.");
-                    resetThirdPersonCamera(playerRef, playerId);
+                    applyLobbyReturnCamera(playerRef, playerId);
                     return;
                 }
                 EntityEffect effect = EntityEffect.getAssetMap().getAsset(MORPH_EFFECT_ID);
@@ -3355,7 +3199,7 @@ public final class WorldBridge implements MatchListener {
                                 + "will stay human this match. Check Server/Entity/Effects/Haywire/"
                                 + MORPH_EFFECT_ID + ".json in the plugin jar.");
                     }
-                    resetThirdPersonCamera(playerRef, playerId);
+                    applyLobbyReturnCamera(playerRef, playerId);
                     return;
                 }
                 if (effects.hasEffect(effect)) {
@@ -3381,21 +3225,13 @@ public final class WorldBridge implements MatchListener {
                 if (effects.addEffect(ref, effect, store)) {
                     morphTracker.markMorphed(playerId);
                     log.accept("Haywire: " + playerRef.getUsername() + " is now a chicken.");
-                    // Lock NOW, after the morph: the unlocked
-                    // lobby prime already put the client in
-                    // third person before the teleport, so this
-                    // lock changes no view — it only stops V
-                    // from leaving third person mid-match.
-                    // Locking the prime itself broke vanilla
-                    // targeting (live, 2026-12-12). Modes A/B
-                    // skip this; spikeApplyCamera runs later.
-                    if (lockCameraAfterMorph) {
-                        forceThirdPersonCamera(playerRef, playerId);
-                    }
+                    // Unlocked third after morph; caller locks
+                    // after settle (final camera sequence).
+                    primeThirdPersonCamera(playerRef, playerId);
                 } else {
                     log.accept("Haywire: could not morph " + playerRef.getUsername()
                             + " — the effect would not apply. They stay human; the match still works.");
-                    resetThirdPersonCamera(playerRef, playerId);
+                    applyLobbyReturnCamera(playerRef, playerId);
                 }
             } catch (RuntimeException error) {
                 log.accept("Haywire: could not morph " + playerRef.getUsername() + ": " + error);
@@ -3411,27 +3247,6 @@ public final class WorldBridge implements MatchListener {
     // gone, so there is nothing left to strip, and their model is
     // rebuilt from their skin when they rejoin anyway).
     private void unmorphPlayer(String playerId) {
-        unmorphPlayer(playerId, false);
-    }
-
-    // restoreCustomCamera: spike Modes A/B only — reset with
-    // vanilla's Custom release (restore queued view) instead
-    // of explicit first person. Normal matches and proven
-    // spike mode pass false and keep the proven hand-back.
-    private void unmorphPlayer(String playerId, boolean restoreCustomCamera) {
-        unmorphPlayer(playerId, restoreCustomCamera, false);
-    }
-
-    // skipCameraReset: reset-order spike only — strip the
-    // morph but send NO camera packet, so the return teleport
-    // happens with the locked third-person camera untouched.
-    // Tests whether Camera Preference (On Spawn) reapplies on
-    // joining the lobby world. The camera tracker deliberately
-    // KEEPS the lock entry: the lock is still on until a later
-    // packet (return-variant *AFTER, or cameraunlock) releases
-    // it, and V-tracking must keep treating V as locked.
-    private void unmorphPlayer(String playerId, boolean restoreCustomCamera,
-                               boolean skipCameraReset) {
         if (playerId == null) {
             return;
         }
@@ -3468,7 +3283,7 @@ public final class WorldBridge implements MatchListener {
             // try/catch and never returns early past the camera
             // reset below: even if the effect will not come off,
             // or was never there, the player must still get their
-            // normal camera back (see resetThirdPersonCamera).
+            // normal camera back (see applyLobbyReturnCamera).
             // A missing effect controller or a never-loaded
             // effect just means there is nothing to strip.
             try {
@@ -3493,12 +3308,8 @@ public final class WorldBridge implements MatchListener {
             // and a player whose morph would not come off must not
             // ALSO be stuck in third person. It is a no-op for a
             // player whose camera was never locked.
-            if (!skipCameraReset) {
-                resetThirdPersonCamera(playerRef, playerId, restoreCustomCamera);
-            } else {
-                log.accept("Haywire spike: camera reset-order — unmorphed "
-                        + playerRef.getUsername() + " with NO camera packet.");
-            }
+            // Camera hand-back happens after lobby return
+            // teleport (applyLobbyReturnCamera), for everyone.
             morphTracker.markUnmorphed(playerId);
         });
     }
@@ -3512,318 +3323,20 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
-    // SLICE 0 SPIKE HOOKS (separate worlds, 2026-12-13).
-    // InstanceSpike drives ONE operator through the exact proven
-    // sequence — unlocked prime in the lobby, settle, transfer,
-    // morph + lock, later unmorph + first person + Haywire-owned
-    // lobby return — without touching match flow. These wrappers
-    // exist so the spike reuses the live-proven code paths instead
-    // of copying them. Remove with the spike command when Slice 3
-    // wires instances into real matches.
-    // Proven mode only: unlocked prime in the lobby. Modes
-    // A/B never prime — not priming is the whole point, since
-    // the unlocked prime overwrites the queued view and a
-    // locked prime anchors targeting wrong (live 2026-12-13).
-    public void spikePrimeCamera(PlayerRef playerRef, String playerId) {
-        primeThirdPersonCamera(playerRef, playerId);
-    }
-
-    public void spikeMorph(String playerId, InstanceCameraMode mode) {
-        // Proven/vtrack lock right after the morph (view does
-        // not change). Diagnostics and failed modes manage
-        // their camera separately, so no lock here.
-        morphAnimal(playerId, mode == InstanceCameraMode.PROVEN
-                || mode == InstanceCameraMode.VTRACK);
-    }
-
-    // Morph with no camera lock at all (morphfirst: morph in
-    // the lobby before the prime; lockmorph: morph after lock).
-    public void spikeMorphNoLock(String playerId) {
-        morphAnimal(playerId, false);
-    }
-
-    // Diagnostic relock, step 1: LOCKED prime in the lobby.
-    // This alone anchored targeting live — the experiment is
-    // whether the unlock/relock after arrival repairs it.
-    public void spikeLockedPrimeCamera(PlayerRef playerRef, String playerId) {
-        forceThirdPersonCamera(playerRef, playerId);
-        log.accept("Haywire spike: camera relock — locked prime in the lobby.");
-    }
-
-    // Diagnostic relock, step 2: release with vanilla's
-    // Custom reset after morph, settle, then spikeLockCamera.
-    public void spikeUnlockCamera(String playerId) {
-        PlayerRef playerRef = playerRefOf(playerId);
-        if (playerRef == null) {
-            return;
-        }
-        try {
-            playerRef.getPacketHandler().writeNoCache(
-                    new SetServerCamera(ClientCameraView.Custom, false, null));
-            cameraTracker.markUnlocked(playerId);
-            log.accept("Haywire spike: camera relock — Custom reset (unlock) after morph.");
-        } catch (RuntimeException error) {
-            log.accept("Haywire spike: relock unlock failed for "
-                    + playerRef.getUsername() + ": " + error);
-        }
-    }
-
+    // Instance spike hooks: same final camera sequence as
+    // normal matches (morph + unlocked third, caller locks
+    // after settle; return view after lobby teleport).
+    public void spikeMorph(String playerId) { morphAnimal(playerId); }
     public void spikeLockCamera(String playerId) {
         PlayerRef playerRef = playerRefOf(playerId);
-        if (playerRef != null) {
-            forceThirdPersonCamera(playerRef, playerId);
-        }
+        if (playerRef != null) forceThirdPersonCamera(playerRef, playerId);
     }
-
-    // Deep-dive unlockthenlock: UNLOCKED third person AFTER
-    // transfer+morph. Same packet as the lobby prime, sent in
-    // the farm — tests whether an unlocked view change after
-    // arrival anchors, before cameralock locks it in place.
-    public void spikeUnlockedThirdCamera(String playerId) {
+    public void spikeUnmorph(String playerId) { unmorphPlayer(playerId); }
+    public void spikeApplyReturnCamera(String playerId) {
         PlayerRef playerRef = playerRefOf(playerId);
-        if (playerRef != null) {
-            primeThirdPersonCamera(playerRef, playerId);
-            log.accept("Haywire spike: camera unlockthenlock — unlocked third person in the copy.");
-        }
+        if (playerRef != null) applyLobbyReturnCamera(playerRef, playerId);
     }
-
-    // Deep-dive gamemode: engine GameModeType asset
-    // Haywire_AnimalCamera (LockedCameraView ThirdPerson +
-    // EntityEffectId Haywire_Chicken, schema verified in the
-    // 0.8.1 JAR + docs.hytale.com/assets/entity/gamemode).
-    // The ENGINE composes morph+camera on enter and resets
-    // both on exit — the likely official-minigame path.
-    public static final String SPIKE_GAMEMODE_ID = "Haywire_AnimalCamera";
-
-    public void spikeEnterGameMode(String playerId) {
-        PlayerRef playerRef = playerRefOf(playerId);
-        if (playerRef == null) return;
-        Universe universe = Universe.get();
-        World world = universe == null ? null : universe.getWorld(playerRef.getWorldUuid());
-        if (world == null) return;
-        world.execute(() -> {
-            try {
-                Ref<EntityStore> ref = playerRef.getReference();
-                Store<EntityStore> store = ref != null && ref.isValid() ? ref.getStore() : null;
-                if (store == null) return;
-                boolean entered = GameModeTypes.enter(ref, store, SPIKE_GAMEMODE_ID);
-                if (entered) {
-                    cameraTracker.markLocked(playerId);
-                    morphTracker.markMorphed(playerId);
-                }
-                log.accept("Haywire spike: camera gamemode — enter " + SPIKE_GAMEMODE_ID
-                        + " for " + playerRef.getUsername() + " -> " + entered + ".");
-            } catch (RuntimeException error) {
-                log.accept("Haywire spike: gamemode enter failed for "
-                        + playerRef.getUsername() + ": " + error);
-            }
-        });
-    }
-
-    public void spikeExitGameMode(String playerId) {
-        PlayerRef playerRef = playerRefOf(playerId);
-        if (playerRef == null) return;
-        Universe universe = Universe.get();
-        World world = universe == null ? null : universe.getWorld(playerRef.getWorldUuid());
-        if (world == null) return;
-        world.execute(() -> {
-            try {
-                Ref<EntityStore> ref = playerRef.getReference();
-                Store<EntityStore> store = ref != null && ref.isValid() ? ref.getStore() : null;
-                if (store == null) return;
-                boolean exited = GameModeTypes.exit(ref, store);
-                log.accept("Haywire spike: camera gamemode — exit for "
-                        + playerRef.getUsername() + " -> " + exited + ".");
-            } catch (RuntimeException error) {
-                log.accept("Haywire spike: gamemode exit failed for "
-                        + playerRef.getUsername() + ": " + error);
-            }
-        });
-    }
-
-    // Deep-dive microteleport: same-world teleport to the
-    // current position (distance 0) or 2 blocks along facing,
-    // rotation preserved exactly (Teleport.createExact).
-    // Tests whether a teleport re-sync unfreezes an anchored
-    // outline after lock. Returns a chat-ready description.
-    public String spikeMicroTeleport(String playerId, double distance) {
-        PlayerRef playerRef = playerRefOf(playerId);
-        if (playerRef == null) return "player offline";
-        Universe universe = Universe.get();
-        World world = universe == null ? null : universe.getWorld(playerRef.getWorldUuid());
-        if (world == null) return "no world";
-        org.joml.Vector3d pos = playerRef.getTransform().getPosition();
-        Rotation3f body = playerRef.getTransform().getRotation();
-        Rotation3f head = playerRef.getHeadRotation();
-        double yaw = head != null ? head.yaw() : body.yaw();
-        // Engine facing: yaw 0 faces -z, x = -sin(yaw) (see
-        // AimMath fix, live 2026-12-11).
-        org.joml.Vector3d target = new org.joml.Vector3d(
-                pos.x() - Math.sin(yaw) * distance, pos.y(),
-                pos.z() - Math.cos(yaw) * distance);
-        world.execute(() -> {
-            Ref<EntityStore> ref = playerRef.getReference();
-            Store<EntityStore> store = ref != null && ref.isValid() ? ref.getStore() : null;
-            if (store != null) {
-                store.addComponent(ref, Teleport.getComponentType(),
-                        Teleport.createExact(target, body, head));
-            }
-        });
-        String desc = "microteleport " + distance + " block(s) from ("
-                + Math.round(pos.x() * 10) / 10.0 + ", " + Math.round(pos.y() * 10) / 10.0
-                + ", " + Math.round(pos.z() * 10) / 10.0 + ") yaw " + yaw;
-        log.accept("Haywire spike: " + desc + " for " + playerRef.getUsername() + ".");
-        return desc;
-    }
-
-    // vtrack restore: explicitly hand back the tracked
-    // pre-start view after the return teleport settles, and
-    // record it as the known tracked view.
-    public void spikeRestoreView(String playerId, boolean thirdPerson) {
-        PlayerRef playerRef = playerRefOf(playerId);
-        if (playerRef == null) {
-            return;
-        }
-        try {
-            playerRef.getPacketHandler().writeNoCache(new SetServerCamera(
-                    thirdPerson ? ClientCameraView.ThirdPerson
-                            : ClientCameraView.FirstPerson, false, null));
-            cameraTracker.markUnlocked(playerId);
-            cameraViewTracker.calibrate(playerId, thirdPerson);
-            log.accept("Haywire spike: camera vtrack/vtrackjoin — restored tracked "
-                    + (thirdPerson ? "third" : "first") + " person for "
-                    + playerRef.getUsername() + ".");
-        } catch (RuntimeException error) {
-            log.accept("Haywire spike: vtrack restore failed for "
-                    + playerRef.getUsername() + ": " + error);
-        }
-    }
-
-    // Modes A/B camera, applied after transfer + morph +
-    // settle. Mode A sends vanilla's Custom overlay with
-    // third-person settings (the pattern spectator/topdown
-    // cameras use; field names verified in the 0.8.1 JAR);
-    // Mode B locks vanilla ThirdPerson here in the farm.
-    // Either way the tracker marks the player locked so the
-    // return reset (Custom, false, null) actually sends.
-    public void spikeApplyCamera(String playerId, InstanceCameraMode mode) {
-        UUID uuid;
-        try {
-            uuid = UUID.fromString(playerId);
-        } catch (IllegalArgumentException notAUuid) {
-            return;
-        }
-        Universe universe = Universe.get();
-        PlayerRef playerRef = universe == null ? null : universe.getPlayer(uuid);
-        if (playerRef == null) {
-            log.accept("Haywire spike: camera mode " + mode.configValue()
-                    + " skipped — player offline.");
-            return;
-        }
-        if (mode == InstanceCameraMode.DELAYED) {
-            forceThirdPersonCamera(playerRef, playerId);
-            log.accept("Haywire spike: camera Mode B — delayed vanilla ThirdPerson lock "
-                    + "after morph, no prime.");
-            return;
-        }
-        if (mode != InstanceCameraMode.CUSTOM) {
-            return;
-        }
-        if (!CameraTracker.shouldForce(playerId, false, game.isDummy(playerId))
-                || cameraTracker.isLocked(playerId)) {
-            return;
-        }
-        try {
-            ServerCameraSettings settings = customThirdPersonSettings();
-            playerRef.getPacketHandler().writeNoCache(
-                    new SetServerCamera(ClientCameraView.Custom, true, settings));
-            cameraTracker.markLocked(playerId);
-            log.accept("Haywire spike: camera Mode A — Custom overlay locked "
-                    + "(distance=" + settings.distance
-                    + ", eyeOffset=" + settings.eyeOffset
-                    + ", positionDistanceOffsetType=" + settings.positionDistanceOffsetType
-                    + ", displayReticle=" + settings.displayReticle
-                    + ", allowPitchControls=" + settings.allowPitchControls
-                    + ", mouseInputType=" + settings.mouseInputType
-                    + ", movementForceRotationType=" + settings.movementForceRotationType
-                    + ", attachedToType=" + settings.attachedToType + ").");
-        } catch (RuntimeException error) {
-            log.accept("Haywire spike: could not apply Custom camera for "
-                    + playerRef.getUsername() + ": " + error);
-        }
-    }
-
-    // Third-person replica for Mode A. Starts from the
-    // no-arg defaults (attached to local player, position/
-    // rotation AttachedToPlusOffset, apply-look
-    // LocalPlayerLookOrientation, lerp 1, mouse LookAtTarget,
-    // movement AttachedToHead — all verified defaults in the
-    // 0.8.1 JAR) and overrides only what third person needs.
-    // Spectator's EntityId attach + rotation snapshot is
-    // deliberately NOT copied: a snapshot could anchor.
-    static ServerCameraSettings customThirdPersonSettings() {
-        ServerCameraSettings settings = new ServerCameraSettings();
-        settings.isFirstPerson = false;
-        settings.distance = 4.0f;
-        settings.eyeOffset = true;
-        settings.positionDistanceOffsetType =
-                PositionDistanceOffsetType.DistanceOffsetRaycast;
-        settings.displayReticle = true;
-        settings.allowPitchControls = true;
-        settings.displayCursor = false;
-        settings.mouseInputType = MouseInputType.LookAtTarget;
-        settings.movementForceRotationType =
-                MovementForceRotationType.AttachedToHead;
-        settings.attachedToType = AttachedToType.LocalPlayer;
-        settings.positionLerpSpeed = 1.0f;
-        settings.rotationLerpSpeed = 1.0f;
-        return settings;
-    }
-
-    public void spikeUnmorph(String playerId, boolean restoreCustomCamera) {
-        unmorphPlayer(playerId, restoreCustomCamera);
-    }
-
-    // Reset-order spike: unmorph, camera packet untouched.
-    public void spikeUnmorphNoCamera(String playerId) {
-        unmorphPlayer(playerId, false, true);
-    }
-
-    // Reset-order spike: the ONE camera packet sent AFTER the
-    // return teleport lands, per returnpref variant. Also the
-    // cameraunlock safety release (Custom). Explicit first/
-    // third calibrate V-tracking to the known view; Custom
-    // leaves parity untouched (landing view is the question).
-    public void spikeReturnCamera(String playerId, String variant) {
-        PlayerRef playerRef = playerRefOf(playerId);
-        if (playerRef == null) {
-            return;
-        }
-        ClientCameraView view = switch (variant) {
-            case "third" -> ClientCameraView.ThirdPerson;
-            case "first" -> ClientCameraView.FirstPerson;
-            default -> ClientCameraView.Custom;
-        };
-        try {
-            playerRef.getPacketHandler().writeNoCache(
-                    new SetServerCamera(view, false, null));
-            cameraTracker.markUnlocked(playerId);
-            if (view == ClientCameraView.ThirdPerson) {
-                cameraViewTracker.calibrate(playerId, true);
-            } else if (view == ClientCameraView.FirstPerson) {
-                cameraViewTracker.calibrate(playerId, false);
-            }
-            log.accept("Haywire spike: camera reset-order — sent " + view
-                    + " (unlocked) after return for " + playerRef.getUsername() + ".");
-        } catch (RuntimeException error) {
-            log.accept("Haywire spike: return camera packet failed for "
-                    + playerRef.getUsername() + ": " + error);
-        }
-    }
-
-    public void spikeReturnToLobby(String playerId) {
-        returnPlayerToLobby(playerId);
-    }
+    public void spikeReturnToLobby(String playerId) { returnPlayerToLobby(playerId); }
 
     // PEN EFFECTS — putting a speed / freeze effect on a player,
     // and taking it off again. Same shape as the morph code
@@ -5033,19 +4546,11 @@ public final class WorldBridge implements MatchListener {
     // online (morphAnimal does that). Safe to call twice — the
     // second call is a no-op once the tracker says they are
     // already locked.
-    // Prime one animal into UNLOCKED third person in the
-    // lobby, before the farm teleport — the server mimic of
-    // Alayna pressing V before stepping on the pad. This is
-    // the configuration proven live 2026-12-12 (block
-    // breaking aligned with the chicken). Do NOT lock this
-    // prime: the polish round tried a locked prime for
-    // camera restore and outlines vanished again unless the
-    // round was started in third person (live, same day).
-    // The lock lands after the morph instead, when the view
-    // is already third person and does not change. Cost of
-    // the unlocked prime: it overwrites the client's
-    // underlying view, so match-end reset explicitly sends
-    // first person (see resetThirdPersonCamera).
+    // Unlocked third person AFTER teleport + morph, then the
+    // caller locks after a settle — final camera sequence,
+    // targeting proven live 2026-12-14 (unlockthenlock).
+    // Never lock before/without this unlocked step: a locked
+    // view change anchors targeting at the wrong spot.
     private void primeThirdPersonCamera(PlayerRef playerRef, String playerId) {
         if (!CameraTracker.shouldForce(playerId, false, game.isDummy(playerId))) {
             return;
@@ -5058,10 +4563,10 @@ public final class WorldBridge implements MatchListener {
                     new SetServerCamera(ClientCameraView.ThirdPerson, false, null));
             cameraTracker.markPrimed(playerId);
             log.accept("Haywire: " + playerRef.getUsername()
-                    + " primed into third person (unlocked, before teleport).");
+                    + " unlocked third person after morph (lock after settle).");
         } catch (RuntimeException error) {
-            log.accept("Haywire: could not prime the camera for " + playerRef.getUsername()
-                    + " — the post-morph lock will still apply: " + error);
+            log.accept("Haywire: could not set unlocked third camera for " + playerRef.getUsername()
+                    + " — lock will still apply: " + error);
         }
     }
 
@@ -5089,44 +4594,21 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
-    // Hand one player's camera back to them: send the reset
-    // packet and forget the lock. Only call it with a PlayerRef
-    // that is already known to be online (unmorphPlayer does
-    // that). A no-op for a player whose camera was never locked.
-    private void resetThirdPersonCamera(PlayerRef playerRef, String playerId) {
-        resetThirdPersonCamera(playerRef, playerId, false);
-    }
-
-    private void resetThirdPersonCamera(PlayerRef playerRef, String playerId,
-                                        boolean restoreCustomCamera) {
-        if (!cameraTracker.isLocked(playerId) && !cameraTracker.isPrimed(playerId)) {
-            return;
-        }
+    // Hand camera back: explicit unlocked LobbyReturnCameraView
+    // (camera.json, default third) regardless of in-game view.
+    // V works immediately after.
+    public void applyLobbyReturnCamera(PlayerRef playerRef, String playerId) {
+        boolean third = config.lobbyReturnThirdPerson();
         try {
-            // Explicit first person, not vanilla's Custom
-            // reset: the unlocked prime overwrote the
-            // underlying view to third, so Custom would
-            // leave the player in third person in the lobby
-            // (live, 2026-12-12). First person is the
-            // default view; third-person players press V.
             playerRef.getPacketHandler().writeNoCache(new SetServerCamera(
-                    restoreCustomCamera ? ClientCameraView.Custom : ClientCameraView.FirstPerson,
+                    third ? ClientCameraView.ThirdPerson : ClientCameraView.FirstPerson,
                     false, null));
             cameraTracker.markUnlocked(playerId);
-            if (!restoreCustomCamera) {
-                // We just forced first person: that is now a
-                // KNOWN tracked view, whatever parity said.
-                cameraViewTracker.calibrate(playerId, false);
-            }
-            log.accept("Haywire: " + playerRef.getUsername() + (restoreCustomCamera
-                    ? "'s camera reset to Custom (queued view should restore)."
-                    : "'s camera is back to first person (press V for third)."));
+            log.accept("Haywire: " + playerRef.getUsername() + "'s camera set to "
+                    + (third ? "third" : "first") + " person for the lobby (unlocked, V works).");
         } catch (RuntimeException error) {
-            // The reset failed, so the lock MIGHT still be on —
-            // keep the tracker entry, so match end and shutdown
-            // try again instead of forgetting about it.
-            log.accept("Haywire: could not reset the camera for " + playerRef.getUsername()
-                    + " — they may still be locked in third person: " + error);
+            log.accept("Haywire: could not set lobby return camera for "
+                    + playerRef.getUsername() + ": " + error);
         }
     }
 
@@ -5157,7 +4639,7 @@ public final class WorldBridge implements MatchListener {
             cameraTracker.markUnlocked(playerId);
             return;
         }
-        resetThirdPersonCamera(playerRef, playerId);
+        applyLobbyReturnCamera(playerRef, playerId);
     }
 
     // Reset every camera that is still locked. Called at match
@@ -5244,6 +4726,14 @@ public final class WorldBridge implements MatchListener {
             for (String playerId : returning) {
                 returnPlayerToLobby(playerId);
             }
+            // Everyone returning (farmer included) gets the
+            // configured unlocked lobby view after landing.
+            java.util.concurrent.CompletableFuture.delayedExecutor(
+                    700, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                for (String playerId : returning) {
+                    if (!game.isDummy(playerId)) spikeApplyReturnCamera(playerId);
+                }
+            });
         });
         huds.clear();
     }
@@ -5328,7 +4818,7 @@ public final class WorldBridge implements MatchListener {
             log.accept("Haywire: lobby world '" + config.lobbyWorldName()
                     + "' not found — " + playerRef.getUsername() + " was NOT returned.");
             sendChat(playerRef, "Haywire: the lobby world could not be found, so you were "
-                    + "not teleported back. An operator should check LobbyPadWorld in config.json.");
+                    + "not teleported back. An operator should check LobbyPadWorld in lobby.json.");
             return;
         }
         World targetWorld = lobbyWorld;
@@ -5418,7 +4908,7 @@ public final class WorldBridge implements MatchListener {
             log.accept("Haywire: legacy farm world not found — " + playerRef.getUsername()
                     + " was NOT teleported (fail closed, Slice 1).");
             playerRef.sendMessage(Message.raw("Haywire: the farm world could not be found, "
-                    + "so you were not teleported. An operator should check FarmWorld in config.json."));
+                    + "so you were not teleported. An operator should check FarmWorld in match.json."));
             return;
         }
         org.joml.Vector3d spawn = config.farmSpawnPosition(isFarmer);

@@ -1,0 +1,163 @@
+# Haywire — Match config master (match.yml)
+# ================================================
+# Match timing, player counts, rescue/grab/struggle, points, legacy farm spawns, and the legacy coop. Legacy = current default-world match until matches move into farm instances.
+#
+# LIVE FILE: match.json in the plugin data folder. Hytale reads JSON,
+# not YAML, and live JSON comments were tested and rejected, so
+# comments live here. Change values in match.json (Capitalised keys),
+# restart the server, and mirror the change here.
+# Every option below has a comment explaining it and its default.
+# See docs/CONFIG.md for the full beginner guide and migration.
+
+# How long a match lasts, in minutes.
+# Default: 10
+timer_minutes: 10
+
+# How many animals are needed to start a game.
+# Default: 3
+min_animals: 3
+
+# How many animals can be in a game at most.
+# Default: 8
+max_animals: 8
+
+# How long the scramble lasts, in seconds, before the farmer is released.
+# During the scramble, animals run and hide and tasks are locked.
+# Default: 15
+scramble_seconds: 15
+
+# How long a teammate must hold interact on a pen to rescue a penned animal, in seconds.
+# Default: 5
+rescue_hold_seconds: 5
+
+# Aim range: how far the server look-ray checks for sign/gate
+# actions and the farmer grab prompt, in blocks. Sign/gate hover
+# prompts themselves are vanilla crosshair prompts now.
+# Default: 6
+aim_prompt_range: 6.0
+
+# Rescue: aim at the gate and hold F within this distance, in blocks.
+# Default: 3.5
+rescue_range: 3.5
+
+# Farmer grab: look directly at a chicken within this distance.
+# Default: 3.0
+farmer_grab_range: 3.0
+
+# Block-break guard: during a match, a break landing farther than
+# this from the player (blocks) is cancelled. Setup building
+# outside a match is never touched.
+# Default: 5.0
+max_block_break_reach: 5.0
+
+# How many successful struggle skill-checks in a row it takes for a carried animal to break free.
+# A failed check resets progress back to 0.
+# Default: 4
+struggle_hits_to_break_free: 4
+
+# Points earned for finishing one task.
+# Default: 50
+# Draft: revisit after playtesting.
+points_per_task: 50
+
+# Points earned for escaping through an exit gate.
+# Default: 100
+# Draft: revisit after playtesting.
+points_per_escape: 100
+
+# Points earned by the farmer for penning one animal.
+# Default: 100
+# Draft: revisit after playtesting.
+points_per_pen: 100
+
+# Small consolation points for a penned animal at the end of a game, so losing sucks less.
+# Default: 25
+# Draft: the plan agreed on a small consolation, but did not pick a number — 25 is a starting guess.
+points_consolation_penned: 25
+
+# The world the LEGACY farm layout is in. Empty (or the lobby world name)
+# means the legacy farm shares the lobby world — that is the current match.
+# A named world that does not exist fails closed: nobody is teleported.
+# Default: (empty)
+farm_world: ""
+
+# Where animals appear on the farm when the match starts (X, Y, Z).
+# Only used once farm_animal_spawn_set below is true — until then,
+# animals are NOT teleported at match start.
+# Default: 0
+farm_animal_spawn_x: 0
+farm_animal_spawn_y: 0
+farm_animal_spawn_z: 0
+
+# Has the animal farm spawn been set in-game yet (with /haywirespawn set --role=animal)?
+# False means "not set — do not teleport". An old config.json without this key loads as false.
+# Default: false
+farm_animal_spawn_set: false
+
+# Where the farmer appears on the farm when the match starts (X, Y, Z) — behind the fence.
+# Only used once farm_farmer_spawn_set below is true — until then,
+# the farmer is NOT teleported at match start.
+# Default: 0
+farm_farmer_spawn_x: 0
+farm_farmer_spawn_y: 0
+farm_farmer_spawn_z: 0
+
+# Has the farmer farm spawn been set in-game yet (with /haywirespawn set --role=farmer)?
+# False means "not set — do not teleport". An old config.json without this key loads as false.
+# Default: false
+farm_farmer_spawn_set: false
+
+# The chicken coop: where penned animals are kept (X, Y, Z).
+# Set it in-game with /haywirepen set (operator only): stand where the coop
+# should be and run it. Only used once pen_set below is true — until then,
+# the farmer can grab animals but cannot pen them (the log + chat say so).
+# Default: 0
+pen_x: 0
+pen_y: 0
+pen_z: 0
+
+# Has the coop been set in-game yet (with /haywirepen set)?
+# False means "not set — do not pen". An old config.json without this key loads as false.
+# Default: false
+pen_set: false
+
+# How far from the coop's centre a player counts as "at the pen", in blocks.
+# Used for penning (farmer carrying an animal walks into the coop) and for
+# rescue holds (a teammate holding F at the coop).
+# Default: 2.0 (same size as a pad / task station)
+pen_radius: 2.0
+
+# The pen GATE, captured when you place it with /haywirepen gate:
+# which way it faces, which side is the coop interior (the side
+# opposite where you stood to place it — /haywirepen flip swaps
+# it), and whether a gate block was placed at all. Penned animals
+# sit BEHIND the gate, inside the pen, never inside the gate
+# model. An old config.json without these keys loads as "no gate
+# known" — re-place the gate once to capture them.
+# Default: -1 / 0 / false
+pen_gate_yaw_degrees: -1
+pen_interior_side: 0
+pen_has_gate_block: false
+
+# How far behind the gate penned animals are set down, in blocks:
+# just over half a block past the gate centre, on the other side.
+# They can then freely wander the pen while trapped.
+# Default: 0.55 (clamped to 0.45-0.7; old saved values migrate)
+pen_interior_offset: 0.55
+
+# Penned dummy wander centre: how far inside the pen (depth)
+# and sideways off the double-gate seam (lateral) the leash
+# point sits. The wander circle radius is 1.0, so keep
+# depth - 1.0 >= 0.8 or chickens wedge in the gate seam.
+# Default: 1.8 / 0.35
+pen_wander_depth: 1.8
+pen_wander_lateral: 0.35
+
+# LEGACY, unused since aim-only prompts (see rescue_range above).
+# Kept so old config.json files still load.
+pen_gate_prompt_radius: 1.5
+
+# LEGACY, unused: the gate now stays open (walk-through) after a
+# rescue until a new chicken is penned.
+pen_gate_open_seconds: 4
+

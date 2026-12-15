@@ -38,12 +38,12 @@ import org.joml.Vector3d;
 //     in 0.8.0, and it only works before setup()). Hytale then loads
 //     the file during preLoad(), and creates it from these defaults
 //     if it does not exist yet.
-//   - The live file on the server is config.json, in the plugin's
-//     data folder. The commented config.yml in this repo is the
-//     human-readable master list of the same numbers — see
-//     docs/CONFIG.md for the full explanation and the key-by-key
-//     mapping. If you change a number, change it in the live JSON
-//     file on the server (and keep config.yml in sync in the repo).
+//   - Live files are split by topic (lobby/match/tasks/camera/
+//     instance/testing.json) because live JSON comments were
+//     tested and rejected. Commented masters are the matching
+//     .yml files; docs/CONFIG.md explains migration from the
+//     old single config.json. CODEC below is legacy-migration
+//     only; section codecs further down are the live files.
 //   - The same pattern is used for ChickenConfig (chicken.json) and
 //     FarmerConfig (farmer.json).
 //
@@ -842,7 +842,374 @@ public final class GameConfig {
                     (config, value) -> config.templatePenGateMirrored = value,
                     config -> config.templatePenGateMirrored)
             .add()
+                        .append(new KeyedCodec<>("LobbyReturnCameraView", Codec.STRING),
+                    (config, value) -> config.lobbyReturnCameraView = value,
+                    config -> config.lobbyReturnCameraView)
+            .add()
+.build();
+
+    // Split live config files (2026-12-14): Hytale JSON parser
+    // rejects // comments (verified live in codec test), so
+    // settings live in smaller files: lobby/match/tasks/camera/
+    // instance/testing.json plus chicken/farmer.json. Each codec
+    // below encodes only its section of this same object;
+    // GameConfigStore merges/syncs them. Legacy CODEC above is
+    // only for migrating an old config.json once.
+
+    public static final BuilderCodec<GameConfig> LOBBY_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
+            .append(new KeyedCodec<>("LobbyCountdownSeconds", Codec.INTEGER), (config, value) -> config.lobbyCountdownSeconds = value, config -> config.lobbyCountdownSeconds).add()
+            .append(new KeyedCodec<>("LobbyCountdownFullSeconds", Codec.INTEGER), (config, value) -> config.lobbyCountdownFullSeconds = value, config -> config.lobbyCountdownFullSeconds).add()
+            .append(new KeyedCodec<>("LobbyPadWorld", Codec.STRING), (config, value) -> config.lobbyPadWorld = value, config -> config.lobbyPadWorld).add()
+            .append(new KeyedCodec<>("LobbyAnimalPadX", Codec.DOUBLE), (config, value) -> config.lobbyAnimalPadX = value, config -> config.lobbyAnimalPadX).add()
+            .append(new KeyedCodec<>("LobbyAnimalPadY", Codec.DOUBLE), (config, value) -> config.lobbyAnimalPadY = value, config -> config.lobbyAnimalPadY).add()
+            .append(new KeyedCodec<>("LobbyAnimalPadZ", Codec.DOUBLE), (config, value) -> config.lobbyAnimalPadZ = value, config -> config.lobbyAnimalPadZ).add()
+            .append(new KeyedCodec<>("LobbyFarmerPadX", Codec.DOUBLE), (config, value) -> config.lobbyFarmerPadX = value, config -> config.lobbyFarmerPadX).add()
+            .append(new KeyedCodec<>("LobbyFarmerPadY", Codec.DOUBLE), (config, value) -> config.lobbyFarmerPadY = value, config -> config.lobbyFarmerPadY).add()
+            .append(new KeyedCodec<>("LobbyFarmerPadZ", Codec.DOUBLE), (config, value) -> config.lobbyFarmerPadZ = value, config -> config.lobbyFarmerPadZ).add()
+            .append(new KeyedCodec<>("LobbyPadRadius", Codec.DOUBLE), (config, value) -> config.lobbyPadRadius = value, config -> config.lobbyPadRadius).add()
+            .append(new KeyedCodec<>("LobbyReturnSpawnX", Codec.DOUBLE), (config, value) -> config.lobbyReturnSpawnX = value, config -> config.lobbyReturnSpawnX).add()
+            .append(new KeyedCodec<>("LobbyReturnSpawnY", Codec.DOUBLE), (config, value) -> config.lobbyReturnSpawnY = value, config -> config.lobbyReturnSpawnY).add()
+            .append(new KeyedCodec<>("LobbyReturnSpawnZ", Codec.DOUBLE), (config, value) -> config.lobbyReturnSpawnZ = value, config -> config.lobbyReturnSpawnZ).add()
+            .append(new KeyedCodec<>("LobbyReturnSpawnSet", Codec.BOOLEAN), (config, value) -> config.lobbyReturnSpawnSet = value, config -> config.lobbyReturnSpawnSet).add()
             .build();
+    public void copyLobbyFrom(GameConfig other) {
+        this.lobbyCountdownSeconds = other.lobbyCountdownSeconds;
+        this.lobbyCountdownFullSeconds = other.lobbyCountdownFullSeconds;
+        this.lobbyPadWorld = other.lobbyPadWorld;
+        this.lobbyAnimalPadX = other.lobbyAnimalPadX;
+        this.lobbyAnimalPadY = other.lobbyAnimalPadY;
+        this.lobbyAnimalPadZ = other.lobbyAnimalPadZ;
+        this.lobbyFarmerPadX = other.lobbyFarmerPadX;
+        this.lobbyFarmerPadY = other.lobbyFarmerPadY;
+        this.lobbyFarmerPadZ = other.lobbyFarmerPadZ;
+        this.lobbyPadRadius = other.lobbyPadRadius;
+        this.lobbyReturnSpawnX = other.lobbyReturnSpawnX;
+        this.lobbyReturnSpawnY = other.lobbyReturnSpawnY;
+        this.lobbyReturnSpawnZ = other.lobbyReturnSpawnZ;
+        this.lobbyReturnSpawnSet = other.lobbyReturnSpawnSet;
+    }
+    public static final BuilderCodec<GameConfig> MATCH_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
+            .append(new KeyedCodec<>("TimerMinutes", Codec.INTEGER), (config, value) -> config.timerMinutes = value, config -> config.timerMinutes).add()
+            .append(new KeyedCodec<>("MinAnimals", Codec.INTEGER), (config, value) -> config.minAnimals = value, config -> config.minAnimals).add()
+            .append(new KeyedCodec<>("MaxAnimals", Codec.INTEGER), (config, value) -> config.maxAnimals = value, config -> config.maxAnimals).add()
+            .append(new KeyedCodec<>("ScrambleSeconds", Codec.INTEGER), (config, value) -> config.scrambleSeconds = value, config -> config.scrambleSeconds).add()
+            .append(new KeyedCodec<>("RescueHoldSeconds", Codec.INTEGER), (config, value) -> config.rescueHoldSeconds = value, config -> config.rescueHoldSeconds).add()
+            .append(new KeyedCodec<>("AimPromptRange", Codec.DOUBLE), (config, value) -> config.aimPromptRange = value, config -> config.aimPromptRange).add()
+            .append(new KeyedCodec<>("ApproachPromptRange", Codec.DOUBLE), (config, value) -> config.approachPromptRange = value, config -> config.approachPromptRange).add()
+            .append(new KeyedCodec<>("RescueRange", Codec.DOUBLE), (config, value) -> config.rescueRange = value, config -> config.rescueRange).add()
+            .append(new KeyedCodec<>("FarmerGrabRange", Codec.DOUBLE), (config, value) -> config.farmerGrabRange = value, config -> config.farmerGrabRange).add()
+            .append(new KeyedCodec<>("MaxBlockBreakReach", Codec.DOUBLE), (config, value) -> config.maxBlockBreakReach = value, config -> config.maxBlockBreakReach).add()
+            .append(new KeyedCodec<>("StruggleHitsToBreakFree", Codec.INTEGER), (config, value) -> config.struggleHitsToBreakFree = value, config -> config.struggleHitsToBreakFree).add()
+            .append(new KeyedCodec<>("PointsPerTask", Codec.INTEGER), (config, value) -> config.pointsPerTask = value, config -> config.pointsPerTask).add()
+            .append(new KeyedCodec<>("PointsPerEscape", Codec.INTEGER), (config, value) -> config.pointsPerEscape = value, config -> config.pointsPerEscape).add()
+            .append(new KeyedCodec<>("PointsPerPen", Codec.INTEGER), (config, value) -> config.pointsPerPen = value, config -> config.pointsPerPen).add()
+            .append(new KeyedCodec<>("PointsConsolationPenned", Codec.INTEGER), (config, value) -> config.pointsConsolationPenned = value, config -> config.pointsConsolationPenned).add()
+            .append(new KeyedCodec<>("FarmWorld", Codec.STRING), (config, value) -> config.farmWorld = value, config -> config.farmWorld).add()
+            .append(new KeyedCodec<>("FarmAnimalSpawnX", Codec.DOUBLE), (config, value) -> config.farmAnimalSpawnX = value, config -> config.farmAnimalSpawnX).add()
+            .append(new KeyedCodec<>("FarmAnimalSpawnY", Codec.DOUBLE), (config, value) -> config.farmAnimalSpawnY = value, config -> config.farmAnimalSpawnY).add()
+            .append(new KeyedCodec<>("FarmAnimalSpawnZ", Codec.DOUBLE), (config, value) -> config.farmAnimalSpawnZ = value, config -> config.farmAnimalSpawnZ).add()
+            .append(new KeyedCodec<>("FarmFarmerSpawnX", Codec.DOUBLE), (config, value) -> config.farmFarmerSpawnX = value, config -> config.farmFarmerSpawnX).add()
+            .append(new KeyedCodec<>("FarmFarmerSpawnY", Codec.DOUBLE), (config, value) -> config.farmFarmerSpawnY = value, config -> config.farmFarmerSpawnY).add()
+            .append(new KeyedCodec<>("FarmFarmerSpawnZ", Codec.DOUBLE), (config, value) -> config.farmFarmerSpawnZ = value, config -> config.farmFarmerSpawnZ).add()
+            .append(new KeyedCodec<>("FarmAnimalSpawnSet", Codec.BOOLEAN), (config, value) -> config.farmAnimalSpawnSet = value, config -> config.farmAnimalSpawnSet).add()
+            .append(new KeyedCodec<>("FarmFarmerSpawnSet", Codec.BOOLEAN), (config, value) -> config.farmFarmerSpawnSet = value, config -> config.farmFarmerSpawnSet).add()
+            .append(new KeyedCodec<>("PenX", Codec.DOUBLE), (config, value) -> config.penX = value, config -> config.penX).add()
+            .append(new KeyedCodec<>("PenY", Codec.DOUBLE), (config, value) -> config.penY = value, config -> config.penY).add()
+            .append(new KeyedCodec<>("PenZ", Codec.DOUBLE), (config, value) -> config.penZ = value, config -> config.penZ).add()
+            .append(new KeyedCodec<>("PenSet", Codec.BOOLEAN), (config, value) -> config.penSet = value, config -> config.penSet).add()
+            .append(new KeyedCodec<>("PenRadius", Codec.DOUBLE), (config, value) -> config.penRadius = value, config -> config.penRadius).add()
+            .append(new KeyedCodec<>("PenGateYawDegrees", Codec.INTEGER), (config, value) -> config.penGateYawDegrees = value, config -> config.penGateYawDegrees).add()
+            .append(new KeyedCodec<>("PenInteriorSide", Codec.INTEGER), (config, value) -> config.penInteriorSide = value, config -> config.penInteriorSide).add()
+            .append(new KeyedCodec<>("PenHasGateBlock", Codec.BOOLEAN), (config, value) -> config.penHasGateBlock = value, config -> config.penHasGateBlock).add()
+            .append(new KeyedCodec<>("PenInteriorOffset", Codec.DOUBLE), (config, value) -> config.penInteriorOffset = value, config -> config.penInteriorOffset).add()
+            .append(new KeyedCodec<>("PenWanderDepth", Codec.DOUBLE), (config, value) -> config.penWanderDepth = value, config -> config.penWanderDepth).add()
+            .append(new KeyedCodec<>("PenWanderLateral", Codec.DOUBLE), (config, value) -> config.penWanderLateral = value, config -> config.penWanderLateral).add()
+            .append(new KeyedCodec<>("PenGatePromptRadius", Codec.DOUBLE), (config, value) -> config.penGatePromptRadius = value, config -> config.penGatePromptRadius).add()
+            .append(new KeyedCodec<>("PenGateOpenSeconds", Codec.INTEGER), (config, value) -> config.penGateOpenSeconds = value, config -> config.penGateOpenSeconds).add()
+            .append(new KeyedCodec<>("PenGateDouble", Codec.BOOLEAN), (config, value) -> config.penGateDouble = value, config -> config.penGateDouble).add()
+            .append(new KeyedCodec<>("PenGatePanelAX", Codec.INTEGER), (config, value) -> config.penGatePanelAX = value, config -> config.penGatePanelAX).add()
+            .append(new KeyedCodec<>("PenGatePanelAY", Codec.INTEGER), (config, value) -> config.penGatePanelAY = value, config -> config.penGatePanelAY).add()
+            .append(new KeyedCodec<>("PenGatePanelAZ", Codec.INTEGER), (config, value) -> config.penGatePanelAZ = value, config -> config.penGatePanelAZ).add()
+            .append(new KeyedCodec<>("PenGatePanelBX", Codec.INTEGER), (config, value) -> config.penGatePanelBX = value, config -> config.penGatePanelBX).add()
+            .append(new KeyedCodec<>("PenGatePanelBY", Codec.INTEGER), (config, value) -> config.penGatePanelBY = value, config -> config.penGatePanelBY).add()
+            .append(new KeyedCodec<>("PenGatePanelBZ", Codec.INTEGER), (config, value) -> config.penGatePanelBZ = value, config -> config.penGatePanelBZ).add()
+            .append(new KeyedCodec<>("PenGateMirrored", Codec.BOOLEAN), (config, value) -> config.penGateMirrored = value, config -> config.penGateMirrored).add()
+            .build();
+    public void copyMatchFrom(GameConfig other) {
+        this.timerMinutes = other.timerMinutes;
+        this.minAnimals = other.minAnimals;
+        this.maxAnimals = other.maxAnimals;
+        this.scrambleSeconds = other.scrambleSeconds;
+        this.rescueHoldSeconds = other.rescueHoldSeconds;
+        this.aimPromptRange = other.aimPromptRange;
+        this.approachPromptRange = other.approachPromptRange;
+        this.rescueRange = other.rescueRange;
+        this.farmerGrabRange = other.farmerGrabRange;
+        this.maxBlockBreakReach = other.maxBlockBreakReach;
+        this.struggleHitsToBreakFree = other.struggleHitsToBreakFree;
+        this.pointsPerTask = other.pointsPerTask;
+        this.pointsPerEscape = other.pointsPerEscape;
+        this.pointsPerPen = other.pointsPerPen;
+        this.pointsConsolationPenned = other.pointsConsolationPenned;
+        this.farmWorld = other.farmWorld;
+        this.farmAnimalSpawnX = other.farmAnimalSpawnX;
+        this.farmAnimalSpawnY = other.farmAnimalSpawnY;
+        this.farmAnimalSpawnZ = other.farmAnimalSpawnZ;
+        this.farmFarmerSpawnX = other.farmFarmerSpawnX;
+        this.farmFarmerSpawnY = other.farmFarmerSpawnY;
+        this.farmFarmerSpawnZ = other.farmFarmerSpawnZ;
+        this.farmAnimalSpawnSet = other.farmAnimalSpawnSet;
+        this.farmFarmerSpawnSet = other.farmFarmerSpawnSet;
+        this.penX = other.penX;
+        this.penY = other.penY;
+        this.penZ = other.penZ;
+        this.penSet = other.penSet;
+        this.penRadius = other.penRadius;
+        this.penGateYawDegrees = other.penGateYawDegrees;
+        this.penInteriorSide = other.penInteriorSide;
+        this.penHasGateBlock = other.penHasGateBlock;
+        this.penInteriorOffset = other.penInteriorOffset;
+        this.penWanderDepth = other.penWanderDepth;
+        this.penWanderLateral = other.penWanderLateral;
+        this.penGatePromptRadius = other.penGatePromptRadius;
+        this.penGateOpenSeconds = other.penGateOpenSeconds;
+        this.penGateDouble = other.penGateDouble;
+        this.penGatePanelAX = other.penGatePanelAX;
+        this.penGatePanelAY = other.penGatePanelAY;
+        this.penGatePanelAZ = other.penGatePanelAZ;
+        this.penGatePanelBX = other.penGatePanelBX;
+        this.penGatePanelBY = other.penGatePanelBY;
+        this.penGatePanelBZ = other.penGatePanelBZ;
+        this.penGateMirrored = other.penGateMirrored;
+    }
+    public static final BuilderCodec<GameConfig> TASKS_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
+            .append(new KeyedCodec<>("TaskStations3To4Animals", Codec.INTEGER), (config, value) -> config.taskStations3To4Animals = value, config -> config.taskStations3To4Animals).add()
+            .append(new KeyedCodec<>("TasksNeeded3To4Animals", Codec.INTEGER), (config, value) -> config.tasksNeeded3To4Animals = value, config -> config.tasksNeeded3To4Animals).add()
+            .append(new KeyedCodec<>("TaskStations5To6Animals", Codec.INTEGER), (config, value) -> config.taskStations5To6Animals = value, config -> config.taskStations5To6Animals).add()
+            .append(new KeyedCodec<>("TasksNeeded5To6Animals", Codec.INTEGER), (config, value) -> config.tasksNeeded5To6Animals = value, config -> config.tasksNeeded5To6Animals).add()
+            .append(new KeyedCodec<>("TaskStations7To8Animals", Codec.INTEGER), (config, value) -> config.taskStations7To8Animals = value, config -> config.taskStations7To8Animals).add()
+            .append(new KeyedCodec<>("TasksNeeded7To8Animals", Codec.INTEGER), (config, value) -> config.tasksNeeded7To8Animals = value, config -> config.tasksNeeded7To8Animals).add()
+            .append(new KeyedCodec<>("TaskHitsToComplete", Codec.INTEGER), (config, value) -> config.taskHitsToComplete = value, config -> config.taskHitsToComplete).add()
+            .append(new KeyedCodec<>("TaskMaxWorkers", Codec.INTEGER), (config, value) -> config.taskMaxWorkers = value, config -> config.taskMaxWorkers).add()
+            .append(new KeyedCodec<>("TaskFarmerRegressHits", Codec.INTEGER), (config, value) -> config.taskFarmerRegressHits = value, config -> config.taskFarmerRegressHits).add()
+            .append(new KeyedCodec<>("TaskFarmerRegressCooldownSeconds", Codec.INTEGER), (config, value) -> config.taskFarmerRegressCooldownSeconds = value, config -> config.taskFarmerRegressCooldownSeconds).add()
+            .append(new KeyedCodec<>("StationGlowEnabled", Codec.BOOLEAN), (config, value) -> config.stationGlowEnabled = value, config -> config.stationGlowEnabled).add()
+            .append(new KeyedCodec<>("TaskStationRadius", Codec.DOUBLE), (config, value) -> config.taskStationRadius = value, config -> config.taskStationRadius).add()
+            .append(new KeyedCodec<>("TaskStation1Name", Codec.STRING), (config, value) -> config.taskStation1Name = value, config -> config.taskStation1Name).add()
+            .append(new KeyedCodec<>("TaskStation1X", Codec.DOUBLE), (config, value) -> config.taskStation1X = value, config -> config.taskStation1X).add()
+            .append(new KeyedCodec<>("TaskStation1Y", Codec.DOUBLE), (config, value) -> config.taskStation1Y = value, config -> config.taskStation1Y).add()
+            .append(new KeyedCodec<>("TaskStation1Z", Codec.DOUBLE), (config, value) -> config.taskStation1Z = value, config -> config.taskStation1Z).add()
+            .append(new KeyedCodec<>("TaskStation2Name", Codec.STRING), (config, value) -> config.taskStation2Name = value, config -> config.taskStation2Name).add()
+            .append(new KeyedCodec<>("TaskStation2X", Codec.DOUBLE), (config, value) -> config.taskStation2X = value, config -> config.taskStation2X).add()
+            .append(new KeyedCodec<>("TaskStation2Y", Codec.DOUBLE), (config, value) -> config.taskStation2Y = value, config -> config.taskStation2Y).add()
+            .append(new KeyedCodec<>("TaskStation2Z", Codec.DOUBLE), (config, value) -> config.taskStation2Z = value, config -> config.taskStation2Z).add()
+            .append(new KeyedCodec<>("TaskStation3Name", Codec.STRING), (config, value) -> config.taskStation3Name = value, config -> config.taskStation3Name).add()
+            .append(new KeyedCodec<>("TaskStation3X", Codec.DOUBLE), (config, value) -> config.taskStation3X = value, config -> config.taskStation3X).add()
+            .append(new KeyedCodec<>("TaskStation3Y", Codec.DOUBLE), (config, value) -> config.taskStation3Y = value, config -> config.taskStation3Y).add()
+            .append(new KeyedCodec<>("TaskStation3Z", Codec.DOUBLE), (config, value) -> config.taskStation3Z = value, config -> config.taskStation3Z).add()
+            .append(new KeyedCodec<>("TaskStation4Name", Codec.STRING), (config, value) -> config.taskStation4Name = value, config -> config.taskStation4Name).add()
+            .append(new KeyedCodec<>("TaskStation4X", Codec.DOUBLE), (config, value) -> config.taskStation4X = value, config -> config.taskStation4X).add()
+            .append(new KeyedCodec<>("TaskStation4Y", Codec.DOUBLE), (config, value) -> config.taskStation4Y = value, config -> config.taskStation4Y).add()
+            .append(new KeyedCodec<>("TaskStation4Z", Codec.DOUBLE), (config, value) -> config.taskStation4Z = value, config -> config.taskStation4Z).add()
+            .append(new KeyedCodec<>("TaskStation5Name", Codec.STRING), (config, value) -> config.taskStation5Name = value, config -> config.taskStation5Name).add()
+            .append(new KeyedCodec<>("TaskStation5X", Codec.DOUBLE), (config, value) -> config.taskStation5X = value, config -> config.taskStation5X).add()
+            .append(new KeyedCodec<>("TaskStation5Y", Codec.DOUBLE), (config, value) -> config.taskStation5Y = value, config -> config.taskStation5Y).add()
+            .append(new KeyedCodec<>("TaskStation5Z", Codec.DOUBLE), (config, value) -> config.taskStation5Z = value, config -> config.taskStation5Z).add()
+            .append(new KeyedCodec<>("TaskStation6Name", Codec.STRING), (config, value) -> config.taskStation6Name = value, config -> config.taskStation6Name).add()
+            .append(new KeyedCodec<>("TaskStation6X", Codec.DOUBLE), (config, value) -> config.taskStation6X = value, config -> config.taskStation6X).add()
+            .append(new KeyedCodec<>("TaskStation6Y", Codec.DOUBLE), (config, value) -> config.taskStation6Y = value, config -> config.taskStation6Y).add()
+            .append(new KeyedCodec<>("TaskStation6Z", Codec.DOUBLE), (config, value) -> config.taskStation6Z = value, config -> config.taskStation6Z).add()
+            .append(new KeyedCodec<>("TaskStation1HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation1HasSign = value, config -> config.taskStation1HasSign).add()
+            .append(new KeyedCodec<>("TaskStation2HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation2HasSign = value, config -> config.taskStation2HasSign).add()
+            .append(new KeyedCodec<>("TaskStation3HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation3HasSign = value, config -> config.taskStation3HasSign).add()
+            .append(new KeyedCodec<>("TaskStation4HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation4HasSign = value, config -> config.taskStation4HasSign).add()
+            .append(new KeyedCodec<>("TaskStation5HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation5HasSign = value, config -> config.taskStation5HasSign).add()
+            .append(new KeyedCodec<>("TaskStation6HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation6HasSign = value, config -> config.taskStation6HasSign).add()
+            .append(new KeyedCodec<>("TaskStationModelAsset", Codec.STRING), (config, value) -> config.taskStationModelAsset = value, config -> config.taskStationModelAsset).add()
+            .build();
+    public void copyTasksFrom(GameConfig other) {
+        this.taskStations3To4Animals = other.taskStations3To4Animals;
+        this.tasksNeeded3To4Animals = other.tasksNeeded3To4Animals;
+        this.taskStations5To6Animals = other.taskStations5To6Animals;
+        this.tasksNeeded5To6Animals = other.tasksNeeded5To6Animals;
+        this.taskStations7To8Animals = other.taskStations7To8Animals;
+        this.tasksNeeded7To8Animals = other.tasksNeeded7To8Animals;
+        this.taskHitsToComplete = other.taskHitsToComplete;
+        this.taskMaxWorkers = other.taskMaxWorkers;
+        this.taskFarmerRegressHits = other.taskFarmerRegressHits;
+        this.taskFarmerRegressCooldownSeconds = other.taskFarmerRegressCooldownSeconds;
+        this.stationGlowEnabled = other.stationGlowEnabled;
+        this.taskStationRadius = other.taskStationRadius;
+        this.taskStation1Name = other.taskStation1Name;
+        this.taskStation1X = other.taskStation1X;
+        this.taskStation1Y = other.taskStation1Y;
+        this.taskStation1Z = other.taskStation1Z;
+        this.taskStation2Name = other.taskStation2Name;
+        this.taskStation2X = other.taskStation2X;
+        this.taskStation2Y = other.taskStation2Y;
+        this.taskStation2Z = other.taskStation2Z;
+        this.taskStation3Name = other.taskStation3Name;
+        this.taskStation3X = other.taskStation3X;
+        this.taskStation3Y = other.taskStation3Y;
+        this.taskStation3Z = other.taskStation3Z;
+        this.taskStation4Name = other.taskStation4Name;
+        this.taskStation4X = other.taskStation4X;
+        this.taskStation4Y = other.taskStation4Y;
+        this.taskStation4Z = other.taskStation4Z;
+        this.taskStation5Name = other.taskStation5Name;
+        this.taskStation5X = other.taskStation5X;
+        this.taskStation5Y = other.taskStation5Y;
+        this.taskStation5Z = other.taskStation5Z;
+        this.taskStation6Name = other.taskStation6Name;
+        this.taskStation6X = other.taskStation6X;
+        this.taskStation6Y = other.taskStation6Y;
+        this.taskStation6Z = other.taskStation6Z;
+        this.taskStation1HasSign = other.taskStation1HasSign;
+        this.taskStation2HasSign = other.taskStation2HasSign;
+        this.taskStation3HasSign = other.taskStation3HasSign;
+        this.taskStation4HasSign = other.taskStation4HasSign;
+        this.taskStation5HasSign = other.taskStation5HasSign;
+        this.taskStation6HasSign = other.taskStation6HasSign;
+        this.taskStationModelAsset = other.taskStationModelAsset;
+    }
+    public static final BuilderCodec<GameConfig> CAMERA_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
+            .append(new KeyedCodec<>("LobbyReturnCameraView", Codec.STRING), (config, value) -> config.lobbyReturnCameraView = value, config -> config.lobbyReturnCameraView).add()
+            .build();
+    public void copyCameraFrom(GameConfig other) {
+        this.lobbyReturnCameraView = other.lobbyReturnCameraView;
+    }
+    public static final BuilderCodec<GameConfig> INSTANCE_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
+            .append(new KeyedCodec<>("FarmTemplateName", Codec.STRING), (config, value) -> config.farmTemplateName = value, config -> config.farmTemplateName).add()
+            .append(new KeyedCodec<>("InstanceArrivalX", Codec.DOUBLE), (config, value) -> config.instanceArrivalX = value, config -> config.instanceArrivalX).add()
+            .append(new KeyedCodec<>("InstanceArrivalY", Codec.DOUBLE), (config, value) -> config.instanceArrivalY = value, config -> config.instanceArrivalY).add()
+            .append(new KeyedCodec<>("InstanceArrivalZ", Codec.DOUBLE), (config, value) -> config.instanceArrivalZ = value, config -> config.instanceArrivalZ).add()
+            .append(new KeyedCodec<>("InstanceArrivalSet", Codec.BOOLEAN), (config, value) -> config.instanceArrivalSet = value, config -> config.instanceArrivalSet).add()
+            .append(new KeyedCodec<>("TemplateAnimalSpawnX", Codec.DOUBLE), (config, value) -> config.templateAnimalSpawnX = value, config -> config.templateAnimalSpawnX).add()
+            .append(new KeyedCodec<>("TemplateAnimalSpawnY", Codec.DOUBLE), (config, value) -> config.templateAnimalSpawnY = value, config -> config.templateAnimalSpawnY).add()
+            .append(new KeyedCodec<>("TemplateAnimalSpawnZ", Codec.DOUBLE), (config, value) -> config.templateAnimalSpawnZ = value, config -> config.templateAnimalSpawnZ).add()
+            .append(new KeyedCodec<>("TemplateAnimalSpawnSet", Codec.BOOLEAN), (config, value) -> config.templateAnimalSpawnSet = value, config -> config.templateAnimalSpawnSet).add()
+            .append(new KeyedCodec<>("TemplateFarmerSpawnX", Codec.DOUBLE), (config, value) -> config.templateFarmerSpawnX = value, config -> config.templateFarmerSpawnX).add()
+            .append(new KeyedCodec<>("TemplateFarmerSpawnY", Codec.DOUBLE), (config, value) -> config.templateFarmerSpawnY = value, config -> config.templateFarmerSpawnY).add()
+            .append(new KeyedCodec<>("TemplateFarmerSpawnZ", Codec.DOUBLE), (config, value) -> config.templateFarmerSpawnZ = value, config -> config.templateFarmerSpawnZ).add()
+            .append(new KeyedCodec<>("TemplateFarmerSpawnSet", Codec.BOOLEAN), (config, value) -> config.templateFarmerSpawnSet = value, config -> config.templateFarmerSpawnSet).add()
+            .append(new KeyedCodec<>("TemplateTaskStation1Name", Codec.STRING), (config, value) -> config.templateTaskStation1Name = value, config -> config.templateTaskStation1Name).add()
+            .append(new KeyedCodec<>("TemplateTaskStation1X", Codec.DOUBLE), (config, value) -> config.templateTaskStation1X = value, config -> config.templateTaskStation1X).add()
+            .append(new KeyedCodec<>("TemplateTaskStation1Y", Codec.DOUBLE), (config, value) -> config.templateTaskStation1Y = value, config -> config.templateTaskStation1Y).add()
+            .append(new KeyedCodec<>("TemplateTaskStation1Z", Codec.DOUBLE), (config, value) -> config.templateTaskStation1Z = value, config -> config.templateTaskStation1Z).add()
+            .append(new KeyedCodec<>("TemplateTaskStation1HasSign", Codec.BOOLEAN), (config, value) -> config.templateTaskStation1HasSign = value, config -> config.templateTaskStation1HasSign).add()
+            .append(new KeyedCodec<>("TemplateTaskStation2Name", Codec.STRING), (config, value) -> config.templateTaskStation2Name = value, config -> config.templateTaskStation2Name).add()
+            .append(new KeyedCodec<>("TemplateTaskStation2X", Codec.DOUBLE), (config, value) -> config.templateTaskStation2X = value, config -> config.templateTaskStation2X).add()
+            .append(new KeyedCodec<>("TemplateTaskStation2Y", Codec.DOUBLE), (config, value) -> config.templateTaskStation2Y = value, config -> config.templateTaskStation2Y).add()
+            .append(new KeyedCodec<>("TemplateTaskStation2Z", Codec.DOUBLE), (config, value) -> config.templateTaskStation2Z = value, config -> config.templateTaskStation2Z).add()
+            .append(new KeyedCodec<>("TemplateTaskStation2HasSign", Codec.BOOLEAN), (config, value) -> config.templateTaskStation2HasSign = value, config -> config.templateTaskStation2HasSign).add()
+            .append(new KeyedCodec<>("TemplateTaskStation3Name", Codec.STRING), (config, value) -> config.templateTaskStation3Name = value, config -> config.templateTaskStation3Name).add()
+            .append(new KeyedCodec<>("TemplateTaskStation3X", Codec.DOUBLE), (config, value) -> config.templateTaskStation3X = value, config -> config.templateTaskStation3X).add()
+            .append(new KeyedCodec<>("TemplateTaskStation3Y", Codec.DOUBLE), (config, value) -> config.templateTaskStation3Y = value, config -> config.templateTaskStation3Y).add()
+            .append(new KeyedCodec<>("TemplateTaskStation3Z", Codec.DOUBLE), (config, value) -> config.templateTaskStation3Z = value, config -> config.templateTaskStation3Z).add()
+            .append(new KeyedCodec<>("TemplateTaskStation3HasSign", Codec.BOOLEAN), (config, value) -> config.templateTaskStation3HasSign = value, config -> config.templateTaskStation3HasSign).add()
+            .append(new KeyedCodec<>("TemplateTaskStation4Name", Codec.STRING), (config, value) -> config.templateTaskStation4Name = value, config -> config.templateTaskStation4Name).add()
+            .append(new KeyedCodec<>("TemplateTaskStation4X", Codec.DOUBLE), (config, value) -> config.templateTaskStation4X = value, config -> config.templateTaskStation4X).add()
+            .append(new KeyedCodec<>("TemplateTaskStation4Y", Codec.DOUBLE), (config, value) -> config.templateTaskStation4Y = value, config -> config.templateTaskStation4Y).add()
+            .append(new KeyedCodec<>("TemplateTaskStation4Z", Codec.DOUBLE), (config, value) -> config.templateTaskStation4Z = value, config -> config.templateTaskStation4Z).add()
+            .append(new KeyedCodec<>("TemplateTaskStation4HasSign", Codec.BOOLEAN), (config, value) -> config.templateTaskStation4HasSign = value, config -> config.templateTaskStation4HasSign).add()
+            .append(new KeyedCodec<>("TemplateTaskStation5Name", Codec.STRING), (config, value) -> config.templateTaskStation5Name = value, config -> config.templateTaskStation5Name).add()
+            .append(new KeyedCodec<>("TemplateTaskStation5X", Codec.DOUBLE), (config, value) -> config.templateTaskStation5X = value, config -> config.templateTaskStation5X).add()
+            .append(new KeyedCodec<>("TemplateTaskStation5Y", Codec.DOUBLE), (config, value) -> config.templateTaskStation5Y = value, config -> config.templateTaskStation5Y).add()
+            .append(new KeyedCodec<>("TemplateTaskStation5Z", Codec.DOUBLE), (config, value) -> config.templateTaskStation5Z = value, config -> config.templateTaskStation5Z).add()
+            .append(new KeyedCodec<>("TemplateTaskStation5HasSign", Codec.BOOLEAN), (config, value) -> config.templateTaskStation5HasSign = value, config -> config.templateTaskStation5HasSign).add()
+            .append(new KeyedCodec<>("TemplateTaskStation6Name", Codec.STRING), (config, value) -> config.templateTaskStation6Name = value, config -> config.templateTaskStation6Name).add()
+            .append(new KeyedCodec<>("TemplateTaskStation6X", Codec.DOUBLE), (config, value) -> config.templateTaskStation6X = value, config -> config.templateTaskStation6X).add()
+            .append(new KeyedCodec<>("TemplateTaskStation6Y", Codec.DOUBLE), (config, value) -> config.templateTaskStation6Y = value, config -> config.templateTaskStation6Y).add()
+            .append(new KeyedCodec<>("TemplateTaskStation6Z", Codec.DOUBLE), (config, value) -> config.templateTaskStation6Z = value, config -> config.templateTaskStation6Z).add()
+            .append(new KeyedCodec<>("TemplateTaskStation6HasSign", Codec.BOOLEAN), (config, value) -> config.templateTaskStation6HasSign = value, config -> config.templateTaskStation6HasSign).add()
+            .append(new KeyedCodec<>("TemplatePenX", Codec.DOUBLE), (config, value) -> config.templatePenX = value, config -> config.templatePenX).add()
+            .append(new KeyedCodec<>("TemplatePenY", Codec.DOUBLE), (config, value) -> config.templatePenY = value, config -> config.templatePenY).add()
+            .append(new KeyedCodec<>("TemplatePenZ", Codec.DOUBLE), (config, value) -> config.templatePenZ = value, config -> config.templatePenZ).add()
+            .append(new KeyedCodec<>("TemplatePenSet", Codec.BOOLEAN), (config, value) -> config.templatePenSet = value, config -> config.templatePenSet).add()
+            .append(new KeyedCodec<>("TemplatePenGateYawDegrees", Codec.INTEGER), (config, value) -> config.templatePenGateYawDegrees = value, config -> config.templatePenGateYawDegrees).add()
+            .append(new KeyedCodec<>("TemplatePenInteriorSide", Codec.INTEGER), (config, value) -> config.templatePenInteriorSide = value, config -> config.templatePenInteriorSide).add()
+            .append(new KeyedCodec<>("TemplatePenHasGateBlock", Codec.BOOLEAN), (config, value) -> config.templatePenHasGateBlock = value, config -> config.templatePenHasGateBlock).add()
+            .append(new KeyedCodec<>("TemplatePenGateDouble", Codec.BOOLEAN), (config, value) -> config.templatePenGateDouble = value, config -> config.templatePenGateDouble).add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelAX", Codec.INTEGER), (config, value) -> config.templatePenGatePanelAX = value, config -> config.templatePenGatePanelAX).add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelAY", Codec.INTEGER), (config, value) -> config.templatePenGatePanelAY = value, config -> config.templatePenGatePanelAY).add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelAZ", Codec.INTEGER), (config, value) -> config.templatePenGatePanelAZ = value, config -> config.templatePenGatePanelAZ).add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelBX", Codec.INTEGER), (config, value) -> config.templatePenGatePanelBX = value, config -> config.templatePenGatePanelBX).add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelBY", Codec.INTEGER), (config, value) -> config.templatePenGatePanelBY = value, config -> config.templatePenGatePanelBY).add()
+            .append(new KeyedCodec<>("TemplatePenGatePanelBZ", Codec.INTEGER), (config, value) -> config.templatePenGatePanelBZ = value, config -> config.templatePenGatePanelBZ).add()
+            .append(new KeyedCodec<>("TemplatePenGateMirrored", Codec.BOOLEAN), (config, value) -> config.templatePenGateMirrored = value, config -> config.templatePenGateMirrored).add()
+            .build();
+    public void copyInstanceFrom(GameConfig other) {
+        this.farmTemplateName = other.farmTemplateName;
+        this.instanceArrivalX = other.instanceArrivalX;
+        this.instanceArrivalY = other.instanceArrivalY;
+        this.instanceArrivalZ = other.instanceArrivalZ;
+        this.instanceArrivalSet = other.instanceArrivalSet;
+        this.templateAnimalSpawnX = other.templateAnimalSpawnX;
+        this.templateAnimalSpawnY = other.templateAnimalSpawnY;
+        this.templateAnimalSpawnZ = other.templateAnimalSpawnZ;
+        this.templateAnimalSpawnSet = other.templateAnimalSpawnSet;
+        this.templateFarmerSpawnX = other.templateFarmerSpawnX;
+        this.templateFarmerSpawnY = other.templateFarmerSpawnY;
+        this.templateFarmerSpawnZ = other.templateFarmerSpawnZ;
+        this.templateFarmerSpawnSet = other.templateFarmerSpawnSet;
+        this.templateTaskStation1Name = other.templateTaskStation1Name;
+        this.templateTaskStation1X = other.templateTaskStation1X;
+        this.templateTaskStation1Y = other.templateTaskStation1Y;
+        this.templateTaskStation1Z = other.templateTaskStation1Z;
+        this.templateTaskStation1HasSign = other.templateTaskStation1HasSign;
+        this.templateTaskStation2Name = other.templateTaskStation2Name;
+        this.templateTaskStation2X = other.templateTaskStation2X;
+        this.templateTaskStation2Y = other.templateTaskStation2Y;
+        this.templateTaskStation2Z = other.templateTaskStation2Z;
+        this.templateTaskStation2HasSign = other.templateTaskStation2HasSign;
+        this.templateTaskStation3Name = other.templateTaskStation3Name;
+        this.templateTaskStation3X = other.templateTaskStation3X;
+        this.templateTaskStation3Y = other.templateTaskStation3Y;
+        this.templateTaskStation3Z = other.templateTaskStation3Z;
+        this.templateTaskStation3HasSign = other.templateTaskStation3HasSign;
+        this.templateTaskStation4Name = other.templateTaskStation4Name;
+        this.templateTaskStation4X = other.templateTaskStation4X;
+        this.templateTaskStation4Y = other.templateTaskStation4Y;
+        this.templateTaskStation4Z = other.templateTaskStation4Z;
+        this.templateTaskStation4HasSign = other.templateTaskStation4HasSign;
+        this.templateTaskStation5Name = other.templateTaskStation5Name;
+        this.templateTaskStation5X = other.templateTaskStation5X;
+        this.templateTaskStation5Y = other.templateTaskStation5Y;
+        this.templateTaskStation5Z = other.templateTaskStation5Z;
+        this.templateTaskStation5HasSign = other.templateTaskStation5HasSign;
+        this.templateTaskStation6Name = other.templateTaskStation6Name;
+        this.templateTaskStation6X = other.templateTaskStation6X;
+        this.templateTaskStation6Y = other.templateTaskStation6Y;
+        this.templateTaskStation6Z = other.templateTaskStation6Z;
+        this.templateTaskStation6HasSign = other.templateTaskStation6HasSign;
+        this.templatePenX = other.templatePenX;
+        this.templatePenY = other.templatePenY;
+        this.templatePenZ = other.templatePenZ;
+        this.templatePenSet = other.templatePenSet;
+        this.templatePenGateYawDegrees = other.templatePenGateYawDegrees;
+        this.templatePenInteriorSide = other.templatePenInteriorSide;
+        this.templatePenHasGateBlock = other.templatePenHasGateBlock;
+        this.templatePenGateDouble = other.templatePenGateDouble;
+        this.templatePenGatePanelAX = other.templatePenGatePanelAX;
+        this.templatePenGatePanelAY = other.templatePenGatePanelAY;
+        this.templatePenGatePanelAZ = other.templatePenGatePanelAZ;
+        this.templatePenGatePanelBX = other.templatePenGatePanelBX;
+        this.templatePenGatePanelBY = other.templatePenGatePanelBY;
+        this.templatePenGatePanelBZ = other.templatePenGatePanelBZ;
+        this.templatePenGateMirrored = other.templatePenGateMirrored;
+    }
+    public static final BuilderCodec<GameConfig> TESTING_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
+            .append(new KeyedCodec<>("DummyModelAsset", Codec.STRING), (config, value) -> config.dummyModelAsset = value, config -> config.dummyModelAsset).add()
+            .append(new KeyedCodec<>("DummyAnimalModelAsset", Codec.STRING), (config, value) -> config.dummyAnimalModelAsset = value, config -> config.dummyAnimalModelAsset).add()
+            .append(new KeyedCodec<>("DummyFarmerModelAsset", Codec.STRING), (config, value) -> config.dummyFarmerModelAsset = value, config -> config.dummyFarmerModelAsset).add()
+            .append(new KeyedCodec<>("DummyWanderRadius", Codec.DOUBLE), (config, value) -> config.dummyWanderRadius = value, config -> config.dummyWanderRadius).add()
+            .build();
+    public void copyTestingFrom(GameConfig other) {
+        this.dummyModelAsset = other.dummyModelAsset;
+        this.dummyAnimalModelAsset = other.dummyAnimalModelAsset;
+        this.dummyFarmerModelAsset = other.dummyFarmerModelAsset;
+        this.dummyWanderRadius = other.dummyWanderRadius;
+    }
 
     // How long a match lasts, in minutes.
     // From config.yml: timer_minutes. Default: 10. Locked in the plan.
@@ -1236,43 +1603,24 @@ public final class GameConfig {
     // It failed live 2026-12-13 and must never reactivate.
     public boolean instanceCameraLockedPrime = false;
 
-    // Camera mode for the instance spike: "proven" (default,
-    // unlocked prime), "vtrack" (proven + V-tracked restore),
-    // diagnostics "relock"/"morphfirst"/"lockmorph", and
-    // "custom"/"delayed" which FAILED live 2026-12-14 and are
-    // comparison-only. Set in game with
-    // /haywireinstance camera --mode=proven (etc.); unknown
-    // values fall back to proven. Spike only — normal matches
-    // always use the proven sequence. See InstanceCameraMode.
+    // Retired camera-mode/join-override keys, kept only so an
+    // old config.json migrates without error. Never read.
     public String instanceCameraMode = "proven";
     public boolean instanceCameraModeMigrated = false;
-
-    public InstanceCameraMode instanceCameraMode() {
-        return InstanceCameraMode.parse(instanceCameraMode);
-    }
-
-    // Join camera override (vtrackjoin candidate): forced
-    // view on a fresh lobby join so V-tracking starts known.
-    // Default first person; set JoinCameraView to "third" in
-    // config.json to force third instead (Alayna may change
-    // her mind). Enabled only via --mode=vtrackjoin.
     public boolean joinCameraOverrideEnabled = false;
     public String joinCameraView = "first";
+    // Lobby return camera: "third" (default) or "first".
+    // Applied unlocked to everyone returning to lobby.
+    public String lobbyReturnCameraView = "third";
 
-    public boolean joinCameraThirdPerson() {
-        return joinCameraView != null
-                && joinCameraView.trim().equalsIgnoreCase("third");
+    // True unless LobbyReturnCameraView is exactly "first"
+    // (any typo falls back to third, the chosen default).
+    public boolean lobbyReturnThirdPerson() {
+        return lobbyReturnCameraView == null
+                || !lobbyReturnCameraView.trim().equalsIgnoreCase("first");
     }
-
-    public String joinCameraViewName() {
-        return joinCameraThirdPerson() ? "third" : "first";
-    }
-
-    // Both gates must agree: a hand-edited flag alone never
-    // forces cameras in proven/normal play.
-    public boolean joinCameraOverrideActive() {
-        return joinCameraOverrideEnabled
-                && instanceCameraMode().usesJoinOverride();
+    public String lobbyReturnCameraViewName() {
+        return lobbyReturnThirdPerson() ? "third" : "first";
     }
 
     // TEMPLATE farm layout (Slice 1): written only by setup in
@@ -1918,17 +2266,9 @@ public final class GameConfig {
     }
 
     public void clampToSaneRanges() {
-        if (!instanceCameraModeMigrated) {
-            // Modes A/B anchored targeting live (2026-12-14):
-            // never silently start the spike in one again.
-            if (instanceCameraMode().failedLive()) {
-                instanceCameraMode = InstanceCameraMode.PROVEN.configValue();
-            }
-            instanceCameraModeMigrated = true;
-        }
-        // Normalise the join view: anything but "third" is
-        // first person, so a typo can never force a surprise.
-        joinCameraView = joinCameraViewName();
+        // Normalise lobby return view: only exact "first"
+        // means first; anything else (incl. typos) is third.
+        lobbyReturnCameraView = lobbyReturnCameraViewName();
         if (!penSet && penHasGateBlock && (penX != 0.0 || penY != 0.0 || penZ != 0.0)) {
             penSet = true;
         }

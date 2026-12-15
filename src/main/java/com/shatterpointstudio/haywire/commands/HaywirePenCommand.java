@@ -1,5 +1,7 @@
 package com.shatterpointstudio.haywire.commands;
 
+import com.shatterpointstudio.haywire.config.GameConfigStore;
+
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
 import com.hypixel.hytale.server.core.command.system.arguments.system.DefaultArg;
@@ -7,7 +9,6 @@ import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.command.system.basecommands.AbstractPlayerCommand;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.util.Config;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.shatterpointstudio.haywire.config.GameConfig;
@@ -78,14 +79,14 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 public class HaywirePenCommand extends AbstractPlayerCommand {
 
     private final HaywireGame game;
-    private final Config<GameConfig> gameConfigFile;
+    private final GameConfigStore gameConfigFile;
 
     private final RequiredArg<String> actionArg =
             withRequiredArg("action", "gate, set, where, flip or testpen", ArgTypes.STRING);
     private final DefaultArg<String> dummyArg =
             withDefaultArg("dummy", "dummy animal id to pen (for testpen)", ArgTypes.STRING, "", "");
 
-    public HaywirePenCommand(HaywireGame game, Config<GameConfig> gameConfigFile) {
+    public HaywirePenCommand(HaywireGame game, GameConfigStore gameConfigFile) {
         // The command name is "haywirepen" and the second string
         // is its description, shown in Hytale's help.
         super("haywirepen", "Haywire setup: set the coop (pen) or show where it is, plus a test pen action (operator only).");
@@ -214,7 +215,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         }
         gameConfigFile.save();
         CommandReplies.reply(context, "Haywire: " + (template ? "TEMPLATE" : "LEGACY")
-                + " coop set to " + formatPosition(position) + " — saved to config.json."
+                + " coop set to " + formatPosition(position) + " — saved to match/instance.json."
                 + (template ? " Legacy coop untouched." : " The farmer can now pen animals there."));
     }
 
