@@ -2307,7 +2307,13 @@ public final class WorldBridge implements MatchListener {
         if (game.getState() != GameState.LOBBY) {
             return;
         }
-        World world = stationMarkerWorld(playerId.toString());
+        // Lobby-state gate swing happens where the clicker is
+        // (template editor during setup) — there is no farm
+        // copy in the lobby any more.
+        PlayerRef clicker = playerRefOf(playerId.toString());
+        Universe universe = Universe.get();
+        World world = clicker == null || universe == null ? null
+                : universe.getWorld(clicker.getWorldUuid());
         if (penGate.isOpen()) {
             penGate.close(world, config);
         } else {
