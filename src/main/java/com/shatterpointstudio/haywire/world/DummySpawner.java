@@ -589,7 +589,7 @@ public final class DummySpawner {
     // must never move a body to the 0, 0, 0 placeholder, which is
     // what killed a real player in the live test on 2026-12-10.
     public static Vector3d moveTarget(GameConfig config, RolePreference role) {
-        return config.farmSpawnPosition(role == RolePreference.FARMER);
+        return config.templateFarmSpawnPosition(role == RolePreference.FARMER);
     }
 
     // Where a dummy's body was last put (see bodyPositions), or
@@ -623,12 +623,9 @@ public final class DummySpawner {
         }
         Vector3d target = new Vector3d(position);
         bodyPositions.put(dummyId, new Vector3d(target));
-        World targetWorld = body.world();
-        World namedWorld = WorldBridge.resolveFarmWorld(config, log);
-        if (namedWorld != null) {
-            targetWorld = namedWorld;
-        }
-        moveBodyNow(body, target, targetWorld, rotation == null ? new Rotation3f() : new Rotation3f(rotation));
+        // Bodies live in the farm copy during a match (spawned
+        // fresh there); moves stay in the body's own world.
+        moveBodyNow(body, target, body.world(), rotation == null ? new Rotation3f() : new Rotation3f(rotation));
     }
 
     // The actual Teleport-component move, on the body's world
@@ -666,88 +663,39 @@ public final class DummySpawner {
         });
     }
 
-    // Move every dummy body to its farm spawn when the match starts,
-    // so the bodies follow the same flow as real players (pad ->
-    // farm). Called by WorldBridge.onScrambleStarted.
-    //
-    // HOW THE MOVE WORKS — and why it changed (bug 2, live test):
-    // The first version changed the body's TransformComponent
-    // directly (transform.teleportPosition(spawn)). The bodies
-    // stayed visibly on their pads. The reason, verified against
-    // the real 0.8.0 JAR: the server's teleport system
-    // (TeleportSystems$MoveSystem) is a RefChangeSystem that only
-    // runs when a Teleport COMPONENT is added to an entity — just
-    // writing a new position into the TransformComponent does not
-    // run it, so clients are never told the body moved. So this
-    // version adds a Teleport component instead, exactly like a
-    // real player's teleport in WorldBridge: Teleport.createExact
-    // for a move inside the same world, or the Teleport(world,
-    // position, rotation) constructor when the farm is in a
-    // different world. Both forms were checked with javap against
-    // Server-0.8.0.jar. The live server is still the final check
-    // that the bodies visibly move — see docs/TESTING.md.
-    public void moveBodiesToFarmSpawn() {
-        if (bodies.isEmpty()) {
-            return;
-        }
-        for (Map.Entry<String, Body> entry : bodies.entrySet()) {
-            String dummyId = entry.getKey();
-            Body body = entry.getValue();
-            Vector3d spawn = moveTarget(config, body.role());
-            if (spawn == null) {
-                // This role's farm spawn has not been set yet: the
-                // body stays on its pad, and the log says why.
-                // Moving it to 0, 0, 0 would hide it underground,
-                // which is exactly what happened to the player.
-                log.accept("Haywire: test dummy " + dummyId + " stays on its pad — the farm spawn for "
-                        + (body.role() == RolePreference.FARMER ? "the farmer" : "animals")
-                        + " is not set yet. Set it with /haywirespawn set --role="
-                        + (body.role() == RolePreference.FARMER ? "farmer" : "animal") + " (operator only).");
-                continue;
-            }
-            // Legacy farm world, fail closed (Slice 1): if it
-            // cannot be resolved the body stays on its pad
-            // instead of teleporting inside the wrong world.
-            World targetWorld = WorldBridge.resolveFarmWorld(config, log);
-            if (targetWorld == null) {
-                log.accept("Haywire: test dummy " + dummyId + " stays on its pad — legacy farm "
-                        + "world not found (check FarmWorld in match.json).");
-                continue;
-            }
-            Vector3d finalSpawn = new Vector3d(spawn);
-            bodyPositions.put(dummyId, new Vector3d(finalSpawn));
-            // Pause 2-5 seconds (40-100 fast ticks) before the
-            // a moment instead of walking off the instant the
-            // match starts. Same length as the pause after
-            moveBodyNow(body, finalSpawn, targetWorld);
-            if (body.npc()) {
-                // The NPC walks around its leash point (the farm
-                // animal spawn) in the Wander state, like a
-                // regular mob. The leash lives on NPCComponent
-                // in 0.8.0; set it on the world thread, after
-                // the teleport above has been queued.
-                body.world().execute(() -> {
+    // Spawn FRESH dummy bodies inside the match farm copy at
+    // role spawns (legacy deleted 2026-12-14: lobby pad bodies
+    // are cleared, never cross-world moved — a stale body world
+    // record would break carry/pen moves). NPC chickens wander
+    // around the animal spawn leash.
+    public void spawnBodiesInInstance(World copy, String farmerId,
+                                      java.util.List<String> animalIds,
+                                      java.util.List<String> dummyIds) {
+        clearAll();
+        if (copy == null || dummyIds == null || dummyIds.isEmpty()) return;
+        int generation = spawnGeneration;
+        copy.execute(() -> {
+            if (generation != spawnGeneration) return;
+            for (String dummyId : dummyIds) {
+                boolean farmer = dummyId.equals(farmerId);
+                RolePreference role = farmer ? RolePreference.FARMER : RolePreference.ANIMAL;
+                Vector3d spawn = moveTarget(config, role);
+                if (spawn == null) {
+                    log.accept("Haywire: dummy " + dummyId + " has no body — farm spawn not set.");
+                    continue;
+                }
+                spawnNow(dummyId, role, copy, new Vector3d(spawn));
+                if (!farmer && bodies.containsKey(dummyId) && bodies.get(dummyId).npc()) {
+                    Body body = bodies.get(dummyId);
                     try {
-                        Ref<EntityStore> ref = body.ref();
-                        if (ref == null || !ref.isValid()) {
-                            return;
-                        }
-                        NPCComponent npc = ref.getStore().getComponent(
-                                ref, NPCComponent.getComponentType());
-                        if (npc != null) {
-                            npc.setLeashPoint(new Vector3d(finalSpawn));
-                        }
-                    } catch (RuntimeException ignored) {
-                        // WanderInCircle still walks around its
-                        // spawn point without a leash update.
-                    }
-                });
-                setBodyState(dummyId, STATE_WANDER);
+                        NPCComponent npc = body.ref().getStore().getComponent(
+                                body.ref(), NPCComponent.getComponentType());
+                        if (npc != null) npc.setLeashPoint(new Vector3d(spawn));
+                    } catch (RuntimeException ignored) { }
+                    setBodyState(dummyId, STATE_WANDER);
+                }
             }
-            log.accept("Haywire: moving test dummy " + dummyId + " to the farm spawn ("
-                    + Math.round(finalSpawn.x() * 10.0) / 10.0 + ", "
-                    + Math.round(finalSpawn.y() * 10.0) / 10.0 + ", "
-                    + Math.round(finalSpawn.z() * 10.0) / 10.0 + ") via Teleport.");
-        }
+            log.accept("Haywire: dummy bodies spawned fresh in farm copy '" + copy.getName() + "'.");
+        });
     }
 }

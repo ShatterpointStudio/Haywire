@@ -115,11 +115,11 @@ public final class PenGate {
         // cell every match and logged "pen gate cell holds
         // nothing" (Alayna's log, 2026-12-11).
         if (world == null || config == null || !config.isPenSet()
-                || !config.penHasGateBlock) {
+                || !config.templatePenHasGateBlock) {
             log.accept("Haywire: pen gate " + (wantOpen ? "open" : "close")
                     + " skipped (world=" + (world != null)
                     + ", penSet=" + (config != null && config.isPenSet())
-                    + ", gateBlock=" + (config != null && config.penHasGateBlock) + ").");
+                    + ", gateBlock=" + (config != null && config.templatePenHasGateBlock) + ").");
             return;
         }
         // DOUBLE GATE (2026-12-12): swing BOTH panels
@@ -136,7 +136,7 @@ public final class PenGate {
         java.util.List<int[]> panelCells = config.penGatePanelCells();
         for (int panel = 0; panel < panelCells.size(); panel++) {
             int[] cell = panelCells.get(panel);
-            boolean mirroredPanel = config.penGateDouble && config.penGateMirrored && panel == 1;
+            boolean mirroredPanel = config.templatePenGateDouble && config.templatePenGateMirrored && panel == 1;
             int blockX = cell[0];
             int blockY = cell[1];
             int blockZ = cell[2];

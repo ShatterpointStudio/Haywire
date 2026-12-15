@@ -229,19 +229,18 @@ flat world file you swapped in) is never overridden.
 
 **Which world setup belongs where (wrong-world guards):**
 
-- Lobby world (`LobbyPadWorld`, default `default`): pads
+- Lobby world (`LobbyPadWorld`, default `lobby`): pads
   (`/haywirepad set --role=animal|farmer`), lobby return
   (`/haywirelobby set`, not on a pad), test dummies
   (`/haywiredummy add --role=animal --count=3`).
 - Farm setup — spawns (`/haywirespawn set --role=animal|farmer`), task
   signs (`/haywiretask sign`, then place; or
   `/haywiretask add --name=rusty_barn_latch`, underscores, no spaces),
-  pen gate (`/haywirepen gate`, then place) — works in **two** places,
-  writing **two separate layouts**: in the lobby world it writes the
-  LEGACY layout the current match runs on; in the template edit world
-  it writes the TEMPLATE layout for instance matches. Building the new
-  farm can never clobber the working game. In a live instance copy or
-  any other world, setup refuses and says where you are.
+  pen gate (`/haywirepen gate`, then place) — works **only** in the
+  template edit world (`/haywireinstance edit`). The legacy
+  same-world farm is deleted: every match spawns a fresh copy of
+  the template and uses this layout. In the lobby, a live copy, or
+  any other world, farm setup refuses and says where you are.
 - `/haywireinstance edit` only from the lobby; `setarrival` only in the
   template edit world; `start` only from the lobby.
 - Camera is final (no modes): transfer in queued view, morph,
@@ -251,7 +250,7 @@ flat world file you swapped in) is never overridden.
 
 **The edit-world lock:** while the template edit world is loaded it holds
 the template database lock (`db/LOCK`), and copying the template fails
-on Windows. `/haywireinstance start` now unloads the empty edit world
+on Windows. Match start (and `/haywireinstance start`) unloads the empty edit world
 itself first; if someone is inside it, start refuses with a clear
 message instead of a stack trace. If you ever see the LOCK error anyway:
 restart the server, do not enter edit, then start from the lobby.

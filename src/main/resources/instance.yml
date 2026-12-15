@@ -16,8 +16,7 @@
 # launcher assets"): /instances edit new HaywireFarm --pack=ShatterpointStudio:HaywireMaps
 # then set WorldGen to Flat in instance.bson (SETUP.md Step 6c) and build in
 # it with /haywireinstance edit. Farm setup in the template edit world writes
-# the separate Template* layout below; setup in the lobby writes the legacy
-# layout the current match runs on.
+# the Template* farm layout below; farm setup only works in the template editor
 # Default: "HaywireFarm"
 farm_template_name: "HaywireFarm"
 
@@ -34,38 +33,11 @@ instance_arrival_z: 0
 # Default: false
 instance_arrival_set: false
 
-# Retired locked-prime experiment. It failed live (targeting anchored at
-# the wrong spot even across a world transfer) and is IGNORED now: any
-# saved true is read as false and saved back false. Never re-enable.
-# Default: false
-instance_camera_locked_prime: false
-
-# Camera mode for the instance test only (not normal matches):
-# "proven"     = unlocked prime in the lobby, first-person return.
-# "vtrack"     = proven, but return restores your V-tracked view.
-# "vtrackjoin" = candidate system: join override (below) +
-#                automated unlock-then-lock entry + V-tracked
-#                restore. Selecting it enables the join
-#                override; any other mode disables it.
-# "unlocklockauto" = candidate: transfer, morph, unlocked third,
-#                settle, auto-lock (targeting proven live 2026-12-14).
-# "returnpref-*" = same entry, return camera packet varies
-#                (noreset/customafter/unlockafter/custombefore/
-#                firstafter) — spawn-preference reapply spike.
-# "lobbylock" / "unlockthenlock" / "lockaftermove" / "readygated" /
-# "gamemode" = deep-dive native-fix spikes (2026-12-14).
-# "relock" / "morphfirst" / "lockmorph" = diagnostics.
-# "custom" / "delayed" FAILED live 2026-12-14 (anchored outlines);
-# comparison only. A saved custom/delayed migrates to proven once.
-# Set in game: /haywireinstance camera --mode=proven (etc.)
-# Default: "proven"
-instance_camera_mode: "proven"
-instance_camera_mode_migrated: false
-
 # TEMPLATE farm layout: written ONLY by setup inside the template edit world
 # (/haywirespawn set, /haywiretask sign/add, /haywirepen gate/set there).
-# Mirrors the legacy layout; building the new farm never clobbers the
-# working game. Same "only counts once set" rules.
+# The only farm layout; every match copy uses it.
+# Same "only counts once set" rules: unset spawns/stations/coop
+# block match start with a plain explanation (requeue, then unqueue).
 # Defaults: 0 / false / ""
 template_animal_spawn_x: 0
 template_animal_spawn_y: 0

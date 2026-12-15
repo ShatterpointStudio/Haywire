@@ -168,26 +168,25 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                     config.templatePenGateYawDegrees = yawDegrees;
                     config.templatePenInteriorSide = interiorSide;
                 } else {
-                    config.penGateDouble = true;
-                    config.penGateMirrored = true;
-                    config.penGatePanelAX = target.x();
-                    config.penGatePanelAY = target.y();
-                    config.penGatePanelAZ = target.z();
-                    config.penGatePanelBX = panelBX;
-                    config.penGatePanelBY = target.y();
-                    config.penGatePanelBZ = panelBZ;
+                    config.templatePenGateDouble = true;
+                    config.templatePenGateMirrored = true;
+                    config.templatePenGatePanelAX = target.x();
+                    config.templatePenGatePanelAY = target.y();
+                    config.templatePenGatePanelAZ = target.z();
+                    config.templatePenGatePanelBX = panelBX;
+                    config.templatePenGatePanelBY = target.y();
+                    config.templatePenGatePanelBZ = panelBZ;
                     // Coop point = centre between the panels.
-                    config.penX = centreX;
-                    config.penY = y;
-                    config.penZ = centreZ;
-                    config.penSet = true;
-                    config.penHasGateBlock = true;
+                    config.templatePenX = centreX;
+                    config.templatePenY = y;
+                    config.templatePenZ = centreZ;
+                    config.templatePenSet = true;
+                    config.templatePenHasGateBlock = true;
                     // Interior = side OPPOSITE where the placer
                     // stood (place from outside). /haywirepen
                     // flip swaps it if that was wrong.
-                    config.penGateYawDegrees = yawDegrees;
-                    config.penInteriorSide = interiorSide;
-                    config.farmWorld = world.getName();
+                    config.templatePenGateYawDegrees = yawDegrees;
+                    config.templatePenInteriorSide = interiorSide;
                 }
                 placeSecondPanel(world, panelBX, target.y(), panelBZ, event.getRotation(), yawDegrees);
                 gameConfigFile.save().whenComplete((ignored, error) -> {
@@ -196,7 +195,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                     }
                 });
                 tell(player, "Haywire: DOUBLE pen gate placed in the "
-                        + (template ? "TEMPLATE" : "LEGACY") + " layout — panels at ("
+                        + "FARM" + " layout — panels at ("
                         + target.x() + ", " + target.y() + ", " + target.z() + ") and ("
                         + panelBX + ", " + target.y() + ", " + panelBZ + "), coop centre ("
                         + centreX + ", " + y + ", " + centreZ + ") saved. "
@@ -205,7 +204,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                         + "pathway, and shut when a chicken is penned. "
                         + "The coop interior is behind the gate from where you stood; "
                         + "if that is the wrong side, run /haywirepen flip.");
-                log.accept("Haywire: double pen gate placed (" + (template ? "TEMPLATE" : "LEGACY")
+                log.accept("Haywire: double pen gate placed (" + "FARM"
                         + " layout) by " + (player == null ? "?" : player.getUsername())
                         + " — panels (" + target.x() + "," + target.y() + "," + target.z()
                         + ") + (" + panelBX + "," + target.y() + "," + panelBZ
@@ -222,19 +221,19 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
             int variantSlot = SetupItems.taskSignSlot(itemId);
             int slot = variantSlot > 0 ? variantSlot
                     : template ? config.firstEmptyTemplateTaskStationSlot()
-                            : config.firstEmptyTaskStationSlot();
+                            : config.firstEmptyTemplateTaskStationSlot();
             if (slot < 0) {
                 event.setCancelled(true);
-                tell(player, "Haywire: all 6 " + (template ? "TEMPLATE" : "LEGACY")
+                tell(player, "Haywire: all 6 " + "FARM"
                         + " task station slots are full — that sign was not placed. "
                         + "Use /haywiretask clear in this world to start over.");
                 return;
             }
             boolean slotTaken = template ? config.isTemplateTaskStationSet(slot)
-                    : config.isTaskStationSet(slot);
+                    : config.isTemplateTaskStationSet(slot);
             if (variantSlot > 0 && slotTaken) {
                 event.setCancelled(true);
-                tell(player, "Haywire: that sign belongs to " + (template ? "TEMPLATE" : "LEGACY")
+                tell(player, "Haywire: that sign belongs to " + "FARM"
                         + " station " + slot
                         + ", which is already registered — that sign was not placed. "
                         + "Run /haywiretask sign for the next free station's sign, "
@@ -245,9 +244,9 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                     Math.min(slot - 1, TaskManager.DEFAULT_NAMES.length - 1)];
             for (int other = 1; other <= TaskManager.MAX_STATIONS; other++) {
                 boolean set = template ? config.isTemplateTaskStationSet(other)
-                        : config.isTaskStationSet(other);
+                        : config.isTemplateTaskStationSet(other);
                 String otherName = template ? config.templateTaskStationName(other)
-                        : config.taskStationName(other);
+                        : config.templateTaskStationName(other);
                 if (set && otherName.equalsIgnoreCase(name)) {
                     name = name + " " + slot;
                     break;
@@ -257,22 +256,21 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                 config.setTemplateTaskStation(slot, name, x, y, z);
                 config.setTemplateTaskStationHasSign(slot, true);
             } else {
-                config.setTaskStation(slot, name, x, y, z);
-                config.setTaskStationHasSign(slot, true);
-                config.farmWorld = world.getName();
+                config.setTemplateTaskStation(slot, name, x, y, z);
+                config.setTemplateTaskStationHasSign(slot, true);
             }
             gameConfigFile.save().whenComplete((ignored, error) -> {
                     if (error != null) {
                         log.accept("Haywire: saving placed setup piece failed: " + error);
                     }
                 });
-            tell(player, "Haywire: task sign placed — " + (template ? "TEMPLATE" : "LEGACY")
+            tell(player, "Haywire: task sign placed — " + "FARM"
                     + " station " + slot + " \"" + name
                     + "\" registered at (" + x + ", " + y + ", " + z + ") and saved. "
                     + (template ? config.definedTemplateTaskStationCount()
-                            : config.definedTaskStationCount())
+                            : config.definedTemplateTaskStationCount())
                     + " station(s) defined there. Run /haywiretask sign again for the next sign.");
-            log.accept("Haywire: task sign placed (" + (template ? "TEMPLATE" : "LEGACY") + " layout) by "
+            log.accept("Haywire: task sign placed (" + "FARM" + " layout) by "
                     + (player == null ? "?" : player.getUsername())
                     + " — station " + slot + " \"" + name + "\" at (" + x + ", " + y + ", " + z + ").");
         } catch (RuntimeException error) {
@@ -353,7 +351,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
     }
 
     // Which side of the gate is the coop interior, as the
-    // sign GameConfig.penInteriorSide stores: the interior
+    // sign GameConfig.templatePenInteriorSide stores: the interior
     // direction is side * (sin(yaw), cos(yaw)) — the engine's
     // door-front convention (DoorBlockUtils.isInFrontOfDoor,
     // verified in the 0.8.1 JAR) — and the interior is the

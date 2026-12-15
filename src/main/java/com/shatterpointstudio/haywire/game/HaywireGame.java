@@ -101,6 +101,17 @@ public class HaywireGame {
     private boolean testMatch = false;
     private List<String> dummyIds = List.of();
 
+    // The live match session (see MatchSession), or null in the
+    // lobby. Generation guards every async/delayed callback.
+    private MatchSession session = null;
+    private long nextGeneration = 1;
+    private List<LobbyManager.LobbyEntry> pendingEntries = List.of();
+    private int consecutiveSpawnFailures = 0;
+    private int preparingSeconds = 0;
+
+    public synchronized MatchSession getSession() { return session; }
+    public synchronized int getConsecutiveSpawnFailures() { return consecutiveSpawnFailures; }
+
     // An optional listener for match moments (teleport, dummy
     // bodies). See MatchListener: the Hytale side (WorldBridge)
     // registers itself here, and this class calls it when the
@@ -263,6 +274,9 @@ public class HaywireGame {
             return;
         }
         state = GameState.LOBBY;
+        session = null;
+        pendingEntries = List.of();
+        preparingSeconds = 0;
         farmerId = null;
         animalIds = List.of();
         testMatch = false;
@@ -304,7 +318,14 @@ public class HaywireGame {
             case LOBBY -> {
                 LobbyManager.TickResult result = lobby.tickOneSecond();
                 if (result == LobbyManager.TickResult.COUNTDOWN_FINISHED) {
-                    startScramble();
+                    beginPreparing();
+                }
+            }
+            case PREPARING -> {
+                preparingSeconds++;
+                if (preparingSeconds > 60 && session != null) {
+                    prepareFailed(session.generation(),
+                            "spawning the farm copy timed out after 60 seconds");
                 }
             }
             case SCRAMBLE -> {
@@ -389,9 +410,13 @@ public class HaywireGame {
                 // assigns roles and clears the queue — the same
                 // order as a natural countdown finish.
                 lobby.finishCountdownNow();
-                log.accept("HaywireGame: lobby countdown skipped by operator (TEST) — starting the match.");
-                startScramble();
+                log.accept("HaywireGame: lobby countdown skipped by operator (TEST) — preparing the farm copy.");
+                beginPreparing();
                 return SkipResult.SKIPPED_COUNTDOWN;
+            }
+            case PREPARING -> {
+                log.accept("HaywireGame: skip ignored — the farm copy is still spawning.");
+                return SkipResult.NOTHING_TO_SKIP;
             }
             case SCRAMBLE -> {
                 log.accept("HaywireGame: scramble skipped by operator (TEST) — releasing the farmer.");
@@ -787,6 +812,7 @@ public class HaywireGame {
         }
         testMatch = false;
         dummyIds = List.of();
+        consecutiveSpawnFailures = 0;
         // TODO (end screen / points recap): show every player the
         // end screen with a recap of all points earned, plus the
         // small consolation for penned animals
@@ -805,19 +831,96 @@ public class HaywireGame {
         startLobby();
     }
 
-    // The lobby countdown finished: assign roles and start the
-    // scramble. Private, because only tickOneSecond() may trigger it.
-    private void startScramble() {
-        // Close the lobby first: from here on, nobody may join —
-        // not by pad, not by dummy command. (Bug 4 fix: joins
-        // used to keep working mid-match, so a second lobby could
-        // queue on top of a running match.)
+    // The lobby countdown finished: assign roles, snapshot the
+    // layout, and ask the world side to spawn a fresh farm copy.
+    // Nobody teleports until instanceReady() — a spawn failure
+    // requeues once, then unqueues (MatchSession policy).
+    private void beginPreparing() {
         lobby.setOpen(false);
+        pendingEntries = lobby.queuedEntries();
         LobbyManager.RoleAssignment assignment = lobby.assignRoles();
         farmerId = assignment.farmerId();
         animalIds = assignment.animalIds();
         testMatch = assignment.isTestMatch();
         dummyIds = assignment.dummyIds();
+        MatchSession.LayoutSnapshot layout = new MatchSession.LayoutSnapshot(
+                gameConfig.templateAnimalSpawnSet, gameConfig.templateFarmerSpawnSet,
+                gameConfig.definedTemplateTaskStationCount(),
+                gameConfig.taskStationsForAnimalCount(animalIds.size()),
+                gameConfig.isPenSet(), gameConfig.lobbyReturnSpawnSet);
+        session = new MatchSession(nextGeneration++, farmerId, animalIds, dummyIds, testMatch, layout);
+        state = GameState.PREPARING;
+        preparingSeconds = 0;
+        log.accept("HaywireGame: preparing match session " + session.generation()
+                + " — spawning a fresh farm copy from template '"
+                + gameConfig.farmTemplateName() + "' for " + animalIds.size() + " animal(s).");
+        boolean started = false;
+        if (matchListener != null) {
+            try {
+                started = matchListener.onPrepareMatch(session);
+            } catch (RuntimeException error) {
+                log.accept("HaywireGame: prepare hook failed: " + error);
+            }
+        }
+        if (!started && state == GameState.PREPARING) {
+            // No world side (harness) or it declined synchronously
+            // without reporting failure: proceed to scramble.
+            startScramble();
+        }
+    }
+
+    // World side: the farm copy is ready. Stale generations
+    // (an old match's late callback) are ignored.
+    public synchronized void instanceReady(long generation) {
+        if (state != GameState.PREPARING || session == null
+                || session.generation() != generation) {
+            log.accept("HaywireGame: ignoring stale instanceReady for generation " + generation + ".");
+            return;
+        }
+        consecutiveSpawnFailures = 0;
+        startScramble();
+    }
+
+    // World side: the farm copy could not be prepared.
+    public synchronized void prepareFailed(long generation, String reason) {
+        if (state != GameState.PREPARING || session == null
+                || session.generation() != generation) {
+            log.accept("HaywireGame: ignoring stale prepareFailed for generation " + generation + ".");
+            return;
+        }
+        consecutiveSpawnFailures++;
+        boolean requeue = MatchSession.failureAction(consecutiveSpawnFailures)
+                == MatchSession.FailureAction.REQUEUE;
+        List<String> realIds = pendingEntries.stream()
+                .filter(e -> !e.isDummy()).map(LobbyManager.LobbyEntry::playerId).toList();
+        log.accept("HaywireGame: farm copy preparation failed (" + reason + ") — "
+                + (requeue ? "requeueing everyone (first failure)."
+                           : "unqueuing everyone (second failure)."));
+        session = null;
+        farmerId = null;
+        animalIds = List.of();
+        testMatch = false;
+        dummyIds = List.of();
+        state = GameState.LOBBY;
+        if (requeue) {
+            lobby.restoreQueue(pendingEntries);
+        } else {
+            lobby.clear();
+            lobby.setOpen(true);
+            consecutiveSpawnFailures = 0;
+        }
+        pendingEntries = List.of();
+        if (matchListener != null) {
+            try {
+                matchListener.onPrepareFailed(reason, requeue, realIds);
+            } catch (RuntimeException error) {
+                log.accept("HaywireGame: prepare-failed hook failed: " + error);
+            }
+        }
+    }
+
+    // Farm copy ready (or no world side): start the scramble.
+    private void startScramble() {
         state = GameState.SCRAMBLE;
         stageSecondsRemaining = gameConfig.scrambleSeconds;
         // Tasks: decide which stations are live this match, from

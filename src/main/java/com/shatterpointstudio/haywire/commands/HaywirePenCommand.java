@@ -135,13 +135,9 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         // Alayna had placed the gate and got confirmation
         // (2026-12-11). Say what is true right now.
         GameConfig config = game.getGameConfig();
-        CommandReplies.reply(context, "LEGACY coop (lobby world, current match): "
-                + (config.penSet ? "SET at " + formatPosition(config.penX, config.penY, config.penZ)
-                        : "NOT SET — the farmer can grab animals but cannot pen them."));
-        CommandReplies.reply(context, "TEMPLATE coop ('" + config.farmTemplateName() + "' template): "
-                + (config.templatePenSet
-                        ? "SET at " + formatPosition(config.templatePenX, config.templatePenY, config.templatePenZ)
-                        : "NOT SET — place the gate in the template edit world."));
+        CommandReplies.reply(context, "Farm coop (template '" + config.farmTemplateName() + "'): "
+                + (config.templatePenSet ? "SET at " + formatPosition(config.templatePenX, config.templatePenY, config.templatePenZ)
+                        : "NOT SET — place the gate in the template editor (/haywireinstance edit)."));
     }
 
     // Give the pen gate (Alayna, 2026-12-11: "make a command
@@ -159,7 +155,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         }
         if (game.getState() != GameState.LOBBY) {
             CommandReplies.reply(context, "Haywire: the pen gate is setup only — "
-                    + "wait for the match to end, then place it in the lobby.");
+                    + "wait for the match to end, then place it in the template editor.");
             return;
         }
         String given = SetupItems.give(ref, store,
@@ -203,46 +199,46 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
             config.templatePenGateYawDegrees = -1;
             config.templatePenInteriorSide = 0;
         } else {
-            config.penX = position.x();
-            config.penY = position.y();
-            config.penZ = position.z();
-            config.penSet = true;
-            config.penHasGateBlock = false;
-            config.penGateDouble = false;
-            config.penGateMirrored = false;
-            config.penGateYawDegrees = -1;
-            config.penInteriorSide = 0;
+            config.templatePenX = position.x();
+            config.templatePenY = position.y();
+            config.templatePenZ = position.z();
+            config.templatePenSet = true;
+            config.templatePenHasGateBlock = false;
+            config.templatePenGateDouble = false;
+            config.templatePenGateMirrored = false;
+            config.templatePenGateYawDegrees = -1;
+            config.templatePenInteriorSide = 0;
         }
         gameConfigFile.save();
-        CommandReplies.reply(context, "Haywire: " + (template ? "TEMPLATE" : "LEGACY")
-                + " coop set to " + formatPosition(position) + " — saved to match/instance.json."
-                + (template ? " Legacy coop untouched." : " The farmer can now pen animals there."));
+        CommandReplies.reply(context, "Haywire: " + "FARM"
+                + " coop set to " + formatPosition(position) + " — saved to instance.json."
+                + " The farmer can now pen animals there.");
     }
 
     private void showPen(CommandContext context, World world) {
         GameConfig config = game.getGameConfig();
         CommandReplies.reply(context, "You are in '" + world.getName() + "' — "
                 + WorldIdentity.describe(WorldIdentity.of(world, config), config) + ".");
-        CommandReplies.reply(context, "Haywire coop — LEGACY layout (lobby world '"
-                + config.lobbyWorldName() + "', current match): "
-                + formatPosition(config.penX, config.penY, config.penZ)
-                + (config.penSet ? " — SET" : " — NOT SET (the farmer can grab but cannot pen)")
+        CommandReplies.reply(context, "Haywire coop — farm template '"
+                + config.farmTemplateName() + "': "
+                + formatPosition(config.templatePenX, config.templatePenY, config.templatePenZ)
+                + (config.templatePenSet ? " — SET" : " — NOT SET (the farmer can grab but cannot pen)")
                 + " (pen-arrival radius " + config.penRadius + " blocks, rescue aim range " + config.rescueRange + " blocks).");
         CommandReplies.reply(context, "  lobby state: " + game.getState()
                 + ". Set the coop with /haywirepen set, standing on open ground where the coop should be.");
         if (config.hasPenGateDirection()) {
             org.joml.Vector3d interior = config.penInteriorPosition(0);
-            CommandReplies.reply(context, "  pen gate: " + (config.penGateDouble
-                    ? "DOUBLE gate" + (config.penGateMirrored
+            CommandReplies.reply(context, "  pen gate: " + (config.templatePenGateDouble
+                    ? "DOUBLE gate" + (config.templatePenGateMirrored
                             ? " (mirrored panels, vanilla pairing)"
                             : " (legacy identical panels — re-place with /haywirepen gate for the mirrored double gate)")
-                            + ", panels (" + config.penGatePanelAX + "," + config.penGatePanelAY + "," + config.penGatePanelAZ
-                            + ") + (" + config.penGatePanelBX + "," + config.penGatePanelBY + "," + config.penGatePanelBZ + ")"
+                            + ", panels (" + config.templatePenGatePanelAX + "," + config.templatePenGatePanelAY + "," + config.templatePenGatePanelAZ
+                            + ") + (" + config.templatePenGatePanelBX + "," + config.templatePenGatePanelBY + "," + config.templatePenGatePanelBZ + ")"
                     : "single gate (legacy — re-place with /haywirepen gate for the double gate)")
-                    + ", yaw " + config.penGateYawDegrees
+                    + ", yaw " + config.templatePenGateYawDegrees
                     + " — penned animals sit inside at " + formatPosition(interior)
                     + ", and the gate stays open (walk-through) on rescue until a new chicken is penned. Wrong side? /haywirepen flip.");
-        } else if (config.penSet) {
+        } else if (config.templatePenSet) {
             CommandReplies.reply(context, "  pen gate: no placed gate known — penned animals go to the coop point "
                     + "itself and no gate opens. Place one with /haywirepen gate in the lobby.");
         }
@@ -278,16 +274,15 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
             }
             config.templatePenInteriorSide = -config.templatePenInteriorSide;
             gameConfigFile.save();
-            CommandReplies.reply(context, "Haywire: TEMPLATE pen interior flipped — saved. "
-                    + "Legacy coop untouched.");
+            CommandReplies.reply(context, "Haywire: farm pen interior flipped — saved.");
             return;
         }
-        if (!config.penHasGateBlock || config.penInteriorSide == 0) {
+        if (!config.templatePenHasGateBlock || config.templatePenInteriorSide == 0) {
             CommandReplies.reply(context, "Haywire: no placed pen gate to flip — "
                     + "place one first with /haywirepen gate in the lobby.");
             return;
         }
-        config.penInteriorSide = -config.penInteriorSide;
+        config.templatePenInteriorSide = -config.templatePenInteriorSide;
         gameConfigFile.save();
         org.joml.Vector3d interior = config.penInteriorPosition(0);
         CommandReplies.reply(context, "Haywire: pen interior flipped — penned animals will now sit at "

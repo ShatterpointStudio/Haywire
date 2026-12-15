@@ -18,15 +18,13 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 //
 // Every world Haywire meets is exactly one of these kinds:
 //   LOBBY          the persistent lobby world (config
-//                  LobbyPadWorld, default "default"): pads,
-//                  lobby return, dummies, and — until matches
-//                  move into instances — the LEGACY farm layout
-//                  the current match still runs on.
+//                  LobbyPadWorld, default "lobby"): pads,
+//                  lobby return, queue dummies. Farm setup
+//                  refuses here (legacy layout deleted).
 //   TEMPLATE_EDIT  the farm template open for building
 //                  (/haywireinstance edit). Farm setup here
-//                  writes the separate TEMPLATE layout, never
-//                  the legacy one, so building the new farm
-//                  cannot clobber the working game.
+//                  writes the farm layout every match copy
+//                  uses.
 //   LIVE_INSTANCE  a fresh copy of the template (the spike
 //                  copy today, match copies in Slice 3).
 //                  Setup NEVER registers here: the copy is
@@ -47,11 +45,9 @@ public final class WorldIdentity {
 
     public enum Kind { LOBBY, TEMPLATE_EDIT, LIVE_INSTANCE, OTHER }
 
-    // Which farm layout a setup action writes: the legacy
-    // layout the current match runs on (lobby world), the
-    // template layout being built for instance matches
-    // (template edit world), or none (refuse).
-    public enum Layout { LEGACY, TEMPLATE, NONE }
+    // Which farm layout a setup action writes: the template
+    // layout (template edit world only), or none (refuse).
+    public enum Layout { TEMPLATE, NONE }
 
     private WorldIdentity() {
         // Static helper only.
@@ -95,9 +91,8 @@ public final class WorldIdentity {
     // Which layout setup in this world writes.
     public static Layout layoutFor(Kind kind) {
         return switch (kind) {
-            case LOBBY -> Layout.LEGACY;
             case TEMPLATE_EDIT -> Layout.TEMPLATE;
-            case LIVE_INSTANCE, OTHER -> Layout.NONE;
+            case LOBBY, LIVE_INSTANCE, OTHER -> Layout.NONE;
         };
     }
 
@@ -126,20 +121,16 @@ public final class WorldIdentity {
                 + describe(kind, config) + ". Nothing was changed.";
     }
 
-    // Farm setup (spawns, task signs, pen gate) may run in the
-    // lobby (legacy layout, the match still runs there) or the
-    // template edit world (template layout). Anywhere else it
-    // refuses. Returns the layout to write, or NONE + the
-    // caller sends refusalForFarmSetup.
+    // Farm setup (spawns, task signs, pen gate) runs ONLY in
+    // the template edit world. Anywhere else it refuses.
     public static Layout farmLayout(World world, GameConfig config) {
         return layoutFor(of(world, config));
     }
 
     public static String refusalForFarmSetup(World world, GameConfig config, String action) {
         Kind kind = of(world, config);
-        return "Haywire: " + action + " only works in " + describe(Kind.LOBBY, config)
-                + " (legacy farm layout) or " + describe(Kind.TEMPLATE_EDIT, config)
-                + " (template layout, via /haywireinstance edit). You are in '"
+        return "Haywire: " + action + " only works in " + describe(Kind.TEMPLATE_EDIT, config)
+                + " (farm setup lives in the template — go there with /haywireinstance edit). You are in '"
                 + (world == null ? "?" : world.getName()) + "' — " + describe(kind, config)
                 + ". Nothing was changed.";
     }

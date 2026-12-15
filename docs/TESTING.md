@@ -15,6 +15,63 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: match into farm instance, legacy deleted (2026-12-14)
+
+Every match now spawns a **fresh copy** of the HaywireFarm template
+and runs there. Lobby world is `lobby` (`LobbyPadWorld` default;
+saved `default`/`Default Flat` migrate). No `FarmWorld`, no legacy
+layout. Farm setup only in the template editor
+(`/haywireinstance edit`); lobby farm setup refuses with directions.
+Spawn failure: first attempt requeues you with the reason, second
+unqueues you with the reason.
+
+Pull, `mvn package`, replace jar, restart. Copyable:
+
+1. **Boot + status:**
+   ```
+   /haywireinstance status
+   /haywirepad where
+   /haywirespawn where
+   /haywiretask list
+   /haywirepen where
+   ```
+   Template layout set, lobby world `lobby`, no match copy yet.
+   Farm setup in lobby must refuse:
+   ```
+   /haywirespawn set --role=animal
+   ```
+2. **Dummy match in instance:**
+   ```
+   /haywiredummy add --role=animal --count=3
+   ```
+   Step on animal pad, then:
+   ```
+   /haywireskip
+   ```
+   Wait for transfer into the farm copy (scramble). Dummy chickens
+   should be in the copy with you. Then:
+   ```
+   /haywireskip
+   ```
+   Targeting far from spawn, task sign right-click + F, grab/pen
+   if farmer, rescue hold at gate.
+3. **End + return + cleanup:**
+   ```
+   /haywireskip
+   ```
+   Land at lobby return in third person, V toggles. Status shows
+   no farm copy after a few seconds:
+   ```
+   /haywireinstance status
+   ```
+4. **Second match fresh:** repeat step 2; break a block in match 1
+   first — match 2 must have it back (fresh copy).
+5. **Failure path (optional):** rename template in `instance.json`
+   to a missing name, restart, queue + skip twice: first failure
+   requeues with reason, second unqueues with reason. Restore name.
+6. **Reconnect (needs care):** mid-match disconnect/reconnect —
+   you should rejoin the farm copy, re-morphed if animal.
+
 ## Retest: Hytale 0.8.2 + final camera + split config (2026-12-14)
 
 V-tracking/join forcing/camera modes are scrapped. Final camera:

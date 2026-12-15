@@ -41,9 +41,10 @@ import org.joml.Vector3d;
 //   - Live files are split by topic (lobby/match/tasks/camera/
 //     instance/testing.json) because live JSON comments were
 //     tested and rejected. Commented masters are the matching
-//     .yml files; docs/CONFIG.md explains migration from the
-//     old single config.json. CODEC below is legacy-migration
-//     only; section codecs further down are the live files.
+//     .yml files. Legacy same-world farm layout was deleted
+//     2026-12-14: matches run in a fresh farm-template copy,
+//     and the Template* layout in instance.json is the only
+//     farm layout.
 //   - The same pattern is used for ChickenConfig (chicken.json) and
 //     FarmerConfig (farmer.json).
 //
@@ -52,809 +53,14 @@ import org.joml.Vector3d;
 // the code can see every setting in one place.
 public final class GameConfig {
 
-    // The codec Hytale uses to load and save this config as JSON.
-    // Each .append() adds one setting: its JSON key, its type, a
-    // "setter" (how to put the loaded value into the field) and a
-    // "getter" (how to read the field back out when saving).
-    // .add() finishes one field; .build() finishes the whole codec.
-    // The field values below are the defaults Hytale uses when the
-    // JSON file does not exist yet — they match config.yml exactly.
-    public static final BuilderCodec<GameConfig> CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
-            .append(new KeyedCodec<>("TimerMinutes", Codec.INTEGER),
-                    (config, value) -> config.timerMinutes = value,
-                    config -> config.timerMinutes)
-            .add()
-            .append(new KeyedCodec<>("MinAnimals", Codec.INTEGER),
-                    (config, value) -> config.minAnimals = value,
-                    config -> config.minAnimals)
-            .add()
-            .append(new KeyedCodec<>("MaxAnimals", Codec.INTEGER),
-                    (config, value) -> config.maxAnimals = value,
-                    config -> config.maxAnimals)
-            .add()
-            .append(new KeyedCodec<>("ScrambleSeconds", Codec.INTEGER),
-                    (config, value) -> config.scrambleSeconds = value,
-                    config -> config.scrambleSeconds)
-            .add()
-            .append(new KeyedCodec<>("RescueHoldSeconds", Codec.INTEGER),
-                    (config, value) -> config.rescueHoldSeconds = value,
-                    config -> config.rescueHoldSeconds)
-            .add()
-            .append(new KeyedCodec<>("LobbyCountdownSeconds", Codec.INTEGER),
-                    (config, value) -> config.lobbyCountdownSeconds = value,
-                    config -> config.lobbyCountdownSeconds)
-            .add()
-            .append(new KeyedCodec<>("LobbyCountdownFullSeconds", Codec.INTEGER),
-                    (config, value) -> config.lobbyCountdownFullSeconds = value,
-                    config -> config.lobbyCountdownFullSeconds)
-            .add()
-            .append(new KeyedCodec<>("TaskStations3To4Animals", Codec.INTEGER),
-                    (config, value) -> config.taskStations3To4Animals = value,
-                    config -> config.taskStations3To4Animals)
-            .add()
-            .append(new KeyedCodec<>("TasksNeeded3To4Animals", Codec.INTEGER),
-                    (config, value) -> config.tasksNeeded3To4Animals = value,
-                    config -> config.tasksNeeded3To4Animals)
-            .add()
-            .append(new KeyedCodec<>("TaskStations5To6Animals", Codec.INTEGER),
-                    (config, value) -> config.taskStations5To6Animals = value,
-                    config -> config.taskStations5To6Animals)
-            .add()
-            .append(new KeyedCodec<>("TasksNeeded5To6Animals", Codec.INTEGER),
-                    (config, value) -> config.tasksNeeded5To6Animals = value,
-                    config -> config.tasksNeeded5To6Animals)
-            .add()
-            .append(new KeyedCodec<>("TaskStations7To8Animals", Codec.INTEGER),
-                    (config, value) -> config.taskStations7To8Animals = value,
-                    config -> config.taskStations7To8Animals)
-            .add()
-            .append(new KeyedCodec<>("TasksNeeded7To8Animals", Codec.INTEGER),
-                    (config, value) -> config.tasksNeeded7To8Animals = value,
-                    config -> config.tasksNeeded7To8Animals)
-            .add()
-            .append(new KeyedCodec<>("TaskHitsToComplete", Codec.INTEGER),
-                    (config, value) -> config.taskHitsToComplete = value,
-                    config -> config.taskHitsToComplete)
-            .add()
-            // DbD-style stations (Alayna, 2026-12-11): right-click
-            // to start, at most TaskMaxWorkers animals at once,
-            // progress stays when they leave, and the farmer can
-            // mess a station up while nobody is working it.
-            .append(new KeyedCodec<>("TaskMaxWorkers", Codec.INTEGER),
-                    (config, value) -> config.taskMaxWorkers = value,
-                    config -> config.taskMaxWorkers)
-            .add()
-            .append(new KeyedCodec<>("TaskFarmerRegressHits", Codec.INTEGER),
-                    (config, value) -> config.taskFarmerRegressHits = value,
-                    config -> config.taskFarmerRegressHits)
-            .add()
-            .append(new KeyedCodec<>("TaskFarmerRegressCooldownSeconds", Codec.INTEGER),
-                    (config, value) -> config.taskFarmerRegressCooldownSeconds = value,
-                    config -> config.taskFarmerRegressCooldownSeconds)
-            .add()
-            .append(new KeyedCodec<>("StationGlowEnabled", Codec.BOOLEAN),
-                    (config, value) -> config.stationGlowEnabled = value,
-                    config -> config.stationGlowEnabled)
-            .add()
-            .append(new KeyedCodec<>("AimPromptRange", Codec.DOUBLE),
-                    (config, value) -> config.aimPromptRange = value,
-                    config -> config.aimPromptRange)
-            .add()
-            .append(new KeyedCodec<>("ApproachPromptRange", Codec.DOUBLE),
-                    (config, value) -> config.approachPromptRange = value,
-                    config -> config.approachPromptRange)
-            .add()
-            .append(new KeyedCodec<>("RescueRange", Codec.DOUBLE),
-                    (config, value) -> config.rescueRange = value,
-                    config -> config.rescueRange)
-            .add()
-            .append(new KeyedCodec<>("FarmerGrabRange", Codec.DOUBLE),
-                    (config, value) -> config.farmerGrabRange = value,
-                    config -> config.farmerGrabRange)
-            .add()
-            .append(new KeyedCodec<>("MaxBlockBreakReach", Codec.DOUBLE),
-                    (config, value) -> config.maxBlockBreakReach = value,
-                    config -> config.maxBlockBreakReach)
-            .add()
-            .append(new KeyedCodec<>("StruggleHitsToBreakFree", Codec.INTEGER),
-                    (config, value) -> config.struggleHitsToBreakFree = value,
-                    config -> config.struggleHitsToBreakFree)
-            .add()
-            .append(new KeyedCodec<>("PointsPerTask", Codec.INTEGER),
-                    (config, value) -> config.pointsPerTask = value,
-                    config -> config.pointsPerTask)
-            .add()
-            .append(new KeyedCodec<>("PointsPerEscape", Codec.INTEGER),
-                    (config, value) -> config.pointsPerEscape = value,
-                    config -> config.pointsPerEscape)
-            .add()
-            .append(new KeyedCodec<>("PointsPerPen", Codec.INTEGER),
-                    (config, value) -> config.pointsPerPen = value,
-                    config -> config.pointsPerPen)
-            .add()
-            .append(new KeyedCodec<>("PointsConsolationPenned", Codec.INTEGER),
-                    (config, value) -> config.pointsConsolationPenned = value,
-                    config -> config.pointsConsolationPenned)
-            .add()
-            // How far from a station's centre a player can stand
-            // and still count as working on it, in blocks.
-            .append(new KeyedCodec<>("TaskStationRadius", Codec.DOUBLE),
-                    (config, value) -> config.taskStationRadius = value,
-                    config -> config.taskStationRadius)
-            .add()
-            // The six task-station slots. A slot is EMPTY until an
-            // operator sets it with /haywiretask add (or types a
-            // name and numbers into config.json by hand): an empty
-            // name ("") means "no station here". See the fields
-            // below for what each slot means.
-            .append(new KeyedCodec<>("TaskStation1Name", Codec.STRING),
-                    (config, value) -> config.taskStation1Name = value,
-                    config -> config.taskStation1Name)
-            .add()
-            .append(new KeyedCodec<>("TaskStation1X", Codec.DOUBLE),
-                    (config, value) -> config.taskStation1X = value,
-                    config -> config.taskStation1X)
-            .add()
-            .append(new KeyedCodec<>("TaskStation1Y", Codec.DOUBLE),
-                    (config, value) -> config.taskStation1Y = value,
-                    config -> config.taskStation1Y)
-            .add()
-            .append(new KeyedCodec<>("TaskStation1Z", Codec.DOUBLE),
-                    (config, value) -> config.taskStation1Z = value,
-                    config -> config.taskStation1Z)
-            .add()
-            .append(new KeyedCodec<>("TaskStation2Name", Codec.STRING),
-                    (config, value) -> config.taskStation2Name = value,
-                    config -> config.taskStation2Name)
-            .add()
-            .append(new KeyedCodec<>("TaskStation2X", Codec.DOUBLE),
-                    (config, value) -> config.taskStation2X = value,
-                    config -> config.taskStation2X)
-            .add()
-            .append(new KeyedCodec<>("TaskStation2Y", Codec.DOUBLE),
-                    (config, value) -> config.taskStation2Y = value,
-                    config -> config.taskStation2Y)
-            .add()
-            .append(new KeyedCodec<>("TaskStation2Z", Codec.DOUBLE),
-                    (config, value) -> config.taskStation2Z = value,
-                    config -> config.taskStation2Z)
-            .add()
-            .append(new KeyedCodec<>("TaskStation3Name", Codec.STRING),
-                    (config, value) -> config.taskStation3Name = value,
-                    config -> config.taskStation3Name)
-            .add()
-            .append(new KeyedCodec<>("TaskStation3X", Codec.DOUBLE),
-                    (config, value) -> config.taskStation3X = value,
-                    config -> config.taskStation3X)
-            .add()
-            .append(new KeyedCodec<>("TaskStation3Y", Codec.DOUBLE),
-                    (config, value) -> config.taskStation3Y = value,
-                    config -> config.taskStation3Y)
-            .add()
-            .append(new KeyedCodec<>("TaskStation3Z", Codec.DOUBLE),
-                    (config, value) -> config.taskStation3Z = value,
-                    config -> config.taskStation3Z)
-            .add()
-            .append(new KeyedCodec<>("TaskStation4Name", Codec.STRING),
-                    (config, value) -> config.taskStation4Name = value,
-                    config -> config.taskStation4Name)
-            .add()
-            .append(new KeyedCodec<>("TaskStation4X", Codec.DOUBLE),
-                    (config, value) -> config.taskStation4X = value,
-                    config -> config.taskStation4X)
-            .add()
-            .append(new KeyedCodec<>("TaskStation4Y", Codec.DOUBLE),
-                    (config, value) -> config.taskStation4Y = value,
-                    config -> config.taskStation4Y)
-            .add()
-            .append(new KeyedCodec<>("TaskStation4Z", Codec.DOUBLE),
-                    (config, value) -> config.taskStation4Z = value,
-                    config -> config.taskStation4Z)
-            .add()
-            .append(new KeyedCodec<>("TaskStation5Name", Codec.STRING),
-                    (config, value) -> config.taskStation5Name = value,
-                    config -> config.taskStation5Name)
-            .add()
-            .append(new KeyedCodec<>("TaskStation5X", Codec.DOUBLE),
-                    (config, value) -> config.taskStation5X = value,
-                    config -> config.taskStation5X)
-            .add()
-            .append(new KeyedCodec<>("TaskStation5Y", Codec.DOUBLE),
-                    (config, value) -> config.taskStation5Y = value,
-                    config -> config.taskStation5Y)
-            .add()
-            .append(new KeyedCodec<>("TaskStation5Z", Codec.DOUBLE),
-                    (config, value) -> config.taskStation5Z = value,
-                    config -> config.taskStation5Z)
-            .add()
-            .append(new KeyedCodec<>("TaskStation6Name", Codec.STRING),
-                    (config, value) -> config.taskStation6Name = value,
-                    config -> config.taskStation6Name)
-            .add()
-            .append(new KeyedCodec<>("TaskStation6X", Codec.DOUBLE),
-                    (config, value) -> config.taskStation6X = value,
-                    config -> config.taskStation6X)
-            .add()
-            .append(new KeyedCodec<>("TaskStation6Y", Codec.DOUBLE),
-                    (config, value) -> config.taskStation6Y = value,
-                    config -> config.taskStation6Y)
-            .add()
-            .append(new KeyedCodec<>("TaskStation6Z", Codec.DOUBLE),
-                    (config, value) -> config.taskStation6Z = value,
-                    config -> config.taskStation6Z)
-            .add()
-            // Did an operator PLACE a construction sign for this
-            // station (/haywiretask sign, then place it)? True
-            // means the sign block is already in the world, so
-            // the match does not place a temporary sign there.
-            .append(new KeyedCodec<>("TaskStation1HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.taskStation1HasSign = value,
-                    config -> config.taskStation1HasSign)
-            .add()
-            .append(new KeyedCodec<>("TaskStation2HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.taskStation2HasSign = value,
-                    config -> config.taskStation2HasSign)
-            .add()
-            .append(new KeyedCodec<>("TaskStation3HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.taskStation3HasSign = value,
-                    config -> config.taskStation3HasSign)
-            .add()
-            .append(new KeyedCodec<>("TaskStation4HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.taskStation4HasSign = value,
-                    config -> config.taskStation4HasSign)
-            .add()
-            .append(new KeyedCodec<>("TaskStation5HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.taskStation5HasSign = value,
-                    config -> config.taskStation5HasSign)
-            .add()
-            .append(new KeyedCodec<>("TaskStation6HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.taskStation6HasSign = value,
-                    config -> config.taskStation6HasSign)
-            .add()
-            // UNUSED since the 2026-12-11 asset-validation fix:
-            // stations with no placed sign get a temporary
-            // under-construction sign BLOCK (StationMarkers),
-            // because a model asset may not reference the
-            // sign's Blocks/ model/texture files — that shut
-            // the server down. Kept so old config.json files
-            // still load; final-release custom models per task
-            // type may use it again.
-            .append(new KeyedCodec<>("TaskStationModelAsset", Codec.STRING),
-                    (config, value) -> config.taskStationModelAsset = value,
-                    config -> config.taskStationModelAsset)
-            .add()
-            .append(new KeyedCodec<>("LobbyPadWorld", Codec.STRING),
-                    (config, value) -> config.lobbyPadWorld = value,
-                    config -> config.lobbyPadWorld)
-            .add()
-            .append(new KeyedCodec<>("LobbyAnimalPadX", Codec.DOUBLE),
-                    (config, value) -> config.lobbyAnimalPadX = value,
-                    config -> config.lobbyAnimalPadX)
-            .add()
-            .append(new KeyedCodec<>("LobbyAnimalPadY", Codec.DOUBLE),
-                    (config, value) -> config.lobbyAnimalPadY = value,
-                    config -> config.lobbyAnimalPadY)
-            .add()
-            .append(new KeyedCodec<>("LobbyAnimalPadZ", Codec.DOUBLE),
-                    (config, value) -> config.lobbyAnimalPadZ = value,
-                    config -> config.lobbyAnimalPadZ)
-            .add()
-            .append(new KeyedCodec<>("LobbyFarmerPadX", Codec.DOUBLE),
-                    (config, value) -> config.lobbyFarmerPadX = value,
-                    config -> config.lobbyFarmerPadX)
-            .add()
-            .append(new KeyedCodec<>("LobbyFarmerPadY", Codec.DOUBLE),
-                    (config, value) -> config.lobbyFarmerPadY = value,
-                    config -> config.lobbyFarmerPadY)
-            .add()
-            .append(new KeyedCodec<>("LobbyFarmerPadZ", Codec.DOUBLE),
-                    (config, value) -> config.lobbyFarmerPadZ = value,
-                    config -> config.lobbyFarmerPadZ)
-            .add()
-            .append(new KeyedCodec<>("LobbyPadRadius", Codec.DOUBLE),
-                    (config, value) -> config.lobbyPadRadius = value,
-                    config -> config.lobbyPadRadius)
-            .add()
-            .append(new KeyedCodec<>("FarmWorld", Codec.STRING),
-                    (config, value) -> config.farmWorld = value,
-                    config -> config.farmWorld)
-            .add()
-            // Separate-worlds Slice 0 spike (2026-12-13): the farm
-            // template's instance-asset name on THIS server (never
-            // packed into the plugin — Alayna hosts it herself and
-            // iterates fast), plus where a player arrives inside a
-            // fresh copy. Arrival follows the same "only counts
-            // once set" rule as every spawn: unset = refuse, never
-            // teleport to 0, 0, 0.
-            .append(new KeyedCodec<>("FarmTemplateName", Codec.STRING),
-                    (config, value) -> config.farmTemplateName = value,
-                    config -> config.farmTemplateName)
-            .add()
-            .append(new KeyedCodec<>("InstanceArrivalX", Codec.DOUBLE),
-                    (config, value) -> config.instanceArrivalX = value,
-                    config -> config.instanceArrivalX)
-            .add()
-            .append(new KeyedCodec<>("InstanceArrivalY", Codec.DOUBLE),
-                    (config, value) -> config.instanceArrivalY = value,
-                    config -> config.instanceArrivalY)
-            .add()
-            .append(new KeyedCodec<>("InstanceArrivalZ", Codec.DOUBLE),
-                    (config, value) -> config.instanceArrivalZ = value,
-                    config -> config.instanceArrivalZ)
-            .add()
-            .append(new KeyedCodec<>("InstanceArrivalSet", Codec.BOOLEAN),
-                    (config, value) -> config.instanceArrivalSet = value,
-                    config -> config.instanceArrivalSet)
-            .add()
-            .append(new KeyedCodec<>("FarmAnimalSpawnX", Codec.DOUBLE),
-                    (config, value) -> config.farmAnimalSpawnX = value,
-                    config -> config.farmAnimalSpawnX)
-            .add()
-            .append(new KeyedCodec<>("FarmAnimalSpawnY", Codec.DOUBLE),
-                    (config, value) -> config.farmAnimalSpawnY = value,
-                    config -> config.farmAnimalSpawnY)
-            .add()
-            .append(new KeyedCodec<>("FarmAnimalSpawnZ", Codec.DOUBLE),
-                    (config, value) -> config.farmAnimalSpawnZ = value,
-                    config -> config.farmAnimalSpawnZ)
-            .add()
-            .append(new KeyedCodec<>("FarmFarmerSpawnX", Codec.DOUBLE),
-                    (config, value) -> config.farmFarmerSpawnX = value,
-                    config -> config.farmFarmerSpawnX)
-            .add()
-            .append(new KeyedCodec<>("FarmFarmerSpawnY", Codec.DOUBLE),
-                    (config, value) -> config.farmFarmerSpawnY = value,
-                    config -> config.farmFarmerSpawnY)
-            .add()
-            .append(new KeyedCodec<>("FarmFarmerSpawnZ", Codec.DOUBLE),
-                    (config, value) -> config.farmFarmerSpawnZ = value,
-                    config -> config.farmFarmerSpawnZ)
-            .add()
-            // Has an operator actually set this farm spawn in-game
-            // yet? False until /haywirespawn set runs (or the flags
-            // are typed into config.json by hand). See the fields
-            // below — this is what stops the plugin teleporting a
-            // player to the 0, 0, 0 placeholder and killing them.
-            .append(new KeyedCodec<>("FarmAnimalSpawnSet", Codec.BOOLEAN),
-                    (config, value) -> config.farmAnimalSpawnSet = value,
-                    config -> config.farmAnimalSpawnSet)
-            .add()
-            .append(new KeyedCodec<>("FarmFarmerSpawnSet", Codec.BOOLEAN),
-                    (config, value) -> config.farmFarmerSpawnSet = value,
-                    config -> config.farmFarmerSpawnSet)
-            .add()
-            .append(new KeyedCodec<>("DummyModelAsset", Codec.STRING),
-                    (config, value) -> config.dummyModelAsset = value,
-                    config -> config.dummyModelAsset)
-            .add()
-            // Where players come back to when a match ends: the
-            // lobby return point (see the fields below). Same
-            // "only counts once set" rule as the farm spawns.
-            .append(new KeyedCodec<>("LobbyReturnSpawnX", Codec.DOUBLE),
-                    (config, value) -> config.lobbyReturnSpawnX = value,
-                    config -> config.lobbyReturnSpawnX)
-            .add()
-            .append(new KeyedCodec<>("LobbyReturnSpawnY", Codec.DOUBLE),
-                    (config, value) -> config.lobbyReturnSpawnY = value,
-                    config -> config.lobbyReturnSpawnY)
-            .add()
-            .append(new KeyedCodec<>("LobbyReturnSpawnZ", Codec.DOUBLE),
-                    (config, value) -> config.lobbyReturnSpawnZ = value,
-                    config -> config.lobbyReturnSpawnZ)
-            .add()
-            .append(new KeyedCodec<>("LobbyReturnSpawnSet", Codec.BOOLEAN),
-                    (config, value) -> config.lobbyReturnSpawnSet = value,
-                    config -> config.lobbyReturnSpawnSet)
-            .add()
-            // The chicken coop: where penned animals are kept (X, Y,
-            // Z) and whether it has been set yet. Same "only counts
-            // once set" rule as the farm spawns: until
-            // /haywirepen set runs, the farmer cannot pen anyone
-            // (the grab still works — the farmer just has nowhere
-            // to take them, and the log + chat say so).
-            .append(new KeyedCodec<>("PenX", Codec.DOUBLE),
-                    (config, value) -> config.penX = value,
-                    config -> config.penX)
-            .add()
-            .append(new KeyedCodec<>("PenY", Codec.DOUBLE),
-                    (config, value) -> config.penY = value,
-                    config -> config.penY)
-            .add()
-            .append(new KeyedCodec<>("PenZ", Codec.DOUBLE),
-                    (config, value) -> config.penZ = value,
-                    config -> config.penZ)
-            .add()
-            .append(new KeyedCodec<>("PenSet", Codec.BOOLEAN),
-                    (config, value) -> config.penSet = value,
-                    config -> config.penSet)
-            .add()
-            // How far from the coop's centre a player counts as "at
-            // the pen" — for penning (farmer carrying) and for
-            // rescue holds (a teammate holding F). Same size as a
-            // pad / task station by default.
-            .append(new KeyedCodec<>("PenRadius", Codec.DOUBLE),
-                    (config, value) -> config.penRadius = value,
-                    config -> config.penRadius)
-            .add()
-            // The pen GATE (placed with /haywirepen gate): which
-            // way it faces, which side is the coop interior, and
-            // how far behind the gate penned animals sit. See
-            // the fields below. Old config.json files without
-            // these keys load as "no gate known" — penning then
-            // behaves exactly as before (at the coop point).
-            .append(new KeyedCodec<>("PenGateYawDegrees", Codec.INTEGER),
-                    (config, value) -> config.penGateYawDegrees = value,
-                    config -> config.penGateYawDegrees)
-            .add()
-            .append(new KeyedCodec<>("PenInteriorSide", Codec.INTEGER),
-                    (config, value) -> config.penInteriorSide = value,
-                    config -> config.penInteriorSide)
-            .add()
-            .append(new KeyedCodec<>("PenHasGateBlock", Codec.BOOLEAN),
-                    (config, value) -> config.penHasGateBlock = value,
-                    config -> config.penHasGateBlock)
-            .add()
-            .append(new KeyedCodec<>("PenInteriorOffset", Codec.DOUBLE),
-                    (config, value) -> config.penInteriorOffset = value,
-                    config -> config.penInteriorOffset)
-            .add()
-            // Penned dummy wander centre: deeper inside the
-            // pen than the set-down point, so its wander
-            // circle never reaches back into the gate seam.
-            .append(new KeyedCodec<>("PenWanderDepth", Codec.DOUBLE),
-                    (config, value) -> config.penWanderDepth = value,
-                    config -> config.penWanderDepth)
-            .add()
-            .append(new KeyedCodec<>("PenWanderLateral", Codec.DOUBLE),
-                    (config, value) -> config.penWanderLateral = value,
-                    config -> config.penWanderLateral)
-            .add()
-            .append(new KeyedCodec<>("PenGatePromptRadius", Codec.DOUBLE),
-                    (config, value) -> config.penGatePromptRadius = value,
-                    config -> config.penGatePromptRadius)
-            .add()
-            .append(new KeyedCodec<>("PenGateOpenSeconds", Codec.INTEGER),
-                    (config, value) -> config.penGateOpenSeconds = value,
-                    config -> config.penGateOpenSeconds)
-            .add()
-            // DOUBLE pen gate (Alayna, 2026-12-12: single gate
-            // too narrow): two panels side by side. PenX/Z is
-            // the CENTRE between panels; these are the exact
-            // panel cells. Old configs load double=false and
-            // keep working as a single gate until re-placed.
-            .append(new KeyedCodec<>("PenGateDouble", Codec.BOOLEAN),
-                    (config, value) -> config.penGateDouble = value,
-                    config -> config.penGateDouble)
-            .add()
-            .append(new KeyedCodec<>("PenGatePanelAX", Codec.INTEGER),
-                    (config, value) -> config.penGatePanelAX = value,
-                    config -> config.penGatePanelAX)
-            .add()
-            .append(new KeyedCodec<>("PenGatePanelAY", Codec.INTEGER),
-                    (config, value) -> config.penGatePanelAY = value,
-                    config -> config.penGatePanelAY)
-            .add()
-            .append(new KeyedCodec<>("PenGatePanelAZ", Codec.INTEGER),
-                    (config, value) -> config.penGatePanelAZ = value,
-                    config -> config.penGatePanelAZ)
-            .add()
-            .append(new KeyedCodec<>("PenGatePanelBX", Codec.INTEGER),
-                    (config, value) -> config.penGatePanelBX = value,
-                    config -> config.penGatePanelBX)
-            .add()
-            .append(new KeyedCodec<>("PenGatePanelBY", Codec.INTEGER),
-                    (config, value) -> config.penGatePanelBY = value,
-                    config -> config.penGatePanelBY)
-            .add()
-            .append(new KeyedCodec<>("PenGatePanelBZ", Codec.INTEGER),
-                    (config, value) -> config.penGatePanelBZ = value,
-                    config -> config.penGatePanelBZ)
-            .add()
-            // MIRRORED double gate (Alayna, 2026-12-12): panel
-            // B faces the OPPOSITE way to panel A (yaw + 180),
-            // exactly how vanilla pairs double gates
-            // (DoorInteraction.getDoubleDoor looks for the
-            // partner at yaw.flip(), verified in the 0.8.1
-            // JAR), so the panels swing outwards as one solid
-            // gate leaving the wide centre pathway. Old
-            // double gates load mirrored=false (two identical
-            // panels) and keep their old swing until re-placed.
-            .append(new KeyedCodec<>("PenGateMirrored", Codec.BOOLEAN),
-                    (config, value) -> config.penGateMirrored = value,
-                    config -> config.penGateMirrored)
-            .add()
-            // Which model a test dummy's visible body uses, per
-            // role. Dummy animals are chickens now (the Chicken
-            // model id is proven live for player morphs), dummy
-            // farmers stay Cactees — a farmer dummy must never
-            // look like a chicken. See DummySpawner.
-            .append(new KeyedCodec<>("DummyAnimalModelAsset", Codec.STRING),
-                    (config, value) -> config.dummyAnimalModelAsset = value,
-                    config -> config.dummyAnimalModelAsset)
-            .add()
-            .append(new KeyedCodec<>("DummyFarmerModelAsset", Codec.STRING),
-                    (config, value) -> config.dummyFarmerModelAsset = value,
-                    config -> config.dummyFarmerModelAsset)
-            .add()
-            // How far a wandering dummy chicken roams from the farm
-            // animal spawn, in blocks (see DummySpawner).
-            .append(new KeyedCodec<>("DummyWanderRadius", Codec.DOUBLE),
-                    (config, value) -> config.dummyWanderRadius = value,
-                    config -> config.dummyWanderRadius)
-            .add()
-            // Slice 1 (2026-12-13): camera-between-worlds
-            // experiment flag + the TEMPLATE farm layout.
-            // Template* mirrors the legacy farm layout (spawns,
-            // six task stations, pen gate) but is written ONLY
-            // by setup inside the template edit world, so
-            // building the new farm can never clobber the
-            // legacy layout the current match still runs on.
-            // Slice 3 reads Template* when matches move into
-            // fresh instance copies.
-            // Retired locked-prime experiment (failed live
-            // 2026-12-13: targeting anchored wrong even across
-            // a world transfer). The key is still read so old
-            // config.json files load, but the value is IGNORED
-            // and always saved back false — a saved true can
-            // never reactivate it. See InstanceCameraMode.
-            .append(new KeyedCodec<>("InstanceCameraLockedPrime", Codec.BOOLEAN),
-                    (config, value) -> config.instanceCameraLockedPrime = false,
-                    config -> false)
-            .add()
-            .append(new KeyedCodec<>("InstanceCameraMode", Codec.STRING),
-                    (config, value) -> config.instanceCameraMode = value,
-                    config -> config.instanceCameraMode)
-            .add()
-            // One-time migration marker: Modes A/B (custom/
-            // delayed) failed live 2026-12-14, so a saved
-            // custom/delayed migrates to proven ONCE in
-            // clampToSaneRanges. After that the operator may
-            // pick them again by hand for comparison.
-            .append(new KeyedCodec<>("InstanceCameraModeMigrated", Codec.BOOLEAN),
-                    (config, value) -> config.instanceCameraModeMigrated = value,
-                    config -> config.instanceCameraModeMigrated)
-            .add()
-            // vtrackjoin candidate (2026-12-14): join camera
-            // override. JoinCameraView is the view forced on a
-            // fresh lobby join ("first" default, "third" if
-            // Alayna changes her mind) so V-tracking starts
-            // from a KNOWN view. The override only runs when
-            // BOTH this flag is true AND the spike mode is
-            // vtrackjoin; picking vtrackjoin sets it true,
-            // picking any other mode sets it false.
-            .append(new KeyedCodec<>("JoinCameraOverrideEnabled", Codec.BOOLEAN),
-                    (config, value) -> config.joinCameraOverrideEnabled = value,
-                    config -> config.joinCameraOverrideEnabled)
-            .add()
-            .append(new KeyedCodec<>("JoinCameraView", Codec.STRING),
-                    (config, value) -> config.joinCameraView = value,
-                    config -> config.joinCameraView)
-            .add()
-            .append(new KeyedCodec<>("TemplateAnimalSpawnX", Codec.DOUBLE),
-                    (config, value) -> config.templateAnimalSpawnX = value,
-                    config -> config.templateAnimalSpawnX)
-            .add()
-            .append(new KeyedCodec<>("TemplateAnimalSpawnY", Codec.DOUBLE),
-                    (config, value) -> config.templateAnimalSpawnY = value,
-                    config -> config.templateAnimalSpawnY)
-            .add()
-            .append(new KeyedCodec<>("TemplateAnimalSpawnZ", Codec.DOUBLE),
-                    (config, value) -> config.templateAnimalSpawnZ = value,
-                    config -> config.templateAnimalSpawnZ)
-            .add()
-            .append(new KeyedCodec<>("TemplateAnimalSpawnSet", Codec.BOOLEAN),
-                    (config, value) -> config.templateAnimalSpawnSet = value,
-                    config -> config.templateAnimalSpawnSet)
-            .add()
-            .append(new KeyedCodec<>("TemplateFarmerSpawnX", Codec.DOUBLE),
-                    (config, value) -> config.templateFarmerSpawnX = value,
-                    config -> config.templateFarmerSpawnX)
-            .add()
-            .append(new KeyedCodec<>("TemplateFarmerSpawnY", Codec.DOUBLE),
-                    (config, value) -> config.templateFarmerSpawnY = value,
-                    config -> config.templateFarmerSpawnY)
-            .add()
-            .append(new KeyedCodec<>("TemplateFarmerSpawnZ", Codec.DOUBLE),
-                    (config, value) -> config.templateFarmerSpawnZ = value,
-                    config -> config.templateFarmerSpawnZ)
-            .add()
-            .append(new KeyedCodec<>("TemplateFarmerSpawnSet", Codec.BOOLEAN),
-                    (config, value) -> config.templateFarmerSpawnSet = value,
-                    config -> config.templateFarmerSpawnSet)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation1Name", Codec.STRING),
-                    (config, value) -> config.templateTaskStation1Name = value,
-                    config -> config.templateTaskStation1Name)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation1X", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation1X = value,
-                    config -> config.templateTaskStation1X)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation1Y", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation1Y = value,
-                    config -> config.templateTaskStation1Y)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation1Z", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation1Z = value,
-                    config -> config.templateTaskStation1Z)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation1HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.templateTaskStation1HasSign = value,
-                    config -> config.templateTaskStation1HasSign)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation2Name", Codec.STRING),
-                    (config, value) -> config.templateTaskStation2Name = value,
-                    config -> config.templateTaskStation2Name)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation2X", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation2X = value,
-                    config -> config.templateTaskStation2X)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation2Y", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation2Y = value,
-                    config -> config.templateTaskStation2Y)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation2Z", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation2Z = value,
-                    config -> config.templateTaskStation2Z)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation2HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.templateTaskStation2HasSign = value,
-                    config -> config.templateTaskStation2HasSign)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation3Name", Codec.STRING),
-                    (config, value) -> config.templateTaskStation3Name = value,
-                    config -> config.templateTaskStation3Name)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation3X", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation3X = value,
-                    config -> config.templateTaskStation3X)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation3Y", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation3Y = value,
-                    config -> config.templateTaskStation3Y)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation3Z", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation3Z = value,
-                    config -> config.templateTaskStation3Z)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation3HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.templateTaskStation3HasSign = value,
-                    config -> config.templateTaskStation3HasSign)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation4Name", Codec.STRING),
-                    (config, value) -> config.templateTaskStation4Name = value,
-                    config -> config.templateTaskStation4Name)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation4X", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation4X = value,
-                    config -> config.templateTaskStation4X)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation4Y", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation4Y = value,
-                    config -> config.templateTaskStation4Y)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation4Z", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation4Z = value,
-                    config -> config.templateTaskStation4Z)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation4HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.templateTaskStation4HasSign = value,
-                    config -> config.templateTaskStation4HasSign)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation5Name", Codec.STRING),
-                    (config, value) -> config.templateTaskStation5Name = value,
-                    config -> config.templateTaskStation5Name)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation5X", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation5X = value,
-                    config -> config.templateTaskStation5X)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation5Y", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation5Y = value,
-                    config -> config.templateTaskStation5Y)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation5Z", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation5Z = value,
-                    config -> config.templateTaskStation5Z)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation5HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.templateTaskStation5HasSign = value,
-                    config -> config.templateTaskStation5HasSign)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation6Name", Codec.STRING),
-                    (config, value) -> config.templateTaskStation6Name = value,
-                    config -> config.templateTaskStation6Name)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation6X", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation6X = value,
-                    config -> config.templateTaskStation6X)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation6Y", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation6Y = value,
-                    config -> config.templateTaskStation6Y)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation6Z", Codec.DOUBLE),
-                    (config, value) -> config.templateTaskStation6Z = value,
-                    config -> config.templateTaskStation6Z)
-            .add()
-            .append(new KeyedCodec<>("TemplateTaskStation6HasSign", Codec.BOOLEAN),
-                    (config, value) -> config.templateTaskStation6HasSign = value,
-                    config -> config.templateTaskStation6HasSign)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenX", Codec.DOUBLE),
-                    (config, value) -> config.templatePenX = value,
-                    config -> config.templatePenX)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenY", Codec.DOUBLE),
-                    (config, value) -> config.templatePenY = value,
-                    config -> config.templatePenY)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenZ", Codec.DOUBLE),
-                    (config, value) -> config.templatePenZ = value,
-                    config -> config.templatePenZ)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenSet", Codec.BOOLEAN),
-                    (config, value) -> config.templatePenSet = value,
-                    config -> config.templatePenSet)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenGateYawDegrees", Codec.INTEGER),
-                    (config, value) -> config.templatePenGateYawDegrees = value,
-                    config -> config.templatePenGateYawDegrees)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenInteriorSide", Codec.INTEGER),
-                    (config, value) -> config.templatePenInteriorSide = value,
-                    config -> config.templatePenInteriorSide)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenHasGateBlock", Codec.BOOLEAN),
-                    (config, value) -> config.templatePenHasGateBlock = value,
-                    config -> config.templatePenHasGateBlock)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenGateDouble", Codec.BOOLEAN),
-                    (config, value) -> config.templatePenGateDouble = value,
-                    config -> config.templatePenGateDouble)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenGatePanelAX", Codec.INTEGER),
-                    (config, value) -> config.templatePenGatePanelAX = value,
-                    config -> config.templatePenGatePanelAX)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenGatePanelAY", Codec.INTEGER),
-                    (config, value) -> config.templatePenGatePanelAY = value,
-                    config -> config.templatePenGatePanelAY)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenGatePanelAZ", Codec.INTEGER),
-                    (config, value) -> config.templatePenGatePanelAZ = value,
-                    config -> config.templatePenGatePanelAZ)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenGatePanelBX", Codec.INTEGER),
-                    (config, value) -> config.templatePenGatePanelBX = value,
-                    config -> config.templatePenGatePanelBX)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenGatePanelBY", Codec.INTEGER),
-                    (config, value) -> config.templatePenGatePanelBY = value,
-                    config -> config.templatePenGatePanelBY)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenGatePanelBZ", Codec.INTEGER),
-                    (config, value) -> config.templatePenGatePanelBZ = value,
-                    config -> config.templatePenGatePanelBZ)
-            .add()
-            .append(new KeyedCodec<>("TemplatePenGateMirrored", Codec.BOOLEAN),
-                    (config, value) -> config.templatePenGateMirrored = value,
-                    config -> config.templatePenGateMirrored)
-            .add()
-                        .append(new KeyedCodec<>("LobbyReturnCameraView", Codec.STRING),
-                    (config, value) -> config.lobbyReturnCameraView = value,
-                    config -> config.lobbyReturnCameraView)
-            .add()
-.build();
-
     // Split live config files (2026-12-14): Hytale JSON parser
     // rejects // comments (verified live in codec test), so
     // settings live in smaller files: lobby/match/tasks/camera/
     // instance/testing.json plus chicken/farmer.json. Each codec
     // below encodes only its section of this same object;
-    // GameConfigStore merges/syncs them. Legacy CODEC above is
-    // only for migrating an old config.json once.
+    // GameConfigStore merges/syncs them. Unknown keys in old
+    // split files (deleted legacy layout) are ignored on load
+    // and dropped on the next save.
 
     public static final BuilderCodec<GameConfig> LOBBY_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("LobbyCountdownSeconds", Codec.INTEGER), (config, value) -> config.lobbyCountdownSeconds = value, config -> config.lobbyCountdownSeconds).add()
@@ -904,36 +110,10 @@ public final class GameConfig {
             .append(new KeyedCodec<>("PointsPerEscape", Codec.INTEGER), (config, value) -> config.pointsPerEscape = value, config -> config.pointsPerEscape).add()
             .append(new KeyedCodec<>("PointsPerPen", Codec.INTEGER), (config, value) -> config.pointsPerPen = value, config -> config.pointsPerPen).add()
             .append(new KeyedCodec<>("PointsConsolationPenned", Codec.INTEGER), (config, value) -> config.pointsConsolationPenned = value, config -> config.pointsConsolationPenned).add()
-            .append(new KeyedCodec<>("FarmWorld", Codec.STRING), (config, value) -> config.farmWorld = value, config -> config.farmWorld).add()
-            .append(new KeyedCodec<>("FarmAnimalSpawnX", Codec.DOUBLE), (config, value) -> config.farmAnimalSpawnX = value, config -> config.farmAnimalSpawnX).add()
-            .append(new KeyedCodec<>("FarmAnimalSpawnY", Codec.DOUBLE), (config, value) -> config.farmAnimalSpawnY = value, config -> config.farmAnimalSpawnY).add()
-            .append(new KeyedCodec<>("FarmAnimalSpawnZ", Codec.DOUBLE), (config, value) -> config.farmAnimalSpawnZ = value, config -> config.farmAnimalSpawnZ).add()
-            .append(new KeyedCodec<>("FarmFarmerSpawnX", Codec.DOUBLE), (config, value) -> config.farmFarmerSpawnX = value, config -> config.farmFarmerSpawnX).add()
-            .append(new KeyedCodec<>("FarmFarmerSpawnY", Codec.DOUBLE), (config, value) -> config.farmFarmerSpawnY = value, config -> config.farmFarmerSpawnY).add()
-            .append(new KeyedCodec<>("FarmFarmerSpawnZ", Codec.DOUBLE), (config, value) -> config.farmFarmerSpawnZ = value, config -> config.farmFarmerSpawnZ).add()
-            .append(new KeyedCodec<>("FarmAnimalSpawnSet", Codec.BOOLEAN), (config, value) -> config.farmAnimalSpawnSet = value, config -> config.farmAnimalSpawnSet).add()
-            .append(new KeyedCodec<>("FarmFarmerSpawnSet", Codec.BOOLEAN), (config, value) -> config.farmFarmerSpawnSet = value, config -> config.farmFarmerSpawnSet).add()
-            .append(new KeyedCodec<>("PenX", Codec.DOUBLE), (config, value) -> config.penX = value, config -> config.penX).add()
-            .append(new KeyedCodec<>("PenY", Codec.DOUBLE), (config, value) -> config.penY = value, config -> config.penY).add()
-            .append(new KeyedCodec<>("PenZ", Codec.DOUBLE), (config, value) -> config.penZ = value, config -> config.penZ).add()
-            .append(new KeyedCodec<>("PenSet", Codec.BOOLEAN), (config, value) -> config.penSet = value, config -> config.penSet).add()
             .append(new KeyedCodec<>("PenRadius", Codec.DOUBLE), (config, value) -> config.penRadius = value, config -> config.penRadius).add()
-            .append(new KeyedCodec<>("PenGateYawDegrees", Codec.INTEGER), (config, value) -> config.penGateYawDegrees = value, config -> config.penGateYawDegrees).add()
-            .append(new KeyedCodec<>("PenInteriorSide", Codec.INTEGER), (config, value) -> config.penInteriorSide = value, config -> config.penInteriorSide).add()
-            .append(new KeyedCodec<>("PenHasGateBlock", Codec.BOOLEAN), (config, value) -> config.penHasGateBlock = value, config -> config.penHasGateBlock).add()
             .append(new KeyedCodec<>("PenInteriorOffset", Codec.DOUBLE), (config, value) -> config.penInteriorOffset = value, config -> config.penInteriorOffset).add()
             .append(new KeyedCodec<>("PenWanderDepth", Codec.DOUBLE), (config, value) -> config.penWanderDepth = value, config -> config.penWanderDepth).add()
             .append(new KeyedCodec<>("PenWanderLateral", Codec.DOUBLE), (config, value) -> config.penWanderLateral = value, config -> config.penWanderLateral).add()
-            .append(new KeyedCodec<>("PenGatePromptRadius", Codec.DOUBLE), (config, value) -> config.penGatePromptRadius = value, config -> config.penGatePromptRadius).add()
-            .append(new KeyedCodec<>("PenGateOpenSeconds", Codec.INTEGER), (config, value) -> config.penGateOpenSeconds = value, config -> config.penGateOpenSeconds).add()
-            .append(new KeyedCodec<>("PenGateDouble", Codec.BOOLEAN), (config, value) -> config.penGateDouble = value, config -> config.penGateDouble).add()
-            .append(new KeyedCodec<>("PenGatePanelAX", Codec.INTEGER), (config, value) -> config.penGatePanelAX = value, config -> config.penGatePanelAX).add()
-            .append(new KeyedCodec<>("PenGatePanelAY", Codec.INTEGER), (config, value) -> config.penGatePanelAY = value, config -> config.penGatePanelAY).add()
-            .append(new KeyedCodec<>("PenGatePanelAZ", Codec.INTEGER), (config, value) -> config.penGatePanelAZ = value, config -> config.penGatePanelAZ).add()
-            .append(new KeyedCodec<>("PenGatePanelBX", Codec.INTEGER), (config, value) -> config.penGatePanelBX = value, config -> config.penGatePanelBX).add()
-            .append(new KeyedCodec<>("PenGatePanelBY", Codec.INTEGER), (config, value) -> config.penGatePanelBY = value, config -> config.penGatePanelBY).add()
-            .append(new KeyedCodec<>("PenGatePanelBZ", Codec.INTEGER), (config, value) -> config.penGatePanelBZ = value, config -> config.penGatePanelBZ).add()
-            .append(new KeyedCodec<>("PenGateMirrored", Codec.BOOLEAN), (config, value) -> config.penGateMirrored = value, config -> config.penGateMirrored).add()
             .build();
     public void copyMatchFrom(GameConfig other) {
         this.timerMinutes = other.timerMinutes;
@@ -951,36 +131,10 @@ public final class GameConfig {
         this.pointsPerEscape = other.pointsPerEscape;
         this.pointsPerPen = other.pointsPerPen;
         this.pointsConsolationPenned = other.pointsConsolationPenned;
-        this.farmWorld = other.farmWorld;
-        this.farmAnimalSpawnX = other.farmAnimalSpawnX;
-        this.farmAnimalSpawnY = other.farmAnimalSpawnY;
-        this.farmAnimalSpawnZ = other.farmAnimalSpawnZ;
-        this.farmFarmerSpawnX = other.farmFarmerSpawnX;
-        this.farmFarmerSpawnY = other.farmFarmerSpawnY;
-        this.farmFarmerSpawnZ = other.farmFarmerSpawnZ;
-        this.farmAnimalSpawnSet = other.farmAnimalSpawnSet;
-        this.farmFarmerSpawnSet = other.farmFarmerSpawnSet;
-        this.penX = other.penX;
-        this.penY = other.penY;
-        this.penZ = other.penZ;
-        this.penSet = other.penSet;
         this.penRadius = other.penRadius;
-        this.penGateYawDegrees = other.penGateYawDegrees;
-        this.penInteriorSide = other.penInteriorSide;
-        this.penHasGateBlock = other.penHasGateBlock;
         this.penInteriorOffset = other.penInteriorOffset;
         this.penWanderDepth = other.penWanderDepth;
         this.penWanderLateral = other.penWanderLateral;
-        this.penGatePromptRadius = other.penGatePromptRadius;
-        this.penGateOpenSeconds = other.penGateOpenSeconds;
-        this.penGateDouble = other.penGateDouble;
-        this.penGatePanelAX = other.penGatePanelAX;
-        this.penGatePanelAY = other.penGatePanelAY;
-        this.penGatePanelAZ = other.penGatePanelAZ;
-        this.penGatePanelBX = other.penGatePanelBX;
-        this.penGatePanelBY = other.penGatePanelBY;
-        this.penGatePanelBZ = other.penGatePanelBZ;
-        this.penGateMirrored = other.penGateMirrored;
     }
     public static final BuilderCodec<GameConfig> TASKS_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("TaskStations3To4Animals", Codec.INTEGER), (config, value) -> config.taskStations3To4Animals = value, config -> config.taskStations3To4Animals).add()
@@ -995,37 +149,6 @@ public final class GameConfig {
             .append(new KeyedCodec<>("TaskFarmerRegressCooldownSeconds", Codec.INTEGER), (config, value) -> config.taskFarmerRegressCooldownSeconds = value, config -> config.taskFarmerRegressCooldownSeconds).add()
             .append(new KeyedCodec<>("StationGlowEnabled", Codec.BOOLEAN), (config, value) -> config.stationGlowEnabled = value, config -> config.stationGlowEnabled).add()
             .append(new KeyedCodec<>("TaskStationRadius", Codec.DOUBLE), (config, value) -> config.taskStationRadius = value, config -> config.taskStationRadius).add()
-            .append(new KeyedCodec<>("TaskStation1Name", Codec.STRING), (config, value) -> config.taskStation1Name = value, config -> config.taskStation1Name).add()
-            .append(new KeyedCodec<>("TaskStation1X", Codec.DOUBLE), (config, value) -> config.taskStation1X = value, config -> config.taskStation1X).add()
-            .append(new KeyedCodec<>("TaskStation1Y", Codec.DOUBLE), (config, value) -> config.taskStation1Y = value, config -> config.taskStation1Y).add()
-            .append(new KeyedCodec<>("TaskStation1Z", Codec.DOUBLE), (config, value) -> config.taskStation1Z = value, config -> config.taskStation1Z).add()
-            .append(new KeyedCodec<>("TaskStation2Name", Codec.STRING), (config, value) -> config.taskStation2Name = value, config -> config.taskStation2Name).add()
-            .append(new KeyedCodec<>("TaskStation2X", Codec.DOUBLE), (config, value) -> config.taskStation2X = value, config -> config.taskStation2X).add()
-            .append(new KeyedCodec<>("TaskStation2Y", Codec.DOUBLE), (config, value) -> config.taskStation2Y = value, config -> config.taskStation2Y).add()
-            .append(new KeyedCodec<>("TaskStation2Z", Codec.DOUBLE), (config, value) -> config.taskStation2Z = value, config -> config.taskStation2Z).add()
-            .append(new KeyedCodec<>("TaskStation3Name", Codec.STRING), (config, value) -> config.taskStation3Name = value, config -> config.taskStation3Name).add()
-            .append(new KeyedCodec<>("TaskStation3X", Codec.DOUBLE), (config, value) -> config.taskStation3X = value, config -> config.taskStation3X).add()
-            .append(new KeyedCodec<>("TaskStation3Y", Codec.DOUBLE), (config, value) -> config.taskStation3Y = value, config -> config.taskStation3Y).add()
-            .append(new KeyedCodec<>("TaskStation3Z", Codec.DOUBLE), (config, value) -> config.taskStation3Z = value, config -> config.taskStation3Z).add()
-            .append(new KeyedCodec<>("TaskStation4Name", Codec.STRING), (config, value) -> config.taskStation4Name = value, config -> config.taskStation4Name).add()
-            .append(new KeyedCodec<>("TaskStation4X", Codec.DOUBLE), (config, value) -> config.taskStation4X = value, config -> config.taskStation4X).add()
-            .append(new KeyedCodec<>("TaskStation4Y", Codec.DOUBLE), (config, value) -> config.taskStation4Y = value, config -> config.taskStation4Y).add()
-            .append(new KeyedCodec<>("TaskStation4Z", Codec.DOUBLE), (config, value) -> config.taskStation4Z = value, config -> config.taskStation4Z).add()
-            .append(new KeyedCodec<>("TaskStation5Name", Codec.STRING), (config, value) -> config.taskStation5Name = value, config -> config.taskStation5Name).add()
-            .append(new KeyedCodec<>("TaskStation5X", Codec.DOUBLE), (config, value) -> config.taskStation5X = value, config -> config.taskStation5X).add()
-            .append(new KeyedCodec<>("TaskStation5Y", Codec.DOUBLE), (config, value) -> config.taskStation5Y = value, config -> config.taskStation5Y).add()
-            .append(new KeyedCodec<>("TaskStation5Z", Codec.DOUBLE), (config, value) -> config.taskStation5Z = value, config -> config.taskStation5Z).add()
-            .append(new KeyedCodec<>("TaskStation6Name", Codec.STRING), (config, value) -> config.taskStation6Name = value, config -> config.taskStation6Name).add()
-            .append(new KeyedCodec<>("TaskStation6X", Codec.DOUBLE), (config, value) -> config.taskStation6X = value, config -> config.taskStation6X).add()
-            .append(new KeyedCodec<>("TaskStation6Y", Codec.DOUBLE), (config, value) -> config.taskStation6Y = value, config -> config.taskStation6Y).add()
-            .append(new KeyedCodec<>("TaskStation6Z", Codec.DOUBLE), (config, value) -> config.taskStation6Z = value, config -> config.taskStation6Z).add()
-            .append(new KeyedCodec<>("TaskStation1HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation1HasSign = value, config -> config.taskStation1HasSign).add()
-            .append(new KeyedCodec<>("TaskStation2HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation2HasSign = value, config -> config.taskStation2HasSign).add()
-            .append(new KeyedCodec<>("TaskStation3HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation3HasSign = value, config -> config.taskStation3HasSign).add()
-            .append(new KeyedCodec<>("TaskStation4HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation4HasSign = value, config -> config.taskStation4HasSign).add()
-            .append(new KeyedCodec<>("TaskStation5HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation5HasSign = value, config -> config.taskStation5HasSign).add()
-            .append(new KeyedCodec<>("TaskStation6HasSign", Codec.BOOLEAN), (config, value) -> config.taskStation6HasSign = value, config -> config.taskStation6HasSign).add()
-            .append(new KeyedCodec<>("TaskStationModelAsset", Codec.STRING), (config, value) -> config.taskStationModelAsset = value, config -> config.taskStationModelAsset).add()
             .build();
     public void copyTasksFrom(GameConfig other) {
         this.taskStations3To4Animals = other.taskStations3To4Animals;
@@ -1040,37 +163,6 @@ public final class GameConfig {
         this.taskFarmerRegressCooldownSeconds = other.taskFarmerRegressCooldownSeconds;
         this.stationGlowEnabled = other.stationGlowEnabled;
         this.taskStationRadius = other.taskStationRadius;
-        this.taskStation1Name = other.taskStation1Name;
-        this.taskStation1X = other.taskStation1X;
-        this.taskStation1Y = other.taskStation1Y;
-        this.taskStation1Z = other.taskStation1Z;
-        this.taskStation2Name = other.taskStation2Name;
-        this.taskStation2X = other.taskStation2X;
-        this.taskStation2Y = other.taskStation2Y;
-        this.taskStation2Z = other.taskStation2Z;
-        this.taskStation3Name = other.taskStation3Name;
-        this.taskStation3X = other.taskStation3X;
-        this.taskStation3Y = other.taskStation3Y;
-        this.taskStation3Z = other.taskStation3Z;
-        this.taskStation4Name = other.taskStation4Name;
-        this.taskStation4X = other.taskStation4X;
-        this.taskStation4Y = other.taskStation4Y;
-        this.taskStation4Z = other.taskStation4Z;
-        this.taskStation5Name = other.taskStation5Name;
-        this.taskStation5X = other.taskStation5X;
-        this.taskStation5Y = other.taskStation5Y;
-        this.taskStation5Z = other.taskStation5Z;
-        this.taskStation6Name = other.taskStation6Name;
-        this.taskStation6X = other.taskStation6X;
-        this.taskStation6Y = other.taskStation6Y;
-        this.taskStation6Z = other.taskStation6Z;
-        this.taskStation1HasSign = other.taskStation1HasSign;
-        this.taskStation2HasSign = other.taskStation2HasSign;
-        this.taskStation3HasSign = other.taskStation3HasSign;
-        this.taskStation4HasSign = other.taskStation4HasSign;
-        this.taskStation5HasSign = other.taskStation5HasSign;
-        this.taskStation6HasSign = other.taskStation6HasSign;
-        this.taskStationModelAsset = other.taskStationModelAsset;
     }
     public static final BuilderCodec<GameConfig> CAMERA_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("LobbyReturnCameraView", Codec.STRING), (config, value) -> config.lobbyReturnCameraView = value, config -> config.lobbyReturnCameraView).add()
@@ -1363,146 +455,12 @@ public final class GameConfig {
     // lobby size (see TaskManager.activate). Marker-based station
     // setup (placing a physical item) is a LATER piece — this
     // command is the simple, working version until then.
-    public String taskStation1Name = "";
-    public double taskStation1X = 0.0;
-    public double taskStation1Y = 0.0;
-    public double taskStation1Z = 0.0;
-    public String taskStation2Name = "";
-    public double taskStation2X = 0.0;
-    public double taskStation2Y = 0.0;
-    public double taskStation2Z = 0.0;
-    public String taskStation3Name = "";
-    public double taskStation3X = 0.0;
-    public double taskStation3Y = 0.0;
-    public double taskStation3Z = 0.0;
-    public String taskStation4Name = "";
-    public double taskStation4X = 0.0;
-    public double taskStation4Y = 0.0;
-    public double taskStation4Z = 0.0;
-    public String taskStation5Name = "";
-    public double taskStation5X = 0.0;
-    public double taskStation5Y = 0.0;
-    public double taskStation5Z = 0.0;
-    public String taskStation6Name = "";
-    public double taskStation6X = 0.0;
-    public double taskStation6Y = 0.0;
-    public double taskStation6Z = 0.0;
-    public boolean taskStation1HasSign = false;
-    public boolean taskStation2HasSign = false;
-    public boolean taskStation3HasSign = false;
-    public boolean taskStation4HasSign = false;
-    public boolean taskStation5HasSign = false;
-    public boolean taskStation6HasSign = false;
 
     // Unused (see the codec comment above). Empty by default;
     // a saved "Haywire_TaskSign" value is ignored.
-    public String taskStationModelAsset = "";
 
     // Is there a station in this slot (1-6)? True only when its
     // name is not blank. TaskManager and the setup command both
-    // ask this — it is the one place that decides "set or not".
-    public boolean isTaskStationSet(int slot) {
-        String name = taskStationName(slot);
-        return name != null && !name.isBlank();
-    }
-
-    // The name of the station in this slot (1-6), or "" if the
-    // slot is empty. An out-of-range slot also returns "" — a
-    // caller asking for slot 7 gets "no station", not a crash.
-    public String taskStationName(int slot) {
-        return switch (slot) {
-            case 1 -> taskStation1Name;
-            case 2 -> taskStation2Name;
-            case 3 -> taskStation3Name;
-            case 4 -> taskStation4Name;
-            case 5 -> taskStation5Name;
-            case 6 -> taskStation6Name;
-            default -> "";
-        };
-    }
-
-    // Where the station in this slot is, or null if the slot is
-    // empty (or out of range). Callers must check for null — a
-    // null means "no station here", never "the station is at
-    // 0, 0, 0".
-    public Vector3d taskStationPosition(int slot) {
-        if (!isTaskStationSet(slot)) {
-            return null;
-        }
-        return switch (slot) {
-            case 1 -> new Vector3d(taskStation1X, taskStation1Y, taskStation1Z);
-            case 2 -> new Vector3d(taskStation2X, taskStation2Y, taskStation2Z);
-            case 3 -> new Vector3d(taskStation3X, taskStation3Y, taskStation3Z);
-            case 4 -> new Vector3d(taskStation4X, taskStation4Y, taskStation4Z);
-            case 5 -> new Vector3d(taskStation5X, taskStation5Y, taskStation5Z);
-            case 6 -> new Vector3d(taskStation6X, taskStation6Y, taskStation6Z);
-            default -> null;
-        };
-    }
-
-    // Write a station into a slot (1-6): its name and position.
-    // Used by /haywiretask add. An out-of-range slot does nothing
-    // — the command checks the slot first, so this is just a
-    // backstop. Pass "" as the name to clear a slot.
-    public void setTaskStation(int slot, String name, double x, double y, double z) {
-        switch (slot) {
-            case 1 -> { taskStation1Name = name; taskStation1X = x; taskStation1Y = y; taskStation1Z = z; taskStation1HasSign = false; }
-            case 2 -> { taskStation2Name = name; taskStation2X = x; taskStation2Y = y; taskStation2Z = z; taskStation2HasSign = false; }
-            case 3 -> { taskStation3Name = name; taskStation3X = x; taskStation3Y = y; taskStation3Z = z; taskStation3HasSign = false; }
-            case 4 -> { taskStation4Name = name; taskStation4X = x; taskStation4Y = y; taskStation4Z = z; taskStation4HasSign = false; }
-            case 5 -> { taskStation5Name = name; taskStation5X = x; taskStation5Y = y; taskStation5Z = z; taskStation5HasSign = false; }
-            case 6 -> { taskStation6Name = name; taskStation6X = x; taskStation6Y = y; taskStation6Z = z; taskStation6HasSign = false; }
-            default -> { /* no such slot — do nothing */ }
-        }
-    }
-
-    // Was a construction sign placed for this slot? See the
-    // HasSign fields above.
-    public boolean taskStationHasSign(int slot) {
-        return switch (slot) {
-            case 1 -> taskStation1HasSign;
-            case 2 -> taskStation2HasSign;
-            case 3 -> taskStation3HasSign;
-            case 4 -> taskStation4HasSign;
-            case 5 -> taskStation5HasSign;
-            case 6 -> taskStation6HasSign;
-            default -> false;
-        };
-    }
-
-    public void setTaskStationHasSign(int slot, boolean hasSign) {
-        switch (slot) {
-            case 1 -> taskStation1HasSign = hasSign;
-            case 2 -> taskStation2HasSign = hasSign;
-            case 3 -> taskStation3HasSign = hasSign;
-            case 4 -> taskStation4HasSign = hasSign;
-            case 5 -> taskStation5HasSign = hasSign;
-            case 6 -> taskStation6HasSign = hasSign;
-            default -> { /* no such slot — do nothing */ }
-        }
-    }
-
-    // How many stations are defined right now (slots with a name).
-    public int definedTaskStationCount() {
-        int count = 0;
-        for (int slot = 1; slot <= 6; slot++) {
-            if (isTaskStationSet(slot)) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    // The first empty station slot (1-6), or -1 when all six are
-    // full. /haywiretask add fills this slot.
-    public int firstEmptyTaskStationSlot() {
-        for (int slot = 1; slot <= 6; slot++) {
-            if (!isTaskStationSet(slot)) {
-                return slot;
-            }
-        }
-        return -1;
-    }
 
     // Where the lobby pads live, and where the farm spawns are.
     // From config.yml: lobby_pad_world, lobby_animal_pad_x/y/z,
@@ -1541,7 +499,7 @@ public final class GameConfig {
     // already standing in (so a test farm can just be a fenced-off
     // area of the lobby world). /haywirespawn set writes the world
     // you are standing in into FarmWorld, so the two agree.
-    public String lobbyPadWorld = "default";
+    public String lobbyPadWorld = "lobby";
     public double lobbyAnimalPadX = 0.0;
     public double lobbyAnimalPadY = 0.0;
     public double lobbyAnimalPadZ = 0.0;
@@ -1555,7 +513,6 @@ public final class GameConfig {
     // circle). Clamped to 0.5-10 below.
     public double lobbyPadRadius = 2.0;
 
-    public String farmWorld = "";
 
     // Separate-worlds Slice 0 spike: name of the farm template
     // instance asset on this server (created with the built-in
@@ -1589,7 +546,7 @@ public final class GameConfig {
     // the operator stands (see WorldIdentity).
     public String lobbyWorldName() {
         return lobbyPadWorld == null || lobbyPadWorld.isBlank()
-                ? "default" : lobbyPadWorld.trim();
+                ? "lobby" : lobbyPadWorld.trim();
     }
 
     // The farm template name, trimmed, never null.
@@ -1601,14 +558,9 @@ public final class GameConfig {
     // config.json files still load; the codec ignores any
     // saved value and always saves false (see CODEC above).
     // It failed live 2026-12-13 and must never reactivate.
-    public boolean instanceCameraLockedPrime = false;
 
     // Retired camera-mode/join-override keys, kept only so an
     // old config.json migrates without error. Never read.
-    public String instanceCameraMode = "proven";
-    public boolean instanceCameraModeMigrated = false;
-    public boolean joinCameraOverrideEnabled = false;
-    public String joinCameraView = "first";
     // Lobby return camera: "third" (default) or "first".
     // Applied unlocked to everyone returning to lobby.
     public String lobbyReturnCameraView = "third";
@@ -1793,42 +745,7 @@ public final class GameConfig {
         return -1;
     }
 
-    public double farmAnimalSpawnX = 0.0;
-    public double farmAnimalSpawnY = 0.0;
-    public double farmAnimalSpawnZ = 0.0;
-    public double farmFarmerSpawnX = 0.0;
-    public double farmFarmerSpawnY = 0.0;
-    public double farmFarmerSpawnZ = 0.0;
 
-    // Has the farm spawn for animals / the farmer been set in-game
-    // yet? From config.yml: farm_animal_spawn_set /
-    // farm_farmer_spawn_set. Default: false (unset). /haywirespawn
-    // set flips the matching one to true. An old config.json that
-    // was created before these flags existed loads them as false,
-    // which is the safe answer: a spawn that was never set must
-    // never be treated as set.
-    public boolean farmAnimalSpawnSet = false;
-    public boolean farmFarmerSpawnSet = false;
-
-    // Is the farm spawn for this role set yet? True only when an
-    // operator has set it (see above). WorldBridge and DummySpawner
-    // both ask this before moving anyone or anything to the farm.
-    public boolean isFarmSpawnSet(boolean farmer) {
-        return farmer ? farmFarmerSpawnSet : farmAnimalSpawnSet;
-    }
-
-    // Where this role's farm spawn is, or null if it has not been
-    // set yet. Callers must check for null — a null means "do not
-    // teleport, do not move bodies", never "teleport to 0, 0, 0".
-    public Vector3d farmSpawnPosition(boolean farmer) {
-        if (!isFarmSpawnSet(farmer)) {
-            return null;
-        }
-        if (farmer) {
-            return new Vector3d(farmFarmerSpawnX, farmFarmerSpawnY, farmFarmerSpawnZ);
-        }
-        return new Vector3d(farmAnimalSpawnX, farmAnimalSpawnY, farmAnimalSpawnZ);
-    }
 
     // Where players come back to when a match ends: the lobby
     // return point. From config.yml: lobby_return_spawn_x/y/z and
@@ -1924,9 +841,6 @@ public final class GameConfig {
     // /haywirepen set (operator only): stand where the coop
     // should be and run it. V1 has just this one coop; later
     // animal types get their own pens (see PenManager).
-    public double penX = 0.0;
-    public double penY = 0.0;
-    public double penZ = 0.0;
 
     // Has the coop been set in-game yet? From config.yml: pen_set.
     // Default: false (unset). /haywirepen set flips it to true.
@@ -1935,7 +849,6 @@ public final class GameConfig {
     // pen anyone (they can still grab — they just have nowhere
     // to take the animal, and the log + chat say so), never a
     // pen at the 0, 0, 0 placeholder.
-    public boolean penSet = false;
 
     // Is the coop set yet? True only when an operator has set it.
     public boolean isPenSet() {
@@ -1944,7 +857,7 @@ public final class GameConfig {
         // A placed gate block at real coordinates is proof
         // the coop was set, even if the PenSet flag was lost
         // across a restart (async save racing shutdown).
-        return penSet || (penHasGateBlock && (penX != 0.0 || penY != 0.0 || penZ != 0.0));
+        return templatePenSet || (templatePenHasGateBlock && (templatePenX != 0.0 || templatePenY != 0.0 || templatePenZ != 0.0));
     }
 
     // Where the coop is, or null if it has not been set yet.
@@ -1954,7 +867,7 @@ public final class GameConfig {
         if (!isPenSet()) {
             return null;
         }
-        return new Vector3d(penX, penY, penZ);
+        return new Vector3d(templatePenX, templatePenY, templatePenZ);
     }
 
     // How far from the coop's centre a player counts as "at the
@@ -1971,15 +884,15 @@ public final class GameConfig {
     // the coop point above is the GATE BLOCK centre, so penned
     // animals must sit BEHIND it, inside the pen. These fields
     // remember how:
-    //   penGateYawDegrees — the placed gate's yaw (0/90/180/270),
+    //   templatePenGateYawDegrees — the placed gate's yaw (0/90/180/270),
     //     -1 = unknown (gate placed before this existed, or the
     //     coop was set with /haywirepen set instead).
-    //   penInteriorSide — +1 or -1: which side of the gate is
+    //   templatePenInteriorSide — +1 or -1: which side of the gate is
     //     the coop interior, captured at placement as the side
     //     OPPOSITE where the placer stood (you place a gate from
     //     outside the coop). 0 = unknown. /haywirepen flip swaps
     //     it if a gate was placed from inside.
-    //   penHasGateBlock — true only when the coop was set by
+    //   templatePenHasGateBlock — true only when the coop was set by
     //     placing a gate block, so gate open/close only ever
     //     touches a real gate cell.
     //   penInteriorOffset — how far behind the gate penned
@@ -1993,9 +906,6 @@ public final class GameConfig {
     //   penGateOpenSeconds — LEGACY, unused since 2026-12-11:
     //     the gate now stays open until a new chicken is
     //     penned. Kept so old config files still load.
-    public int penGateYawDegrees = -1;
-    public int penInteriorSide = 0;
-    public boolean penHasGateBlock = false;
     public double penInteriorOffset = 0.55;
     // Penned dummy wander centre (Alayna, 2026-12-12: the
     // chicken kept wedging in the double-gate seam). The
@@ -2013,38 +923,28 @@ public final class GameConfig {
     // the prompt only appears when really at the gate. A new
     // key, so her saved config (which has no such key yet)
     // picks up 1.5 instead of keeping the old 2.0.
-    public double penGatePromptRadius = 1.5;
-    public int penGateOpenSeconds = 4;
     // Double gate panels (see codec note). Panel A is the
     // block the operator placed; panel B is auto-placed to
     // their right as they face the coop. PenX/Z is the
     // centre between them, so penned animals sit just over
     // half a block inside the CENTRE of the wide opening.
-    public boolean penGateDouble = false;
-    public int penGatePanelAX = 0;
-    public int penGatePanelAY = 0;
-    public int penGatePanelAZ = 0;
-    public int penGatePanelBX = 0;
-    public int penGatePanelBY = 0;
-    public int penGatePanelBZ = 0;
     // True when panel B was placed mirrored (yaw + 180, the
     // vanilla double-gate pairing). See codec note.
-    public boolean penGateMirrored = false;
 
     // The gate panel cells to open/close/prompt: both panels
     // for a double gate, the single placed cell for a legacy
     // gate, empty when no gate block is placed.
     public java.util.List<int[]> penGatePanelCells() {
-        if (!penHasGateBlock) {
+        if (!templatePenHasGateBlock) {
             return java.util.List.of();
         }
-        if (penGateDouble) {
+        if (templatePenGateDouble) {
             return java.util.List.of(
-                    new int[]{penGatePanelAX, penGatePanelAY, penGatePanelAZ},
-                    new int[]{penGatePanelBX, penGatePanelBY, penGatePanelBZ});
+                    new int[]{templatePenGatePanelAX, templatePenGatePanelAY, templatePenGatePanelAZ},
+                    new int[]{templatePenGatePanelBX, templatePenGatePanelBY, templatePenGatePanelBZ});
         }
         return java.util.List.of(new int[]{
-                (int) Math.floor(penX), (int) Math.floor(penY), (int) Math.floor(penZ)});
+                (int) Math.floor(templatePenX), (int) Math.floor(templatePenY), (int) Math.floor(templatePenZ)});
     }
 
     // Offset from panel A to panel B: one block to the
@@ -2073,14 +973,14 @@ public final class GameConfig {
     // gate was placed (yaw + side captured). Without it, penned
     // animals go to the coop point itself, as before.
     public boolean hasPenGateDirection() {
-        return isPenSet() && penHasGateBlock && penGateYawDegrees >= 0 && penInteriorSide != 0;
+        return isPenSet() && templatePenHasGateBlock && templatePenGateYawDegrees >= 0 && templatePenInteriorSide != 0;
     }
 
     // Unit vector pointing from the gate INTO the coop, or
     // null when the direction is unknown. The gate's front
     // vector is (sin(yaw), 0, cos(yaw)) — the same convention
     // the engine's DoorBlockUtils.isInFrontOfDoor uses
-    // (verified in the 0.8.1 JAR) — and penInteriorSide says
+    // (verified in the 0.8.1 JAR) — and templatePenInteriorSide says
     // whether the interior is along it or against it. Yaw is a
     // multiple of 90 degrees, so this is axis-aligned; snap
     // the tiny floating-point leftovers to exact 0 / ±1.
@@ -2088,9 +988,9 @@ public final class GameConfig {
         if (!hasPenGateDirection()) {
             return null;
         }
-        double yawRadians = Math.toRadians(penGateYawDegrees);
-        double x = Math.sin(yawRadians) * penInteriorSide;
-        double z = Math.cos(yawRadians) * penInteriorSide;
+        double yawRadians = Math.toRadians(templatePenGateYawDegrees);
+        double x = Math.sin(yawRadians) * templatePenInteriorSide;
+        double z = Math.cos(yawRadians) * templatePenInteriorSide;
         return new Vector3d(Math.round(x), 0.0, Math.round(z));
     }
 
@@ -2265,12 +1165,36 @@ public final class GameConfig {
         return Math.min(max, Math.max(min, value));
     }
 
+
+    // Is the farm layout complete enough to start a match?
+    // Returns "" when complete, else plain words naming what
+    // is missing (setup commands in template edit world).
+    public String farmLayoutProblem(int animalCount) {
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        if (!templateAnimalSpawnSet) missing.add("animal spawn (/haywirespawn set --role=animal in template editor)");
+        if (!templateFarmerSpawnSet) missing.add("farmer spawn (/haywirespawn set --role=farmer in template editor)");
+        int stations = taskStationsForAnimalCount(animalCount);
+        if (definedTemplateTaskStationCount() < stations) {
+            missing.add(stations + " task stations (only " + definedTemplateTaskStationCount()
+                    + " set — place signs with /haywiretask sign in template editor)");
+        }
+        if (!isPenSet()) missing.add("coop pen gate (/haywirepen gate in template editor)");
+        if (!lobbyReturnSpawnSet) missing.add("lobby return point (/haywirelobby set in lobby, not on a pad)");
+        return String.join("; ", missing);
+    }
+
     public void clampToSaneRanges() {
+        // Lobby world renamed to "lobby" (2026-12-14): saved old
+        // names migrate so pads/return keep working.
+        if (lobbyPadWorld != null && (lobbyPadWorld.trim().equals("default")
+                || lobbyPadWorld.trim().equals("Default Flat"))) {
+            lobbyPadWorld = "lobby";
+        }
         // Normalise lobby return view: only exact "first"
         // means first; anything else (incl. typos) is third.
         lobbyReturnCameraView = lobbyReturnCameraViewName();
-        if (!penSet && penHasGateBlock && (penX != 0.0 || penY != 0.0 || penZ != 0.0)) {
-            penSet = true;
+        if (!templatePenSet && templatePenHasGateBlock && (templatePenX != 0.0 || templatePenY != 0.0 || templatePenZ != 0.0)) {
+            templatePenSet = true;
         }
         if (timerMinutes < 1) {
             timerMinutes = 1;
@@ -2371,12 +1295,6 @@ public final class GameConfig {
         if (penRadius > 10) {
             penRadius = 10;
         }
-        if (penGatePromptRadius < 0.5) {
-            penGatePromptRadius = 0.5;
-        }
-        if (penGatePromptRadius > 10) {
-            penGatePromptRadius = 10;
-        }
         // Migration: the old default 0.5 felt too close to
         // the double gate (Alayna, 2026-12-12: 10% farther
         // back), and every value the older range allowed
@@ -2433,20 +1351,14 @@ public final class GameConfig {
         rescueRange = clampRange(rescueRange, 1.5, 6.0);
         farmerGrabRange = clampRange(farmerGrabRange, 1.0, 6.0);
         maxBlockBreakReach = clampRange(maxBlockBreakReach, 3.0, 8.0);
-        if (penGateOpenSeconds < 1) {
-            penGateOpenSeconds = 1;
-        }
-        if (penGateOpenSeconds > 15) {
-            penGateOpenSeconds = 15;
-        }
         // Gate yaw/side are captured at placement, not typed by
         // hand: keep them to the values placement can produce.
-        if (penGateYawDegrees < -1 || penGateYawDegrees > 270
-                || (penGateYawDegrees >= 0 && penGateYawDegrees % 90 != 0)) {
-            penGateYawDegrees = -1;
+        if (templatePenGateYawDegrees < -1 || templatePenGateYawDegrees > 270
+                || (templatePenGateYawDegrees >= 0 && templatePenGateYawDegrees % 90 != 0)) {
+            templatePenGateYawDegrees = -1;
         }
-        if (penInteriorSide < -1 || penInteriorSide > 1) {
-            penInteriorSide = 0;
+        if (templatePenInteriorSide < -1 || templatePenInteriorSide > 1) {
+            templatePenInteriorSide = 0;
         }
         if (dummyWanderRadius < 2) {
             dummyWanderRadius = 2;

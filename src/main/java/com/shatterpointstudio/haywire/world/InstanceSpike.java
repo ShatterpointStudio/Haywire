@@ -104,7 +104,7 @@ public final class InstanceSpike {
     // /haywireinstance status — where things stand, in chat.
     public synchronized void status(PlayerRef playerRef, World world) {
         String template = templateName();
-        chat(playerRef, "Haywire instance spike (Slice 0 mechanism, Slice 1 guards):");
+        chat(playerRef, "Haywire farm instance (matches run in a fresh template copy; legacy deleted):");
         chat(playerRef, "  template: " + (template.isEmpty() ? "(blank — set FarmTemplateName in instance.json)" : "'" + template + "'")
                 + (template.isEmpty() ? "" : InstancesPlugin.doesInstanceAssetExist(template)
                         ? " — asset exists on this server, WorldGen: " + templateWorldGen(template)
@@ -124,10 +124,18 @@ public final class InstanceSpike {
         chat(playerRef, "  template layout: animal spawn " + (config.templateAnimalSpawnSet ? "set" : "NOT SET")
                 + ", farmer spawn " + (config.templateFarmerSpawnSet ? "set" : "NOT SET")
                 + ", task stations " + config.definedTemplateTaskStationCount() + "/6"
-                + ", pen " + (config.templatePenSet ? "set" : "NOT SET")
-                + " (legacy layout untouched: " + config.definedTaskStationCount() + " station(s))");
+                + ", pen " + (config.templatePenSet ? "set" : "NOT SET"));
         chat(playerRef, "  spike copy: " + (spikeWorld == null ? "none live"
                 : "'" + spikeWorld.getName() + "' (" + spikeWorld.getPlayerCount() + " player(s) inside)"));
+        World matchCopy = worldBridge.sessionWorldForStatus();
+        chat(playerRef, "  match: state " + game.getState()
+                + (game.getSession() == null ? ", no session"
+                        : ", session " + game.getSession().generation()
+                                + ", farmer " + game.getSession().farmerId()
+                                + ", animals " + game.getSession().animalIds().size())
+                + ", farm copy " + (matchCopy == null ? "none"
+                        : "'" + matchCopy.getName() + "' (" + matchCopy.getPlayerCount() + " player(s))")
+                + ", lobby world '" + config.lobbyWorldName() + "'");
     }
 
     // Human words for what kind of world this is, for status and
@@ -466,8 +474,16 @@ public final class InstanceSpike {
         synchronized (this) { copy = spikeWorld; }
         InstanceWorldConfig instance = InstanceWorldConfig.get(world.getWorldConfig());
         boolean inEdit = instance != null && instance.isEditMode();
-        if (copy == null && !inEdit) {
-            chat(playerRef, "Haywire: no spike copy is live and you are not in a template edit world — nothing to return from.");
+        boolean inLiveCopy = instance != null && !instance.isEditMode()
+                && instance.getInstanceName() != null;
+        if (copy == null && !inEdit && !inLiveCopy) {
+            chat(playerRef, "Haywire: you are not in a farm copy or template edit world — nothing to return from.");
+            return;
+        }
+        if (copy == null && inLiveCopy && game.getState() != GameState.LOBBY) {
+            chat(playerRef, "Haywire: a match is running in this farm copy — "
+                    + "/haywireinstance return will not pull you out mid-match. "
+                    + "Disconnect/reconnect rejoins; match end returns everyone.");
             return;
         }
         if (config.lobbyReturnSpawnPosition() == null) {
@@ -475,7 +491,7 @@ public final class InstanceSpike {
                     + "(never to 0, 0, 0). An operator in the lobby can /haywirelobby set first.");
             return;
         }
-        if (copy != null) worldBridge.spikeUnmorph(playerId);
+        worldBridge.spikeUnmorph(playerId);
         CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> {
             worldBridge.spikeReturnToLobby(playerId);
             CompletableFuture.delayedExecutor(700, TimeUnit.MILLISECONDS).execute(

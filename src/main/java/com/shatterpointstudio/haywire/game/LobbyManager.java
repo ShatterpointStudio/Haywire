@@ -628,6 +628,21 @@ public class LobbyManager {
         return List.copyOf(queued.values());
     }
 
+    // Put a snapshot of entries back in the queue (farm-copy
+    // spawn failed once — requeue with explanation). Countdown
+    // restarts through the normal queue-change rule.
+    public synchronized void restoreQueue(List<LobbyEntry> entries) {
+        queued.clear();
+        countdownRunning = false;
+        countdownSecondsRemaining = 0;
+        tenSecondAnnounced = false;
+        for (LobbyEntry entry : entries) {
+            queued.put(entry.playerId(), entry);
+        }
+        open = true;
+        updateCountdownAfterQueueChange();
+    }
+
     // Clear the whole queue and stop the countdown. Used when a
     // match ends and the lobby resets for the next match.
     public synchronized void clear() {

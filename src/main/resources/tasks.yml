@@ -1,6 +1,6 @@
 # Haywire — Tasks config master (tasks.yml)
 # ================================================
-# Task-station scaling, work rules, farmer regress, approach hint, glow, and legacy station slots.
+# Task-station scaling, work rules, farmer regress, approach hint, and glow. Station positions/names live in instance.yml (farm template layout).
 #
 # LIVE FILE: tasks.json in the plugin data folder. Hytale reads JSON,
 # not YAML, and live JSON comments were tested and rejected, so
@@ -64,46 +64,4 @@ task_stations_7_to_8_animals: 6
 # How many tasks must be completed to fill the damage meter when 7-8 animals are playing.
 # Default: 5
 tasks_needed_7_to_8_animals: 5
-
-# Station 1: name and position (X, Y, Z).
-# Default: "" (empty — no station)
-task_station_1_name: ""
-task_station_1_x: 0
-task_station_1_y: 0
-task_station_1_z: 0
-
-# Station 2: name and position (X, Y, Z).
-# Default: "" (empty — no station)
-task_station_2_name: ""
-task_station_2_x: 0
-task_station_2_y: 0
-task_station_2_z: 0
-
-# Station 3: name and position (X, Y, Z).
-# Default: "" (empty — no station)
-task_station_3_name: ""
-task_station_3_x: 0
-task_station_3_y: 0
-task_station_3_z: 0
-
-# Station 4: name and position (X, Y, Z).
-# Default: "" (empty — no station)
-task_station_4_name: ""
-task_station_4_x: 0
-task_station_4_y: 0
-task_station_4_z: 0
-
-# Station 5: name and position (X, Y, Z).
-# Default: "" (empty — no station)
-task_station_5_name: ""
-task_station_5_x: 0
-task_station_5_y: 0
-task_station_5_z: 0
-
-# Station 6: name and position (X, Y, Z).
-# Default: "" (empty — no station)
-task_station_6_name: ""
-task_station_6_x: 0
-task_station_6_y: 0
-task_station_6_z: 0
 

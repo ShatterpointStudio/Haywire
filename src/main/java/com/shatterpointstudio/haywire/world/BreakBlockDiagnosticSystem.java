@@ -121,8 +121,8 @@ public final class BreakBlockDiagnosticSystem
                     + ", look " + format(look)
                     + ", animal pad (" + trim(config.lobbyAnimalPadX) + ", "
                     + trim(config.lobbyAnimalPadY) + ", " + trim(config.lobbyAnimalPadZ) + ")"
-                    + ", farm animal spawn (" + trim(config.farmAnimalSpawnX) + ", "
-                    + trim(config.farmAnimalSpawnY) + ", " + trim(config.farmAnimalSpawnZ) + ")"
+                    + ", farm animal spawn (" + trim(config.templateAnimalSpawnX) + ", "
+                    + trim(config.templateAnimalSpawnY) + ", " + trim(config.templateAnimalSpawnZ) + ")"
                     + ", holding " + (event.getItemInHand() == null
                             ? "nothing" : event.getItemInHand().getItemId())
                     + ", state " + state

@@ -6,10 +6,10 @@ file is easy to understand. There are two sets:
 | Live file (server, edit this) | Commented master (repo) | What is in it |
 |---|---|---|
 | `lobby.json` | `src/main/resources/lobby.yml` | Countdown, role pads, lobby return point |
-| `match.json` | `src/main/resources/match.yml` | Timer, player counts, rescue/grab/struggle, points, legacy farm spawns + coop |
-| `tasks.json` | `src/main/resources/tasks.yml` | Task scaling, work rules, farmer regress, glow, legacy station slots |
+| `match.json` | `src/main/resources/match.yml` | Timer, player counts, rescue/grab/struggle, points, pen tuning |
+| `tasks.json` | `src/main/resources/tasks.yml` | Task scaling, work rules, farmer regress, glow |
 | `camera.json` | `src/main/resources/camera.yml` | Lobby return camera view |
-| `instance.json` | `src/main/resources/instance.yml` | Farm template name, arrival, template layout |
+| `instance.json` | `src/main/resources/instance.yml` | Farm template name, arrival, farm layout (spawns/stations/coop) |
 | `testing.json` | `src/main/resources/testing.yml` | Test dummy bodies |
 | `chicken.json` | `src/main/resources/animals/chicken.yml` | Chicken speed |
 | `farmer.json` | `src/main/resources/farmer.yml` | Farmer speed/carry numbers |
@@ -38,19 +38,15 @@ So live JSON cannot carry comments. Instead, every section and every
 option is commented in the matching `.yml` master: what it does and
 its default value. That is why the config is split into small files.
 
-## Migration from the old single config.json
+## Legacy layout deleted (2026-12-14)
 
-On first boot with this version, if no split files exist yet and an
-old `config.json` is present, Haywire loads it, copies every value
-into the new split files, and logs the migration. Your pads, spawns,
-stations, coop, template layout and numbers are preserved. After
-that, `config.json` is ignored and harmless — you may delete it or
-leave it. Obsolete camera-mode/join-override keys in the old file
-are read and dropped; they do not come back.
-
-If split files already exist, they win and `config.json` is never
-read again. Deleting one split file recreates that topic from
-defaults on next start (only that topic resets).
+Matches run in a fresh copy of the farm template. There is no
+same-world "legacy" farm any more and no `FarmWorld` setting.
+Old legacy keys in `match.json`/`tasks.json` are ignored on load
+and dropped on save; your template layout in `instance.json` and
+lobby pads/return in `lobby.json` are preserved. An old single
+`config.json` is ignored. Deleting one split file recreates only
+that topic from defaults.
 
 ## Camera
 
@@ -96,40 +92,26 @@ the `.yml` file for each topic. Summary table:
 | `RescueRange` | 3.5 | Aim at the gate + hold F within this distance to rescue. Clamped to 1.5–6. |
 | `FarmerGrabRange` | 3.0 | Farmer must look directly at a chicken within this distance to grab. Clamped to 1–6. |
 | `MaxBlockBreakReach` | 5.0 | During a match, breaks landing farther than this from the player are cancelled (offset-break guard). Setup outside a match untouched. Clamped to 3–8. |
-| `TaskStation1Name` … `TaskStation6Name` | "" | Name of the task station in slot 1 … 6. Empty = no station in that slot. Set with `/haywiretask add --name=<name>` (fills the first empty slot). |
-| `TaskStation1X` / `TaskStation1Y` / `TaskStation1Z` … `TaskStation6X` / `TaskStation6Y` / `TaskStation6Z` | 0 | Position of the task station in slot 1 … 6. Only used when that slot has a name. Set with `/haywiretask add` (standing where the station should be). |
-| `TaskStation1HasSign` … `TaskStation6HasSign` | false | True when a construction sign block was placed for that slot (`/haywiretask sign`, then place it), so matches do not place a temporary sign block there. Cleared by `/haywiretask add` / `clear`. |
-| `TaskStationModelAsset` | "" | **Unused.** Stations with no placed sign get a temporary under-construction sign *block* during matches. A model asset may not reference the sign's `Blocks/` model/texture files — that failed asset validation and shut the server down on 2026-12-11 — so this key is only kept so old `config.json` files still load. A saved `"Haywire_TaskSign"` value is ignored. |
 | `StruggleHitsToBreakFree` | 4 | Struggle skill-checks in a row to break free. |
 | `PointsPerTask` | 50 | Points per finished task. Draft. |
 | `PointsPerEscape` | 100 | Points per escape. Draft. |
 | `PointsPerPen` | 100 | Points for the farmer per animal penned. Draft. |
 | `PointsConsolationPenned` | 25 | Consolation for penned animals at the end. Draft — the plan agreed on a small consolation but never picked a number; 25 is a starting guess. |
-| `LobbyPadWorld` | "default" | The lobby world name. Blank also means "default". Pads, lobby return and dummies only work here; setup elsewhere refuses (Slice 1 wrong-world guards). |
+| `LobbyPadWorld` | "lobby" | The lobby world name. Blank also means "lobby"; saved old names "default"/"Default Flat" migrate to "lobby". Pads, lobby return and dummies only work here; farm setup only in the template editor. |
 | `LobbyAnimalPadX` / `LobbyAnimalPadY` / `LobbyAnimalPadZ` | 0 | Centre of the animal pad. Set with `/haywirepad set --role=animal`. |
 | `LobbyFarmerPadX` / `LobbyFarmerPadY` / `LobbyFarmerPadZ` | 0 | Centre of the farmer pad. Set with `/haywirepad set --role=farmer`. |
 | `LobbyPadRadius` | 2.0 | How far from a pad's centre still counts as "on the pad", in blocks. Clamped to 0.5–10. |
-| `FarmWorld` | (empty) | World the LEGACY farm layout is in. Empty or the lobby name = legacy farm shares the lobby world (current match). A named world that does not exist fails closed: no teleport, never the player's current world. |
-| `FarmTemplateName` | HaywireFarm | Separate-worlds Slice 0 spike: farm template instance-asset name on this server (never packed into the plugin). Create in the writable folder pack: `/instances edit new HaywireFarm --pack=ShatterpointStudio:HaywireMaps` (bare edit new fails 'Cannot edit instances when using launcher assets'), set WorldGen Flat in instance.bson, build via `/haywireinstance edit`. See SETUP.md Step 6c. |
+| `FarmTemplateName` | HaywireFarm | Farm template instance-asset name on this server (never packed into the plugin). Create in the writable folder pack: `/instances edit new HaywireFarm --pack=ShatterpointStudio:HaywireMaps` (bare edit new fails 'Cannot edit instances when using launcher assets'), set WorldGen Flat in instance.bson, build via `/haywireinstance edit`. See SETUP.md Step 6c. |
 | `InstanceArrivalX` / `InstanceArrivalY` / `InstanceArrivalZ` | 0 | Where a player arrives inside a fresh farm copy. Only used once `InstanceArrivalSet` is true. Set with `/haywireinstance setarrival` in the template edit world. |
 | `InstanceArrivalSet` | false | Has the instance arrival been set? False = the instance test refuses to start. |
-| `TemplateAnimalSpawnX/Y/Z` + `TemplateAnimalSpawnSet`, `TemplateFarmerSpawnX/Y/Z` + `TemplateFarmerSpawnSet` | 0 / false | TEMPLATE layout farm spawns, written only by `/haywirespawn set` inside the template edit world. Legacy spawns untouched. |
-| `TemplateTaskStation1Name` … `TemplateTaskStation6HasSign` | "" / 0 / false | TEMPLATE layout task stations (name, position, placed-sign flag per slot), written only by task setup in the template edit world. |
-| `TemplatePenX/Y/Z`, `TemplatePenSet`, `TemplatePenGate*` | 0 / false / -1 | TEMPLATE layout coop + double gate (panels, yaw, interior side, mirrored), written only by pen setup in the template edit world. |
-| `FarmAnimalSpawnX` / `FarmAnimalSpawnY` / `FarmAnimalSpawnZ` | 0 | Where animals appear on the farm when the match starts. Only used once `FarmAnimalSpawnSet` is true. |
-| `FarmAnimalSpawnSet` | false | Has the animal farm spawn been set? False = animals are NOT teleported at match start. Set by `/haywirespawn set --role=animal`. |
-| `FarmFarmerSpawnX` / `FarmFarmerSpawnY` / `FarmFarmerSpawnZ` | 0 | Where the farmer appears on the farm when the match starts. Only used once `FarmFarmerSpawnSet` is true. |
-| `FarmFarmerSpawnSet` | false | Has the farmer farm spawn been set? False = the farmer is NOT teleported at match start. Set by `/haywirespawn set --role=farmer`. |
+| `TemplateAnimalSpawnX/Y/Z` + `TemplateAnimalSpawnSet`, `TemplateFarmerSpawnX/Y/Z` + `TemplateFarmerSpawnSet` | 0 / false | Farm spawns, written only by `/haywirespawn set` inside the template edit world. |
+| `TemplateTaskStation1Name` … `TemplateTaskStation6HasSign` | "" / 0 / false | Farm task stations (name, position, placed-sign flag per slot), written only by task setup in the template edit world. |
+| `TemplatePenX/Y/Z`, `TemplatePenSet`, `TemplatePenGate*` | 0 / false / -1 | Farm coop + double gate (panels, yaw, interior side, mirrored), written only by pen setup in the template edit world. |
 | `LobbyReturnSpawnX` / `LobbyReturnSpawnY` / `LobbyReturnSpawnZ` | 0 | Where players land in the lobby when a match ends. Only used once `LobbyReturnSpawnSet` is true. Set with `/haywirelobby set` — stand in the lobby, NOT on a pad, or players are instantly re-queued when they land. |
 | `LobbyReturnSpawnSet` | false | Has the lobby return point been set? False = players are NOT teleported back when a match ends. Set by `/haywirelobby set`. |
-| `PenX` / `PenY` / `PenZ` | 0 | Where the chicken coop (pen) is. Only used once `PenSet` is true. Set with `/haywirepen gate` then placing the gate, or `/haywirepen set` (standing where the coop should be). |
-| `PenSet` | false | Has the coop been set? False = the farmer can grab animals but cannot pen them. Set by placing the pen gate or `/haywirepen set`. |
 | `PenRadius` | 2.0 | How far from the coop's centre counts as pen arrival (farmer carrying an animal walks in), in blocks. Clamped to 0.5–10. |
-| `PenGatePromptRadius` | 1.5 | **Legacy, unused** since aim-only prompts (see `RescueRange`). Kept so old files load. |
-| `PenGateYawDegrees` / `PenInteriorSide` / `PenHasGateBlock` | -1 / 0 / false | The placed pen gate's facing and which side is the coop interior, captured when you place the gate (interior = opposite where you stood; `/haywirepen flip` swaps it). Old configs load as "no gate known" — re-place the gate once. `PenGateDouble` + `PenGatePanelA/BX/Y/Z` record the double gate's two panel cells (PenX/Z is the centre between them); `PenGateMirrored` records panel B facing the opposite way to panel A (vanilla double-gate pairing, panels swing outwards leaving the wide centre pathway). Old single/identical-panel configs keep working until the gate is re-placed. |
 | `PenInteriorOffset` | 0.55 | How far behind the gate penned animals are set down — just over half a block past the gate centre, falling directly on the other side. Clamped to 0.45–0.7; a saved 0.5 (old default) or old 0.75–1.25 value migrates to 0.55 on load. |
 | `PenWanderDepth` / `PenWanderLateral` | 1.8 / 0.35 | Penned dummy wander centre: depth inside the pen and sideways off the double-gate seam. Wander radius is 1.0, keep depth − 1.0 ≥ 0.8 so chickens never wedge in the seam. |
-| `PenGateOpenSeconds` | 4 | **Legacy, unused**: the gate now stays open (walk-through) until a new chicken is penned. Kept so old files load. |
 | `DummyModelAsset` | "Cactee" | **Deprecated** — kept only so old config.json files still load. Dummy bodies now use the per-role keys below; this key is no longer read. |
 | `DummyAnimalModelAsset` | "Chicken" | Model asset id for a dummy ANIMAL's visible body. Empty = no body. Dummy animals are chickens now (the Chicken model is proven live for player morphs). |
 | `DummyFarmerModelAsset` | "Cactee" | Model asset id for a dummy FARMER's visible body. Empty = no body. The farmer dummy must never look like a chicken. |

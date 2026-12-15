@@ -214,13 +214,13 @@ public final class TaskManager {
         meterFull = false;
         int wantActive = config.taskStationsForAnimalCount(animalCount);
         needed = config.tasksNeededForAnimalCount(animalCount);
-        int defined = config.definedTaskStationCount();
+        int defined = config.definedTemplateTaskStationCount();
         for (int slot = 1; slot <= MAX_STATIONS; slot++) {
-            if (!config.isTaskStationSet(slot)) {
+            if (!config.isTemplateTaskStationSet(slot)) {
                 continue;
             }
-            org.joml.Vector3d at = config.taskStationPosition(slot);
-            Station station = new Station(slot, config.taskStationName(slot),
+            org.joml.Vector3d at = config.templateTaskStationPosition(slot);
+            Station station = new Station(slot, config.templateTaskStationName(slot),
                     at.x(), at.y(), at.z());
             station.active = stations.size() < wantActive;
             stations.add(station);
@@ -255,14 +255,14 @@ public final class TaskManager {
     }
 
     public synchronized int definedStationCount() {
-        return config.definedTaskStationCount();
+        return config.definedTemplateTaskStationCount();
     }
 
     private StationView viewOf(Station station) {
         return new StationView(station.index, station.name, station.x, station.y, station.z,
                 station.active, station.completed, station.hits,
                 config.taskHitsToComplete, station.anyWindowOpen(),
-                TaskType.TIMED_PRESS, config.taskStationHasSign(station.index),
+                TaskType.TIMED_PRESS, config.templateTaskStationHasSign(station.index),
                 station.workers.size());
     }
 

@@ -545,6 +545,7 @@ public class HaywirePlugin extends JavaPlugin {
                 worldBridge.pollPads();
                 worldBridge.pollStations();
                 worldBridge.pollPens();
+                worldBridge.pollReconnects();
             }
         } catch (RuntimeException error) {
             getLogger().at(Level.SEVERE).log("Haywire tick failed: " + error);
@@ -605,6 +606,7 @@ public class HaywirePlugin extends JavaPlugin {
             worldBridge.resetAllCameras();
             worldBridge.releaseAllCarryEffects();
             worldBridge.clearStationMarkers();
+            worldBridge.shutdownInstance();
         }
         // Save configs on shutdown and WAIT: setup saves are
         // async, and a restart racing one lost a placed pen

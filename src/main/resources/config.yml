@@ -6,7 +6,7 @@
 # masters are these .yml files:
 #
 #   lobby.yml    -> lobby.json    countdown, pads, lobby return
-#   match.yml    -> match.json    timing, counts, points, legacy farm/coop
+#   match.yml    -> match.json    timing, counts, points, pen tuning
 #   tasks.yml    -> tasks.json    task stations and scaling
 #   camera.yml   -> camera.json   lobby return camera view
 #   instance.yml -> instance.json farm template + template layout

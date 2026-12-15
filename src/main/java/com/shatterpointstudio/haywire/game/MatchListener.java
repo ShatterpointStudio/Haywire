@@ -30,6 +30,23 @@ public interface MatchListener {
     // player ids (UUID strings) plus any dummy ids; dummyIds lists
     // just the dummies. A listener must skip dummy ids — there is
     // no real player behind them to teleport.
+    // Countdown finished and a session exists: spawn a fresh
+    // farm copy, then call game.instanceReady(generation) or
+    // game.prepareFailed(generation, reason). Return true when
+    // preparation started (async). Default: no world side, the
+    // game proceeds straight to scramble (harness).
+    default boolean onPrepareMatch(MatchSession session) {
+        return false;
+    }
+
+    // Farm copy could not be prepared. requeued=true: everyone
+    // is back in the queue and the countdown restarted.
+    // requeued=false: everyone was unqueued. Tell real players
+    // why, in chat. Default: nothing.
+    default void onPrepareFailed(String reason, boolean requeued,
+                                 java.util.List<String> realPlayerIds) {
+    }
+
     void onScrambleStarted(String farmerId, java.util.List<String> animalIds, java.util.List<String> dummyIds);
 
     // The match ended, with a short reason ("timer ended", "no

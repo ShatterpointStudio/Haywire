@@ -2,9 +2,7 @@ package com.shatterpointstudio.haywire.config;
 
 import com.hypixel.hytale.server.core.util.Config;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -24,10 +22,11 @@ import java.util.function.Consumer;
 // Commented master lists: src/main/resources/*.yml and
 // docs/CONFIG.md explain every file and option.
 //
-// Migration: if none of the split files exist but an old
-// config.json does, it is loaded once, copied into the split
-// files, and then ignored forever (harmless to leave/delete).
-// If any split file exists, split files win.
+// Legacy same-world farm layout deleted 2026-12-14: old
+// legacy keys in match.json/tasks.json are ignored on load
+// and dropped on save; template layout + lobby values in
+// instance.json/lobby.json are preserved. An old single
+// config.json is ignored (split files are the live config).
 public final class GameConfigStore {
     private final Config<GameConfig> lobby;
     private final Config<GameConfig> match;
@@ -48,45 +47,20 @@ public final class GameConfigStore {
         this.dataDirectory = dataDirectory; this.log = log;
     }
 
-    private boolean anySplitFileExists() {
-        for (String name : List.of("lobby.json", "match.json", "tasks.json",
-                "camera.json", "instance.json", "testing.json")) {
-            if (Files.exists(dataDirectory.resolve(name))) return true;
-        }
-        return false;
-    }
-
     public GameConfig load() {
-        boolean splitExists = anySplitFileExists();
-        Path legacy = dataDirectory.resolve("config.json");
-        // Always load section files so save() has objects to
-        // encode; migration below simply ignores their values.
         GameConfig lobbyPart = lobby.load().join();
         GameConfig matchPart = match.load().join();
         GameConfig tasksPart = tasks.load().join();
         GameConfig cameraPart = camera.load().join();
         GameConfig instancePart = instance.load().join();
         GameConfig testingPart = testing.load().join();
-        if (!splitExists && Files.exists(legacy)) {
-            try {
-                config = new Config<>(dataDirectory, "config", GameConfig.CODEC).load().join();
-                log.accept("Haywire config: migrating old config.json into split files "
-                        + "(lobby/match/tasks/camera/instance/testing.json). "
-                        + "The old config.json is now ignored — safe to leave or delete.");
-            } catch (RuntimeException error) {
-                log.accept("Haywire config: old config.json could not be read (" + error
-                        + ") — starting from defaults in split files.");
-                config = new GameConfig();
-            }
-        } else {
-            config = new GameConfig();
-            config.copyLobbyFrom(lobbyPart);
-            config.copyMatchFrom(matchPart);
-            config.copyTasksFrom(tasksPart);
-            config.copyCameraFrom(cameraPart);
-            config.copyInstanceFrom(instancePart);
-            config.copyTestingFrom(testingPart);
-        }
+        config = new GameConfig();
+        config.copyLobbyFrom(lobbyPart);
+        config.copyMatchFrom(matchPart);
+        config.copyTasksFrom(tasksPart);
+        config.copyCameraFrom(cameraPart);
+        config.copyInstanceFrom(instancePart);
+        config.copyTestingFrom(testingPart);
         if (config.lobbyReturnCameraView != null
                 && !"first".equals(config.lobbyReturnCameraView)
                 && !"third".equals(config.lobbyReturnCameraView)) {

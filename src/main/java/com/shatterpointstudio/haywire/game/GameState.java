@@ -23,6 +23,11 @@ public enum GameState {
     // Players are queuing in the lobby barn. No match is running yet.
     LOBBY,
 
+    // Countdown finished; a fresh farm copy is spawning from the
+    // template. Nobody has teleported yet. Spawn failure here
+    // requeues (first) or unqueues (second) — see MatchSession.
+    PREPARING,
+
     // The 15-second scramble. Animals hide, tasks are locked.
     SCRAMBLE,
 

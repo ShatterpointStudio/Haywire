@@ -19,9 +19,9 @@ lobby_countdown_full_seconds: 10
 
 # The lobby world name. Pads, lobby return and test dummies only work here;
 # setup commands anywhere else refuse and say where you are.
-# Blank also means "default".
-# Default: "default"
-lobby_pad_world: "default"
+# Blank also means "lobby". Saved old names "default"/"Default Flat" migrate to "lobby".
+# Default: "lobby"
+lobby_pad_world: "lobby"
 
 # The centre of the Animal pad in the lobby barn (X, Y, Z).
 # A player standing within lobby_pad_radius blocks of this point counts as queued as an animal.

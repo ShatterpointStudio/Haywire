@@ -1,5 +1,7 @@
 package com.shatterpointstudio.haywire.world;
 
+import com.hypixel.hytale.builtin.instances.InstancesPlugin;
+import com.hypixel.hytale.builtin.instances.config.InstanceWorldConfig;
 import com.hypixel.hytale.builtin.mounts.MountedComponent;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
@@ -40,6 +42,7 @@ import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
 import com.shatterpointstudio.haywire.game.MatchListener;
+import com.shatterpointstudio.haywire.game.MatchSession;
 import com.shatterpointstudio.haywire.game.MorphTracker;
 import com.shatterpointstudio.haywire.game.PadZone;
 import com.shatterpointstudio.haywire.game.PenManager;
@@ -510,6 +513,31 @@ public final class WorldBridge implements MatchListener {
     // logs once instead of once a second, every second, forever.
     private static final Set<String> warnedMissingWorlds = new HashSet<>();
 
+    // Live match farm copy + its session generation. Null in
+    // the lobby. Every farm-scoped system resolves through
+    // farmWorld() so a stale copy can never be used.
+    private volatile World sessionWorld;
+    private volatile long sessionGeneration = -1;
+    private final Set<String> disconnectedInMatch = new HashSet<>();
+
+    public World farmWorld() {
+        MatchSession session = game.getSession();
+        if (session == null || session.generation() != sessionGeneration) return null;
+        return sessionWorld;
+    }
+    public World sessionWorldForStatus() { return sessionWorld; }
+
+    // Shutdown: mark an empty farm copy for removal; never yank
+    // a populated one (engine removal rules own it then).
+    public void shutdownInstance() {
+        if (sessionWorld != null && sessionWorld.getPlayerCount() == 0) {
+            InstancesPlugin.safeRemoveInstance(sessionWorld);
+            log.accept("Haywire: empty farm copy marked for removal on shutdown.");
+        }
+        sessionWorld = null;
+        sessionGeneration = -1;
+    }
+
     public WorldBridge(HaywireGame game, GameConfig config, DummySpawner dummySpawner, Consumer<String> log) {
         this.game = game;
         this.config = config;
@@ -558,29 +586,200 @@ public final class WorldBridge implements MatchListener {
         return world;
     }
 
-    // Which world the LEGACY farm layout is in (Slice 1).
-    // FarmWorld "" (or the lobby name) means the legacy farm
-    // shares the lobby world — that is the current match. A
-    // named farm world that does not exist returns null and
-    // callers FAIL CLOSED (no teleport), never "the world the
-    // player is already in": that fallback is how setup used
-    // to silently redefine worlds. The template layout has no
-    // world to resolve yet — it lives in the template asset.
-    public static World resolveFarmWorld(GameConfig config, Consumer<String> log) {
+    // ---- Match farm instance (legacy deleted 2026-12-14) ----
+    // Countdown finished: validate layout, unload empty template
+    // editor (db/LOCK), spawn a FRESH copy of the farm template,
+    // then tell the game it may start the scramble. Any failure
+    // goes through game.prepareFailed: requeue once, unqueue
+    // second, with the reason in chat (onPrepareFailed).
+    @Override
+    public boolean onPrepareMatch(MatchSession session) {
+        long gen = session.generation();
+        String problem = config.farmLayoutProblem(session.animalIds().size());
+        if (!problem.isEmpty()) {
+            game.prepareFailed(gen, "farm setup is incomplete: " + problem);
+            return true;
+        }
+        String template = config.farmTemplateName();
+        if (template.isEmpty() || !InstancesPlugin.doesInstanceAssetExist(template)) {
+            game.prepareFailed(gen, "farm template '" + template + "' was not found. "
+                    + "Create it in the writable HaywireMaps pack: /instances edit new "
+                    + template + " --pack=ShatterpointStudio:HaywireMaps");
+            return true;
+        }
+        World lobbyWorld = resolveLobbyWorld(config, log);
+        if (lobbyWorld == null) {
+            game.prepareFailed(gen, "lobby world '" + config.lobbyWorldName()
+                    + "' was not found — check LobbyPadWorld in lobby.json");
+            return true;
+        }
+        InstancesPlugin plugin = InstancesPlugin.get();
+        if (plugin == null) {
+            game.prepareFailed(gen, "the built-in Instances plugin is not available");
+            return true;
+        }
+        String editName = "instance-edit-" + InstancesPlugin.safeName(template);
         Universe universe = Universe.get();
-        if (universe == null) {
-            return null;
+        World editWorld = universe == null ? null : universe.getWorld(editName);
+        if (editWorld != null) {
+            if (editWorld.getPlayerCount() > 0) {
+                game.prepareFailed(gen, "the template editor is open with "
+                        + editWorld.getPlayerCount() + " player(s) inside — everyone must "
+                        + "leave it (/haywireinstance return) before a match can start");
+                return true;
+            }
+            log.accept("Haywire: unloading empty template edit world before match spawn (LOCK fix).");
+            universe.removeWorldAsync(editName).whenComplete((removed, error) -> {
+                if (error != null || !Boolean.TRUE.equals(removed)) {
+                    game.prepareFailed(gen, "could not unload the template editor (" + error
+                            + ") — restart the server, do not enter edit, then queue again");
+                    return;
+                }
+                spawnMatchCopy(session, template, lobbyWorld, plugin);
+            });
+            return true;
         }
-        String name = config.farmWorld == null ? "" : config.farmWorld.trim();
-        if (name.isEmpty() || name.equals(config.lobbyWorldName())) {
-            return resolveLobbyWorld(config, log);
+        spawnMatchCopy(session, template, lobbyWorld, plugin);
+        return true;
+    }
+
+    private void spawnMatchCopy(MatchSession session, String template,
+                                World lobbyWorld, InstancesPlugin plugin) {
+        long gen = session.generation();
+        if (game.getState() != GameState.PREPARING || game.getSession() == null
+                || game.getSession().generation() != gen) {
+            return; // stale: timed out / superseded
         }
-        World world = universe.getWorld(name);
-        if (world == null && warnedMissingWorlds.add(name)) {
-            log.accept("Haywire: farm world '" + name + "' was not found — refusing to "
-                    + "teleport into some other world (see FarmWorld in match.json).");
+        org.joml.Vector3d returnPoint = config.lobbyReturnSpawnPosition();
+        Transform engineReturn = new Transform(returnPoint.x(), returnPoint.y(), returnPoint.z());
+        boolean flatDefault = !InstanceSpike.templateHasSavedChunks(template);
+        java.util.concurrent.CompletableFuture<World> spawned;
+        try {
+            spawned = plugin.spawnInstance(template, null, lobbyWorld, engineReturn, cfg -> {
+                InstanceWorldConfig.ensureAndGet(cfg).setRemovalConditions(
+                        com.hypixel.hytale.builtin.instances.removal.WorldEmptyCondition.REMOVE_WHEN_EMPTY);
+                if (flatDefault) cfg.setWorldGenProvider(InstanceSpike.flatGrassProvider());
+            });
+        } catch (RuntimeException error) {
+            game.prepareFailed(gen, "spawning the farm copy failed (" + error.getMessage() + ")");
+            return;
         }
-        return world;
+        spawned.whenComplete((copy, error) -> {
+            if (error != null || copy == null) {
+                cleanupPartialCopies(template);
+                game.prepareFailed(gen, "spawning the farm copy failed ("
+                        + (error == null ? "no world returned" : rootMessage(error))
+                        + "). Nobody was teleported; see the server log");
+                return;
+            }
+            if (game.getState() != GameState.PREPARING || game.getSession() == null
+                    || game.getSession().generation() != gen) {
+                InstancesPlugin.safeRemoveInstance(copy);
+                log.accept("Haywire: discarded stale farm copy '" + copy.getName() + "'.");
+                return;
+            }
+            sessionWorld = copy;
+            sessionGeneration = gen;
+            disconnectedInMatch.clear();
+            log.accept("Haywire: farm copy ready — '" + copy.getName() + "' for session " + gen + ".");
+            game.instanceReady(gen);
+        });
+    }
+
+    private static String rootMessage(Throwable error) {
+        Throwable cause = error;
+        while (cause.getCause() != null) cause = cause.getCause();
+        return String.valueOf(cause.getMessage());
+    }
+
+    private void cleanupPartialCopies(String template) {
+        try {
+            Universe universe = Universe.get();
+            if (universe == null) return;
+            for (World candidate : universe.getWorlds().values()) {
+                InstanceWorldConfig instance = InstanceWorldConfig.get(candidate.getWorldConfig());
+                if (instance != null && !instance.isEditMode()
+                        && template.equals(instance.getInstanceName())
+                        && candidate.getPlayerCount() == 0 && candidate != sessionWorld) {
+                    InstancesPlugin.safeRemoveInstance(candidate);
+                    log.accept("Haywire: marked partial farm copy '" + candidate.getName() + "' for removal.");
+                }
+            }
+        } catch (RuntimeException error) {
+            log.accept("Haywire: partial-copy cleanup failed: " + error);
+        }
+    }
+
+    @Override
+    public void onPrepareFailed(String reason, boolean requeued, List<String> realPlayerIds) {
+        sessionWorld = null;
+        sessionGeneration = -1;
+        if (!requeued) dummySpawner.clearAll();
+        for (String playerId : realPlayerIds) {
+            PlayerRef ref = playerRefOf(playerId);
+            if (ref == null) continue;
+            sendChat(ref, "Haywire: the match could not start — " + reason + ".");
+            sendChat(ref, requeued
+                    ? "Haywire: you have been put back in the queue; the countdown restarted. "
+                            + "Fix the problem and it will try again."
+                    : "Haywire: you have been removed from the queue. Fix the problem, "
+                            + "then step off the pad and back on to queue again.");
+        }
+    }
+
+    // Reconnect (best effort, polled once a second): a roster
+    // player who disconnected mid-match and is back online but
+    // not in the farm copy gets transferred back in, re-morphed
+    // and re-locked if an animal. If they rejoined inside the
+    // copy, morph/camera/clicks are re-applied once.
+    public void pollReconnects() {
+        MatchSession session = game.getSession();
+        World copy = farmWorld();
+        if (session == null || copy == null
+                || (game.getState() != GameState.SCRAMBLE && game.getState() != GameState.PLAYING)) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) return;
+        List<String> roster = new ArrayList<>();
+        if (session.farmerId() != null) roster.add(session.farmerId());
+        roster.addAll(session.animalIds());
+        for (String playerId : roster) {
+            if (session.isDummy(playerId)) continue;
+            PlayerRef ref;
+            try { ref = universe.getPlayer(UUID.fromString(playerId)); }
+            catch (IllegalArgumentException e) { continue; }
+            if (ref == null) {
+                if (disconnectedInMatch.add(playerId)) {
+                    log.accept("Haywire: " + playerId + " disconnected mid-match — "
+                            + "their seat is kept; reconnect rejoins the farm copy.");
+                }
+                continue;
+            }
+            if (!disconnectedInMatch.remove(playerId)) continue;
+            World playerWorld = universe.getWorld(ref.getWorldUuid());
+            boolean isFarmer = playerId.equals(session.farmerId());
+            log.accept("Haywire: " + ref.getUsername() + " reconnected mid-match — rejoining.");
+            sendChat(ref, "Haywire: welcome back — rejoining your match.");
+            if (playerWorld == null || !playerWorld.getName().equals(copy.getName())) {
+                teleportPlayer(playerId, isFarmer);
+            }
+            if (!isFarmer) {
+                java.util.concurrent.CompletableFuture.delayedExecutor(
+                        500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                    morphAnimal(playerId);
+                    java.util.concurrent.CompletableFuture.delayedExecutor(
+                            500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                        PlayerRef current = playerRefOf(playerId);
+                        if (current != null) forceThirdPersonCamera(current, playerId);
+                        setAnimalClicks(playerId);
+                    });
+                });
+            } else {
+                setFarmerClicks(playerId);
+            }
+            showHud(ref);
+        }
     }
 
     // Check every online player against the two lobby pads. Called
@@ -701,7 +900,7 @@ public final class WorldBridge implements MatchListener {
         if (universe == null) {
             return;
         }
-        World farmWorld = resolveFarmWorld(config, log);
+        World farmWorld = farmWorld();
         for (TaskManager.StationView station : game.getTaskManager().stations()) {
             for (String workerId : game.getTaskManager().workersOf(station.index())) {
                 PlayerRef workerRef = playerRefOf(workerId);
@@ -849,7 +1048,7 @@ public final class WorldBridge implements MatchListener {
             // Fallback panel box (double-wide when configured)
             // only for a standing-spot coop / unreadable cell.
             Double gateHover = null;
-            if (config.penHasGateBlock) {
+            if (config.templatePenHasGateBlock) {
                 for (int[] cell : config.penGatePanelCells()) {
                     Double hit = hoverHitboxHit(world, cell[0], cell[1], cell[2],
                             feet.x(), eyeY, feet.z(), look,
@@ -865,7 +1064,7 @@ public final class WorldBridge implements MatchListener {
             }
             double fallbackHalfX = gateHalfX;
             double fallbackHalfZ = gateHalfZ;
-            if (config.penGateDouble) {
+            if (config.templatePenGateDouble) {
                 // Widen along the fence axis only.
                 if (fallbackHalfX > fallbackHalfZ) {
                     fallbackHalfX += 0.5;
@@ -1455,7 +1654,7 @@ public final class WorldBridge implements MatchListener {
         // its leash goes back to the farm spawn and it wanders
         // as normal. Engine movement the whole way.
         if (!escapingDummies.isEmpty()) {
-            org.joml.Vector3d farmSpawn = config.farmSpawnPosition(false);
+            org.joml.Vector3d farmSpawn = config.templateFarmSpawnPosition(false);
             for (String dummyId : new HashSet<>(escapingDummies.keySet())) {
                 int secondsLeft = escapingDummies.getOrDefault(dummyId, 0) - 1;
                 org.joml.Vector3d bodyPosition = dummySpawner.bodyPosition(dummyId);
@@ -2982,7 +3181,7 @@ public final class WorldBridge implements MatchListener {
         // Mouse clicks for the match are set with the morph,
         // ~1s after the teleport (see above) — never in the
         // teleport tick itself.
-        dummySpawner.moveBodiesToFarmSpawn();
+        dummySpawner.spawnBodiesInInstance(farmWorld(), farmerId, animalIds, dummyIds);
         // Hover prompts at the active stations, so animals can
         // find them during the scramble (pressing F there gets
         // the "tasks are locked" hint until the farmer releases).
@@ -3002,7 +3201,7 @@ public final class WorldBridge implements MatchListener {
     // fallback — markers in the wrong world are worse than
     // none, and the log already said why.
     private World stationMarkerWorld(String farmerId) {
-        return resolveFarmWorld(config, log);
+        return farmWorld();
     }
 
     // Show one real player their HUD and their role title at match
@@ -4736,6 +4935,39 @@ public final class WorldBridge implements MatchListener {
             });
         });
         huds.clear();
+        // Remove the farm copy once everyone is back in the
+        // lobby (verified empty first; never yank a populated
+        // world). Generation guard: a new match's copy is a
+        // different world object and is never touched here.
+        World copy = sessionWorld;
+        long gen = sessionGeneration;
+        sessionWorld = null;
+        sessionGeneration = -1;
+        disconnectedInMatch.clear();
+        if (copy != null) {
+            java.util.concurrent.CompletableFuture.delayedExecutor(
+                    3000, java.util.concurrent.TimeUnit.MILLISECONDS).execute(
+                    () -> removeCopyWhenEmpty(copy, gen, 0));
+        }
+    }
+
+    private void removeCopyWhenEmpty(World copy, long gen, int attempt) {
+        int players = copy.getPlayerCount();
+        if (players > 0 && attempt < 15) {
+            java.util.concurrent.CompletableFuture.delayedExecutor(
+                    2000, java.util.concurrent.TimeUnit.MILLISECONDS).execute(
+                    () -> removeCopyWhenEmpty(copy, gen, attempt + 1));
+            return;
+        }
+        if (players > 0) {
+            log.accept("Haywire: farm copy '" + copy.getName() + "' still has " + players
+                    + " player(s) after match end — NOT removing it. "
+                    + "They can return with /haywireinstance return.");
+            return;
+        }
+        InstancesPlugin.safeRemoveInstance(copy);
+        log.accept("Haywire: farm copy '" + copy.getName() + "' (session " + gen
+                + ") verified empty and marked for removal. Next match gets a fresh copy.");
     }
 
     // The match ended, without a player list (an old-style listener
@@ -4885,7 +5117,7 @@ public final class WorldBridge implements MatchListener {
         // gets a chat message (and a log line) saying how to set it.
         // The role card is still sent, so they know what they are.
         String roleName = isFarmer ? "the Farmer" : "a Chicken";
-        if (!config.isFarmSpawnSet(isFarmer)) {
+        if (!config.isTemplateFarmSpawnSet(isFarmer)) {
             log.accept("Haywire: farm spawn for " + (isFarmer ? "the farmer" : "animals")
                     + " is NOT set yet — " + playerRef.getUsername() + " was NOT teleported. "
                     + "Set it with /haywirespawn set --role=" + (isFarmer ? "farmer" : "animal") + " (operator only).");
@@ -4903,15 +5135,15 @@ public final class WorldBridge implements MatchListener {
         // world you are already in" (a test farm can just be a
         // fenced-off area of the lobby world). A named farm world
         // that does not exist falls back the same way, with a log.
-        World targetWorld = resolveFarmWorld(config, log);
+        World targetWorld = farmWorld();
         if (targetWorld == null) {
-            log.accept("Haywire: legacy farm world not found — " + playerRef.getUsername()
-                    + " was NOT teleported (fail closed, Slice 1).");
-            playerRef.sendMessage(Message.raw("Haywire: the farm world could not be found, "
-                    + "so you were not teleported. An operator should check FarmWorld in match.json."));
+            log.accept("Haywire: no live farm copy — " + playerRef.getUsername()
+                    + " was NOT teleported (fail closed).");
+            playerRef.sendMessage(Message.raw("Haywire: the farm copy is not ready, "
+                    + "so you were not teleported. Tell an operator to check /haywireinstance status."));
             return;
         }
-        org.joml.Vector3d spawn = config.farmSpawnPosition(isFarmer);
+        org.joml.Vector3d spawn = config.templateFarmSpawnPosition(isFarmer);
         Transform target = new Transform(spawn.x(), spawn.y(), spawn.z());
         World finalTargetWorld = targetWorld;
         currentWorld.execute(() -> {
@@ -4924,8 +5156,16 @@ public final class WorldBridge implements MatchListener {
                 if (store == null) {
                     return;
                 }
-                store.addComponent(ref, Teleport.getComponentType(),
-                        Teleport.createForPlayer(finalTargetWorld, target));
+                // Cross-world into the farm copy: loading-instance
+                // transfer with explicit arrival (role spawn) and
+                // Haywire lobby return as engine backstop — never
+                // the pad. Same mechanism the spike proved live.
+                org.joml.Vector3d returnPoint = config.lobbyReturnSpawnPosition();
+                Transform overrideReturn = returnPoint == null ? null
+                        : new Transform(returnPoint.x(), returnPoint.y(), returnPoint.z());
+                InstancesPlugin.teleportPlayerToLoadingInstance(ref, store,
+                        java.util.concurrent.CompletableFuture.completedFuture(finalTargetWorld),
+                        overrideReturn, target);
                 // Role card, sent directly to the player (see
                 // CommandReplies for why the direct path is used:
                 // context.sendMessage() replies were not reaching
