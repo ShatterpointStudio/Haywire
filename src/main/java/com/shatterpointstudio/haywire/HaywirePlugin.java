@@ -613,18 +613,18 @@ public class HaywirePlugin extends JavaPlugin {
             fastTickExecutor.shutdownNow();
             fastTickExecutor = null;
         }
-        if (dummySpawner != null) {
-            dummySpawner.clearAll();
-        }
-        if (instanceSpike != null) {
-            instanceSpike.shutdown();
-        }
+        // Each step isolated: one dead-world throw must never
+        // skip the rest, especially the config save below.
+        try { if (dummySpawner != null) dummySpawner.clearAll(); }
+        catch (RuntimeException e) { logInfo("Haywire shutdown: dummy clear failed: " + e); }
+        try { if (instanceSpike != null) instanceSpike.shutdown(); }
+        catch (RuntimeException e) { logInfo("Haywire shutdown: spike cleanup failed: " + e); }
         if (worldBridge != null) {
-            worldBridge.unmorphAllPlayers();
-            worldBridge.resetAllCameras();
-            worldBridge.releaseAllCarryEffects();
-            worldBridge.clearStationMarkers();
-            worldBridge.shutdownInstance();
+            try { worldBridge.unmorphAllPlayers(); } catch (RuntimeException e) { logInfo("Haywire shutdown: unmorph failed: " + e); }
+            try { worldBridge.resetAllCameras(); } catch (RuntimeException e) { logInfo("Haywire shutdown: camera reset failed: " + e); }
+            try { worldBridge.releaseAllCarryEffects(); } catch (RuntimeException e) { logInfo("Haywire shutdown: carry release failed: " + e); }
+            try { worldBridge.clearStationMarkers(); } catch (RuntimeException e) { logInfo("Haywire shutdown: marker clear failed: " + e); }
+            try { worldBridge.shutdownInstance(); } catch (RuntimeException e) { logInfo("Haywire shutdown: instance cleanup failed: " + e); }
         }
         // Save configs on shutdown and WAIT: setup saves are
         // async, and a restart racing one lost a placed pen

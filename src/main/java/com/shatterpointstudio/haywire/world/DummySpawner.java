@@ -658,7 +658,7 @@ public final class DummySpawner {
     // tick; the reads run on each body's world thread and
     // update the map for the next tick.
     public void refreshNpcPositions() {
-        for (Map.Entry<String, Body> entry : bodies.entrySet()) {
+        for (Map.Entry<String, Body> entry : new HashMap<>(bodies).entrySet()) {
             Body body = entry.getValue();
             if (!body.npc()) {
                 continue;
@@ -834,6 +834,7 @@ public final class DummySpawner {
         if (copy == null || dummyIds == null || dummyIds.isEmpty()) return;
         int generation = spawnGeneration;
         safeExecute(copy, () -> {
+          try {
             if (generation != spawnGeneration) return;
             for (String dummyId : dummyIds) {
                 boolean farmer = dummyId.equals(farmerId);
@@ -878,6 +879,9 @@ public final class DummySpawner {
                 }
             }
             log.accept("Haywire: dummy bodies spawned fresh in farm copy '" + copy.getName() + "'.");
+          } catch (RuntimeException error) {
+            log.accept("Haywire: dummy spawn in farm copy failed partway: " + error);
+          }
         });
     }
 }

@@ -145,7 +145,10 @@ public final class StationMarkers {
     // no placed sign, and make sure every sign starts Off.
     public void spawnAll(World world, List<TaskManager.StationView> stations) {
         clearAll();
-        if (world == null || stations == null) {
+        sectionFailuresLogged = 0;
+        if (world == null || stations == null || !world.isAlive()) {
+            if (world != null) logSectionFailure("place task signs",
+                    new IllegalStateException("world '" + world.getName() + "' is not alive"));
             return;
         }
         knownStations = List.copyOf(stations);

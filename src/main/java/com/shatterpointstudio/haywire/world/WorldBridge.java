@@ -587,7 +587,7 @@ public final class WorldBridge implements MatchListener {
     // onMatchEnded returns anyone still online to the lobby
     // and reopens the queue. Returns true when it ended (or
     // had already handled) a dead copy.
-    public boolean checkFarmWorldHealth() {
+    public synchronized boolean checkFarmWorldHealth() {
         MatchSession session = game.getSession();
         World copy = sessionWorld;
         if (session == null || copy == null
@@ -610,10 +610,21 @@ public final class WorldBridge implements MatchListener {
         return true;
     }
 
+    // Delayed match work guard: same session generation,
+    // still in match, farm copy alive. Stops morph/camera/
+    // clicks landing in the lobby after a crash ejection.
+    private boolean sessionLive(long gen) {
+        MatchSession session = game.getSession();
+        GameState state = game.getState();
+        return session != null && session.generation() == gen
+                && (state == GameState.SCRAMBLE || state == GameState.PLAYING)
+                && worldAlive(farmWorld());
+    }
+
     // Shutdown: mark an empty farm copy for removal; never yank
     // a populated one (engine removal rules own it then).
     public void shutdownInstance() {
-        if (sessionWorld != null && sessionWorld.getPlayerCount() == 0) {
+        if (sessionWorld != null && worldAlive(sessionWorld) && sessionWorld.getPlayerCount() == 0) {
             InstancesPlugin.safeRemoveInstance(sessionWorld);
             log.accept("Haywire: empty farm copy marked for removal on shutdown.");
         }
@@ -772,6 +783,12 @@ public final class WorldBridge implements MatchListener {
                         + "). Nobody was teleported; see the server log");
                 return;
             }
+            if (!worldAlive(copy)) {
+                cleanupPartialCopies(template);
+                game.prepareFailed(gen, "the farm copy died while spawning. "
+                        + "Nobody was teleported; see the server log");
+                return;
+            }
             if (game.getState() != GameState.PREPARING || game.getSession() == null
                     || game.getSession().generation() != gen) {
                 InstancesPlugin.safeRemoveInstance(copy);
@@ -780,6 +797,7 @@ public final class WorldBridge implements MatchListener {
             }
             sessionWorld = copy;
             sessionGeneration = gen;
+            deadExecuteLoggedWorld = null;
             disconnectedInMatch.clear();
             allDisconnectedSinceMs = 0;
             log.accept("Haywire: farm copy ready — '" + copy.getName() + "' for session " + gen + ".");
@@ -798,6 +816,8 @@ public final class WorldBridge implements MatchListener {
             Universe universe = Universe.get();
             if (universe == null) return;
             for (World candidate : universe.getWorlds().values()) {
+              try {
+                if (!worldAlive(candidate)) continue;
                 InstanceWorldConfig instance = InstanceWorldConfig.get(candidate.getWorldConfig());
                 if (instance != null && !instance.isEditMode()
                         && template.equals(instance.getInstanceName())
@@ -805,6 +825,7 @@ public final class WorldBridge implements MatchListener {
                     InstancesPlugin.safeRemoveInstance(candidate);
                     log.accept("Haywire: marked partial farm copy '" + candidate.getName() + "' for removal.");
                 }
+              } catch (RuntimeException ignored) { /* one dead candidate never blocks the rest */ }
             }
         } catch (RuntimeException error) {
             log.accept("Haywire: partial-copy cleanup failed: " + error);
@@ -900,11 +921,14 @@ public final class WorldBridge implements MatchListener {
                 teleportPlayer(playerId, isFarmer);
             }
             if (!isFarmer) {
+                long reconnectGen = session.generation();
                 java.util.concurrent.CompletableFuture.delayedExecutor(
                         500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                    if (!sessionLive(reconnectGen)) return;
                     morphAnimal(playerId);
                     java.util.concurrent.CompletableFuture.delayedExecutor(
                             500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                        if (!sessionLive(reconnectGen)) return;
                         PlayerRef current = playerRefOf(playerId);
                         if (current != null) forceThirdPersonCamera(current, playerId);
                         setAnimalClicks(playerId);
@@ -1028,7 +1052,7 @@ public final class WorldBridge implements MatchListener {
     // they can right-click again later to resume. A small
     // hysteresis (radius + 0.75) stops edge jitter ending work.
     public void pollStations() {
-        if (game.getState() != GameState.PLAYING) {
+        if (game.getState() != GameState.PLAYING || !worldAlive(farmWorld())) {
             return;
         }
         Universe universe = Universe.get();
@@ -1632,7 +1656,7 @@ public final class WorldBridge implements MatchListener {
     // presser, and penned animals are never holders either — the
     // filters below enforce all three.
     public void pollPens() {
-        if (game.getState() != GameState.PLAYING) {
+        if (game.getState() != GameState.PLAYING || !worldAlive(farmWorld())) {
             return;
         }
         Universe universe = Universe.get();
@@ -3293,6 +3317,8 @@ public final class WorldBridge implements MatchListener {
         // Farmer camera untouched during match.
         List<String> morphIds = List.copyOf(animalIds);
         String scrambleFarmerId = farmerId;
+        MatchSession scrambleSession = game.getSession();
+        long scrambleGen = scrambleSession == null ? -1 : scrambleSession.generation();
         log.accept("Haywire: scramble transition — teleport now, morph + unlocked third +500ms, lock +1000ms.");
         teleportPlayer(scrambleFarmerId, true);
         for (String animalId : morphIds) {
@@ -3300,7 +3326,7 @@ public final class WorldBridge implements MatchListener {
         }
         java.util.concurrent.CompletableFuture.delayedExecutor(
                 500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
-            if (game.getState() == GameState.SCRAMBLE || game.getState() == GameState.PLAYING) {
+            if (sessionLive(scrambleGen)) {
                 for (String animalId : morphIds) {
                     if (game.getAnimalIds().contains(animalId)) morphAnimal(animalId);
                 }
@@ -3308,7 +3334,7 @@ public final class WorldBridge implements MatchListener {
         });
         java.util.concurrent.CompletableFuture.delayedExecutor(
                 1000, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
-            if (game.getState() == GameState.SCRAMBLE || game.getState() == GameState.PLAYING) {
+            if (sessionLive(scrambleGen)) {
                 for (String animalId : morphIds) {
                     if (game.getAnimalIds().contains(animalId)) {
                         PlayerRef ref = playerRefOf(animalId);
