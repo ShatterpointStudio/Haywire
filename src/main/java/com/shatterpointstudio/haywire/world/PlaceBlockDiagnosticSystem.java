@@ -92,6 +92,17 @@ public final class PlaceBlockDiagnosticSystem
             Vector3d refPos = player.getTransform().getPosition();
             Vector3d pos = entityPos == null ? refPos : entityPos;
 
+            // Escaped ghost: no block edits at all, near or
+            // far. The Haywire_Escaped type overrides
+            // interactions, but this explicit guard covers
+            // the break/place pipeline even if that override
+            // does not reach it. Setup in the lobby/template
+            // is untouched (not in a match, not escaped).
+            boolean escapedGhost = inMatch
+                    && game.getPenManager().isEscaped(player.getUuid().toString());
+            if (escapedGhost) {
+                event.setCancelled(true);
+            }
             boolean tooFar = inMatch && AimMath.isBreakTooFar(
                     pos.x(), pos.y(), pos.z(),
                     target.x(), target.y(), target.z(), config.maxBlockBreakReach);

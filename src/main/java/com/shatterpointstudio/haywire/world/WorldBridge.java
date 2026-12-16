@@ -17,6 +17,7 @@ import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.server.core.entity.AnimationUtils;
 import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
+import com.hypixel.hytale.server.core.modules.entity.gamemode.GameModeTypes;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
@@ -39,6 +40,7 @@ import com.hypixel.hytale.protocol.packets.interface_.EventTitleStyle;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.AimMath;
 import com.shatterpointstudio.haywire.game.CameraTracker;
+import com.shatterpointstudio.haywire.game.FreecamTracker;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
@@ -111,6 +113,14 @@ import java.util.function.Consumer;
 //      either way. See the honesty note below for why the
 //      plan's right-click is G in V1, and why the dummy
 //      chickens wander (see DummySpawner).
+//   6. ESCAPED FREECAM (enterFreecamSpectate, 2026-12-16):
+//      an animal who escapes becomes a slightly transparent
+//      ghost who flies through the farm watching the rest of
+//      the round, via the custom Haywire_Escaped gamemode
+//      type (flying + no-clip + ghost effect, Spectator flag
+//      OFF so everyone can still see them). Match end,
+//      shutdown and lobby stale cleanup exit the type, so
+//      nobody ghosts around the lobby or the next match.
 //
 // HONESTY NOTE — TASKS, THE INTERACT KEY, THE METER, AND GLOW
 // (verified against the real 0.8.0 JAR, December 2026, plus the
@@ -397,6 +407,28 @@ public final class WorldBridge implements MatchListener {
     // it, and a failed camera send must never claim a lock that
     // never happened.
     private final CameraTracker cameraTracker = new CameraTracker();
+
+    // Who is an escaped ghost spectating in freecam right now
+    // (see FreecamTracker and enterFreecamSpectate): the
+    // pure-logic list of player ids in the Haywire_Escaped
+    // gamemode type. Marked only when the engine really
+    // entered the type, unmarked when the exit really ran —
+    // so match end and shutdown can exit every ghost still
+    // flying, even if the player list was never passed along.
+    // A separate list from morph/camera, same reason as
+    // theirs: each piece can fail on its own, and each needs
+    // its own record so cleanup never claims work that never
+    // happened (or misses work that did).
+    private final FreecamTracker freecamTracker = new FreecamTracker();
+    // Players already checked this lobby session for a stale
+    // Haywire_Escaped type (see clearStaleFreecam). Cleared at
+    // scramble start and match end, like staleClicksChecked,
+    // so a type that leaks past match end is re-checked when
+    // its owner lands back in the lobby.
+    private final Set<String> staleFreecamChecked = new HashSet<>();
+    // Have we already warned the escaped-gamemode asset is
+    // missing/invalid? Log once, never once per escape.
+    private boolean warnedMissingEscapedType;
 
 
     // Have we already warned that the morph effect asset is
@@ -932,6 +964,10 @@ public final class WorldBridge implements MatchListener {
             try { ref = universe.getPlayer(UUID.fromString(playerId)); }
             catch (IllegalArgumentException e) { continue; }
             if (ref == null) {
+                // Drop only the tracker entry: the freecam type
+                // persists on their saved player, and reconnect
+                // below re-enters / re-tracks it (idempotent).
+                freecamTracker.markExited(playerId);
                 if (disconnectedInMatch.add(playerId)) {
                     log.accept("Haywire: " + playerId + " disconnected mid-match — "
                             + "their seat is kept; reconnect rejoins the farm copy.");
@@ -951,8 +987,25 @@ public final class WorldBridge implements MatchListener {
                 teleportPlayer(playerId, isFarmer);
             }
             if (!isFarmer && game.getPenManager().isEscaped(playerId)) {
+                // Escaped reconnect: back into ghost freecam,
+                // never re-morphed, no chicken role card (the
+                // teleport above already sent one — known wart,
+                // wording only). Delayed settle like the morph
+                // path, generation + still-escaped + PLAYING
+                // re-checked, and enter retries while the
+                // transfer lands. Idempotent if the type
+                // persisted through the disconnect.
                 sendChat(ref, "Haywire: you already escaped — back to spectating.");
-                applyLobbyReturnCamera(ref, playerId);
+                long reconnectGen = session.generation();
+                java.util.concurrent.CompletableFuture.delayedExecutor(
+                        500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                    if (!sessionLive(reconnectGen)
+                            || game.getState() != GameState.PLAYING
+                            || !game.getPenManager().isEscaped(playerId)) {
+                        return;
+                    }
+                    enterFreecamSpectate(playerId, false);
+                });
             } else if (!isFarmer) {
                 long reconnectGen = session.generation();
                 java.util.concurrent.CompletableFuture.delayedExecutor(
@@ -1003,6 +1056,13 @@ public final class WorldBridge implements MatchListener {
             // breaking around the pads (Alayna, 2026-12-11).
             if (staleClicksChecked.add(playerId)) {
                 clearStaleFarmerClicks(playerRef);
+            }
+            // Same for a stale escaped-freecam type: it
+            // persists on the saved player, so a crash/relog
+            // or a match ending while offline must never leave
+            // someone ghosting around the lobby pads.
+            if (staleFreecamChecked.add(playerId)) {
+                clearStaleFreecam(playerRef);
             }
             World playerWorld = universe.getWorld(playerRef.getWorldUuid());
             if (playerWorld == null || !playerWorld.getName().equals(lobbyWorld.getName())) {
@@ -1160,6 +1220,12 @@ public final class WorldBridge implements MatchListener {
         }
         for (PlayerRef playerRef : matchPlayerRefs()) {
             String playerId = playerRef.getUuid().toString();
+            // Escaped ghosts point at nothing Haywire cares
+            // about: no station/gate/exit prompts, no vanilla
+            // hint updates (theirs were restored at escape).
+            if (game.getPenManager().isEscaped(playerId)) {
+                continue;
+            }
             World world = universe.getWorld(playerRef.getWorldUuid());
             if (world == null) {
                 continue;
@@ -1179,6 +1245,9 @@ public final class WorldBridge implements MatchListener {
         GameState state = game.getState();
         if (state != GameState.PLAYING && state != GameState.SCRAMBLE) {
             return;
+        }
+        if (game.getPenManager().isEscaped(playerId)) {
+            return; // ghost: no prompts (see pollAim)
         }
         Ref<EntityStore> ref = playerRef.getReference();
         if (ref == null || !ref.isValid()) {
@@ -2532,15 +2601,17 @@ public final class WorldBridge implements MatchListener {
                         if (game.isDummy(event.animalId())) {
                             dummySpawner.removeDummy(event.animalId());
                         } else {
-                            sendToPlayer(event.animalId(), "Haywire: you escaped! Spectating (freecam for now) — V changes camera.");
-                            unmorphPlayer(event.animalId());
-                            PlayerRef ref = playerRefOf(event.animalId());
-                            if (ref != null) {
-                                applyLobbyReturnCamera(ref, event.animalId());
-                                hideHudPrompt(ref);
-                            }
-                            aimingExitGate.remove(event.animalId());
-                            holdingRescue.remove(event.animalId());
+                            // Real escaped animal: ghost freecam
+                            // (unmorph + clicks back + Haywire_Escaped
+                            // type + unlocked third camera, one
+                            // world-thread block; chat with fly
+                            // controls on success, normal-movement
+                            // spectate fallback if the type cannot
+                            // go on). If this escape ended the match
+                            // (last free animal), the generation
+                            // guard inside drops the enter and match
+                            // end cleanup owns the player instead.
+                            enterFreecamSpectate(event.animalId(), true);
                         }
                     }
                 }
@@ -3509,6 +3580,17 @@ public final class WorldBridge implements MatchListener {
         warnedPenUnset = false;
         escapingDummies.clear();
         staleClicksChecked.clear();
+        staleFreecamChecked.clear();
+        // No ghost starts a round: exit any freecam left over
+        // from a crashed/ended match before anyone teleports.
+        // (Lobby stale cleanup is the other net, for a type
+        // whose owner was offline at match end.)
+        exitAllFreecam("new match starting");
+        // Plus anyone online carrying the type untracked
+        // (offline at the last match end, rejoined since):
+        // the sweep queues on their current world ahead of
+        // the farm teleport below, so the exit lands first.
+        sweepStaleFreecamOnline();
         // The coop starts shut, whatever state the gate was
         // left in last match.
         penGate.close(stationMarkerWorld(farmerId), config);
@@ -3744,6 +3826,17 @@ public final class WorldBridge implements MatchListener {
 
     // The morph effect's asset id (the file name above).
     private static final String MORPH_EFFECT_ID = "Haywire_Chicken";
+
+    // Escaped freecam (2026-12-16): the custom gamemode type
+    // an escaped animal enters (Server/Entity/GameMode/
+    // Haywire/Haywire_Escaped.json — flying + no-clip +
+    // invulnerable + intangible, Spectator flag OFF so the
+    // ghost stays visible to everyone) and the ghost effect
+    // that type applies (Server/Entity/Effects/Haywire/
+    // Haywire_EscapedGhost.json -> ModelVFX opacity 0.55).
+    // Ids are file names, same rule as every Haywire asset.
+    static final String ESCAPED_GAMEMODE_ID = "Haywire_Escaped";
+    static final String ESCAPED_GHOST_EFFECT_ID = "Haywire_EscapedGhost";
 
     // The pen effects' asset ids (see Server/Entity/Effects/
     // Haywire/Haywire_Carry_Freeze.json, Haywire_Carry_Slow.json,
@@ -4979,52 +5072,88 @@ public final class WorldBridge implements MatchListener {
         });
     }
 
+    // Put every animal's right-click back (match end /
+    // shutdown safety net). Per-player form below, so an
+    // animal who ESCAPES gets their normal clicks back at
+    // escape time, inside the same world-thread block that
+    // enters freecam — a ghost must not keep the task-sign
+    // right-click for the rest of the round.
     private void restoreAnimalClicks() {
-        if (animalPreviousSecondary.isEmpty()) {
+        for (String animalId : new HashSet<>(animalPreviousSecondary.keySet())) {
+            restoreAnimalClicksFor(animalId);
+        }
+    }
+
+    // One animal's right-click back, on their world thread.
+    // Safe when they never had the override (nothing recorded)
+    // or are offline (the record is dropped either way; a
+    // stale override left on a saved player is swept by
+    // clearStaleFarmerClicks in the lobby).
+    private void restoreAnimalClicksFor(String animalId) {
+        if (animalId == null || !animalPreviousSecondary.containsKey(animalId)) {
             return;
         }
-        Map<String, String> previous = new HashMap<>(animalPreviousSecondary);
-        Set<String> added = new HashSet<>(animalClickComponentAdded);
-        animalPreviousSecondary.clear();
-        animalClickComponentAdded.clear();
+        String secondary = animalPreviousSecondary.remove(animalId);
+        boolean wasAdded = animalClickComponentAdded.remove(animalId);
+        PlayerRef animalRef = playerRefOf(animalId);
         Universe universe = Universe.get();
-        if (universe == null) {
+        if (animalRef == null || universe == null) {
             return;
         }
-        for (Map.Entry<String, String> entry : previous.entrySet()) {
-            PlayerRef animalRef = playerRefOf(entry.getKey());
-            if (animalRef == null) {
-                continue;
-            }
-            World world = universe.getWorld(animalRef.getWorldUuid());
-            if (world == null) {
-                continue;
-            }
-            String secondary = entry.getValue();
-            boolean wasAdded = added.contains(entry.getKey());
-            safeExecute(world, () -> {
-                try {
-                    Ref<EntityStore> ref = animalRef.getReference();
-                    if (ref == null || !ref.isValid()) {
-                        return;
-                    }
-                    Store<EntityStore> store = ref.getStore();
-                    Interactions interactions = store.getComponent(ref, Interactions.getComponentType());
-                    if (interactions == null) {
-                        return;
-                    }
-                    if (secondary == null) {
-                        interactions.removeInteractionId(InteractionType.Secondary);
-                    } else {
-                        interactions.setInteractionId(InteractionType.Secondary, secondary);
-                    }
-                    if (wasAdded && interactions.isEmpty()) {
-                        store.tryRemoveComponent(ref, Interactions.getComponentType());
-                    }
-                } catch (RuntimeException error) {
-                    log.accept("Haywire: restoring animal right-click failed: " + error);
+        World world = universe.getWorld(animalRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = animalRef.getReference();
+                if (ref == null || !ref.isValid()) {
+                    return;
                 }
-            });
+                applyRestoreAnimalClicks(ref, ref.getStore(), secondary, wasAdded);
+            } catch (RuntimeException error) {
+                log.accept("Haywire: restoring animal right-click failed: " + error);
+            }
+        });
+    }
+
+    // The restore itself, for a caller already on the world
+    // thread with the entity in hand (freecam enter). Takes
+    // the recorded previous Secondary off the books first, so
+    // the bulk restore at match end never redoes this player.
+    private void restoreAnimalClicksInBlock(String animalId,
+            Ref<EntityStore> ref, Store<EntityStore> store) {
+        if (animalId == null || !animalPreviousSecondary.containsKey(animalId)) {
+            return;
+        }
+        String secondary = animalPreviousSecondary.remove(animalId);
+        boolean wasAdded = animalClickComponentAdded.remove(animalId);
+        applyRestoreAnimalClicks(ref, store, secondary, wasAdded);
+    }
+
+    private void applyRestoreAnimalClicks(Ref<EntityStore> ref,
+            Store<EntityStore> store, String secondary, boolean wasAdded) {
+        if (ref == null || store == null) {
+            return;
+        }
+        Interactions interactions = store.getComponent(ref, Interactions.getComponentType());
+        if (interactions == null) {
+            return;
+        }
+        // Only touch Secondary if it is still Haywire's
+        // override: anything else was set after us (or the
+        // restore already ran) and is left exactly as found.
+        if (!HaywireTaskInteraction.TaskActivate.ID.equals(
+                interactions.getInteractionId(InteractionType.Secondary))) {
+            return;
+        }
+        if (secondary == null) {
+            interactions.removeInteractionId(InteractionType.Secondary);
+        } else {
+            interactions.setInteractionId(InteractionType.Secondary, secondary);
+        }
+        if (wasAdded && interactions.isEmpty()) {
+            store.tryRemoveComponent(ref, Interactions.getComponentType());
         }
     }
 
@@ -5445,6 +5574,433 @@ public final class WorldBridge implements MatchListener {
         }
     }
 
+    // ESCAPED FREECAM — ghost spectate after escaping.
+    // =======================================================
+    // HOW IT WORKS (verified against the real 0.8.2 JAR,
+    // 2026-12-16): Hytale's protocol GameMode only has
+    // Adventure/Creative, but a custom gamemode TYPE asset
+    // (Server/Entity/GameMode/Haywire/Haywire_Escaped.json)
+    // layers flying, no-clip, invulnerable, intangible,
+    // inventory/emote/item-drop/trigger blocks off, all
+    // interactions overridden, and a ghost entity effect on
+    // top of the player's normal mode. GameModeTypes.enter /
+    // exit / getCurrentTypeId / isValidType drive it.
+    // Spectator is deliberately FALSE in the asset: the
+    // vanilla Spectator flag hides the player from
+    // non-spectators and attaches a follow camera, and
+    // Alayna wants the opposite — a visible, slightly
+    // transparent ghost everyone can see, flying freely.
+    // The transparency is the effect's ModelVFX opacity
+    // (0.55, static asset value). Whether AlphaTransparency
+    // + Loop + duration 0 holds a steady opacity is
+    // UNVERIFIED live; if the ghost renders solid or
+    // flickers, flip LoopOption/SwitchTo in the ModelVFX
+    // asset (see its $Comment).
+    // RULES (FreecamTracker): real escaped animals only —
+    // never the farmer, never a dummy. Enter refuses while
+    // ANY other type is active and never exits a type
+    // Haywire did not apply. Exit at match end, shutdown,
+    // scramble start (stale), and lobby stale cleanup, so
+    // nobody ghosts into the lobby or the next match. The
+    // type persists on a saved player across disconnect:
+    // reconnect re-enters (idempotent), and if the match
+    // ended while they were offline, lobby cleanup exits it
+    // when they next appear there.
+    // FALLBACK: if the asset is missing, another type
+    // blocks, or the engine refuses, the player still gets
+    // unmorphed with an unlocked camera and normal movement
+    // (the pre-freecam spectate) — never stuck as a locked
+    // chicken outside the gate.
+
+    // Enter escaped freecam for one real escaped animal.
+    // justEscaped picks the chat wording (escape moment vs
+    // reconnect). Retries briefly while a reconnect transfer
+    // is still landing the player in the farm copy.
+    private void enterFreecamSpectate(String playerId, boolean justEscaped) {
+        enterFreecamSpectate(playerId, justEscaped, 0);
+    }
+
+    private void enterFreecamSpectate(String playerId, boolean justEscaped, int attempt) {
+        if (!FreecamTracker.shouldFreecam(playerId,
+                playerId != null && playerId.equals(game.getFarmerId()),
+                game.isDummy(playerId),
+                playerId != null && game.getPenManager().isEscaped(playerId))) {
+            return;
+        }
+        if (freecamTracker.isInFreecam(playerId)) {
+            return; // already ghosting; enter is idempotent
+        }
+        MatchSession session = game.getSession();
+        World copy = farmWorld();
+        if (session == null || copy == null || game.getState() != GameState.PLAYING) {
+            return;
+        }
+        long gen = session.generation();
+        PlayerRef playerRef = playerRefOf(playerId);
+        Universe universe = Universe.get();
+        if (playerRef == null || universe == null) {
+            return; // offline: reconnect poll re-enters them
+        }
+        World playerWorld = universe.getWorld(playerRef.getWorldUuid());
+        if (playerWorld == null || !playerWorld.getName().equals(copy.getName())) {
+            // Still transferring into the copy (reconnect), or
+            // somehow elsewhere: wait a beat and try again,
+            // generation/state re-checked on every attempt so
+            // a retry can never land in the lobby or a later
+            // match. Give up loudly after ~5 seconds; the
+            // player spectates with normal movement meanwhile
+            // and a disconnect/reconnect re-runs this.
+            if (attempt < 10) {
+                java.util.concurrent.CompletableFuture.delayedExecutor(
+                        500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(
+                        () -> enterFreecamSpectate(playerId, justEscaped, attempt + 1));
+            } else {
+                log.accept("Haywire: escaped player " + playerRef.getUsername()
+                        + " never arrived in the farm copy — freecam not entered; "
+                        + "they spectate with normal movement.");
+            }
+            return;
+        }
+        safeExecute(copy, () -> {
+            try {
+                // Re-validate inside the block: the match may
+                // have ended (last free animal escaping ends
+                // it right after this event) or moved on while
+                // this was queued. A stale enter must never
+                // ghost someone in the lobby or a new match.
+                if (!sessionLive(gen) || game.getState() != GameState.PLAYING
+                        || !game.getPenManager().isEscaped(playerId)
+                        || playerId.equals(game.getFarmerId())
+                        || game.isDummy(playerId)
+                        || freecamTracker.isInFreecam(playerId)) {
+                    return;
+                }
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid() || ref.getStore() == null) {
+                    if (attempt < 10) {
+                        java.util.concurrent.CompletableFuture.delayedExecutor(
+                                500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(
+                                () -> enterFreecamSpectate(playerId, justEscaped, attempt + 1));
+                    }
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                if (!GameModeTypes.isValidType(ESCAPED_GAMEMODE_ID)) {
+                    // enter() THROWS on a missing asset, so this
+                    // check is what keeps a bad pack graceful.
+                    if (!warnedMissingEscapedType) {
+                        warnedMissingEscapedType = true;
+                        log.accept("Haywire: the escaped gamemode type '"
+                                + ESCAPED_GAMEMODE_ID + "' is missing/invalid — escaped "
+                                + "players spectate with normal movement. Check "
+                                + "Server/Entity/GameMode/Haywire/"
+                                + ESCAPED_GAMEMODE_ID + ".json in the plugin jar.");
+                    }
+                    fallbackSpectate(playerRef, playerId, ref, store, justEscaped);
+                    return;
+                }
+                String currentType = GameModeTypes.getCurrentTypeId(ref, store);
+                FreecamTracker.EnterDecision decision =
+                        FreecamTracker.decideEnter(currentType, ESCAPED_GAMEMODE_ID);
+                if (decision == FreecamTracker.EnterDecision.BLOCKED_BY_OTHER) {
+                    // Never exit a type Haywire did not apply.
+                    log.accept("Haywire: " + playerRef.getUsername()
+                            + " escaped but is in gamemode type '" + currentType
+                            + "' — freecam not entered and that type left alone; "
+                            + "spectating with normal movement.");
+                    fallbackSpectate(playerRef, playerId, ref, store, justEscaped);
+                    return;
+                }
+                // Morph off, normal clicks back, aim/hold/prompts
+                // cleared — all in this same block, before the
+                // type goes on, so the ghost is human-shaped
+                // and cannot work a station or rescue.
+                stripMorphInBlock(playerRef, playerId, ref, store);
+                restoreAnimalClicksInBlock(playerId, ref, store);
+                clearAimFor(playerId);
+                holdingRescue.remove(playerId);
+                vanillaHints.restore(playerRef);
+                hideHudPrompt(playerRef);
+                boolean entered = decision == FreecamTracker.EnterDecision.ALREADY_OURS
+                        || GameModeTypes.enter(ref, store, ESCAPED_GAMEMODE_ID);
+                if (!entered) {
+                    log.accept("Haywire: the engine refused freecam for "
+                            + playerRef.getUsername()
+                            + " (already in a type, dead, or cancelled) — "
+                            + "spectating with normal movement.");
+                    fallbackSpectate(playerRef, playerId, ref, store, justEscaped);
+                    return;
+                }
+                freecamTracker.markEntered(playerId);
+                applyFreecamCamera(playerRef, playerId);
+                log.accept("Haywire: " + playerRef.getUsername()
+                        + " is now an escaped ghost in freecam"
+                        + (decision == FreecamTracker.EnterDecision.ALREADY_OURS
+                                ? " (type was already active — reconnect)" : "") + ".");
+                sendChat(playerRef, (justEscaped
+                        ? "Haywire: you escaped! You are a ghost now — "
+                        : "Haywire: back to spectating as a ghost — ")
+                        + "fly around and watch the rest of the round. "
+                        + "Use your fly controls (WASD to move, jump/sneak for up/down, "
+                        + "through walls too). V changes camera.");
+            } catch (RuntimeException error) {
+                log.accept("Haywire: entering freecam for " + playerRef.getUsername()
+                        + " failed: " + error
+                        + " — spectating with normal movement.");
+                try {
+                    Ref<EntityStore> ref = playerRef.getReference();
+                    if (ref != null && ref.isValid() && ref.getStore() != null) {
+                        fallbackSpectate(playerRef, playerId, ref, ref.getStore(), justEscaped);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Fallback failed too; match end / lobby
+                    // cleanup still unmorph and reset camera.
+                }
+            }
+        });
+    }
+
+    // Pre-freecam spectate: morph off, clicks back, unlocked
+    // lobby-return camera, normal movement. Used whenever the
+    // ghost type cannot go on, so an escaped player is never
+    // stuck as a camera-locked chicken outside the gate.
+    private void fallbackSpectate(PlayerRef playerRef, String playerId,
+            Ref<EntityStore> ref, Store<EntityStore> store, boolean justEscaped) {
+        stripMorphInBlock(playerRef, playerId, ref, store);
+        restoreAnimalClicksInBlock(playerId, ref, store);
+        clearAimFor(playerId);
+        holdingRescue.remove(playerId);
+        vanillaHints.restore(playerRef);
+        hideHudPrompt(playerRef);
+        applyLobbyReturnCamera(playerRef, playerId);
+        sendChat(playerRef, (justEscaped ? "Haywire: you escaped! " : "Haywire: ")
+                + "Spectating with normal movement — V changes camera.");
+    }
+
+    // Morph effect off for a caller already on the world
+    // thread (freecam enter / fallback). Same strip as
+    // unmorphPlayer, without its own safeExecute hop, so the
+    // morph and the gamemode type change in one block.
+    private void stripMorphInBlock(PlayerRef playerRef, String playerId,
+            Ref<EntityStore> ref, Store<EntityStore> store) {
+        try {
+            if (removeEffectFromEntity(ref, store, MORPH_EFFECT_ID)) {
+                log.accept("Haywire: " + playerRef.getUsername() + " is human again.");
+            }
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not unmorph " + playerRef.getUsername()
+                    + " for freecam: " + error);
+        }
+        morphTracker.markUnmorphed(playerId);
+    }
+
+    // One effect off one entity, caller on the world thread.
+    // True when an effect was actually removed. A missing
+    // asset / controller / effect is a quiet false.
+    private boolean removeEffectFromEntity(Ref<EntityStore> ref,
+            Store<EntityStore> store, String effectId) {
+        if (ref == null || store == null || effectId == null) {
+            return false;
+        }
+        EffectControllerComponent effects = store.getComponent(ref,
+                EffectControllerComponent.getComponentType());
+        if (effects == null) {
+            return false;
+        }
+        int index = EntityEffect.getAssetMap().getIndex(effectId);
+        if (index == Integer.MIN_VALUE || !effects.hasEffect(index)) {
+            return false;
+        }
+        effects.removeEffect(ref, index, store);
+        return true;
+    }
+
+    // Explicit unlocked third person for the ghost, so they
+    // can SEE their transparent self; V works immediately.
+    // Deliberately not the lobby-return view setting: that
+    // may be first person, which hides the ghost entirely.
+    private void applyFreecamCamera(PlayerRef playerRef, String playerId) {
+        try {
+            playerRef.getPacketHandler().writeNoCache(
+                    new SetServerCamera(ClientCameraView.ThirdPerson, false, null));
+            cameraTracker.markUnlocked(playerId);
+            log.accept("Haywire: " + playerRef.getUsername()
+                    + "'s camera set to third person for freecam (unlocked, V works).");
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not set freecam camera for "
+                    + playerRef.getUsername() + ": " + error);
+        }
+    }
+
+    // Forget one player's aim/prompt state (escape, freecam):
+    // a ghost points at nothing Haywire cares about, and a
+    // stale aiming entry must never let them rescue, open a
+    // gate, or keep a prompt on screen. Damage meter stays —
+    // spectating the meter is the point.
+    private void clearAimFor(String playerId) {
+        aimingStation.remove(playerId);
+        aimingGate.remove(playerId);
+        aimingExitGate.remove(playerId);
+        aimingAnimal.remove(playerId);
+        aimPromptShown.remove(playerId);
+        approachShown.remove(playerId);
+        taskBarShown.remove(playerId);
+        rescueBarShown.remove(playerId);
+        exitBarShown.remove(playerId);
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef != null) {
+            withHud(playerRef, hud -> {
+                hud.hideAimPrompt();
+                hud.hideApproach();
+                hud.hideTaskBar();
+                hud.hideRescueBar();
+            });
+        }
+    }
+
+    // Exit freecam for one player: only when the engine says
+    // they are in Haywire's own type. The ghost effect is
+    // stripped by hand afterwards as a safety net (exiting
+    // the type should already remove it). Offline players
+    // just drop off the tracker — the type persists on their
+    // saved player and reconnect / lobby cleanup re-checks
+    // the engine directly, so nothing is lost.
+    private void exitFreecam(String playerId, String reason) {
+        if (playerId == null) {
+            return;
+        }
+        PlayerRef playerRef = playerRefOf(playerId);
+        Universe universe = Universe.get();
+        if (playerRef == null || universe == null) {
+            freecamTracker.markExited(playerId);
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            freecamTracker.markExited(playerId);
+            return;
+        }
+        safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid() || ref.getStore() == null) {
+                    freecamTracker.markExited(playerId);
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                String currentType = GameModeTypes.getCurrentTypeId(ref, store);
+                if (FreecamTracker.mayExit(currentType, ESCAPED_GAMEMODE_ID)) {
+                    GameModeTypes.exit(ref, store);
+                    log.accept("Haywire: " + playerRef.getUsername()
+                            + " left escaped freecam (" + reason + ").");
+                } else if (currentType != null && !currentType.isBlank()) {
+                    log.accept("Haywire: " + playerRef.getUsername()
+                            + " is in gamemode type '" + currentType + "', not '"
+                            + ESCAPED_GAMEMODE_ID + "' — left alone (" + reason + ").");
+                }
+                // Safety net: our ghost effect never outlives
+                // the exit, even if the type was already gone.
+                removeEffectFromEntity(ref, store, ESCAPED_GHOST_EFFECT_ID);
+            } catch (RuntimeException error) {
+                log.accept("Haywire: exiting freecam for " + playerRef.getUsername()
+                        + " failed (" + reason + "): " + error
+                        + " — lobby stale cleanup will retry.");
+            } finally {
+                freecamTracker.markExited(playerId);
+            }
+        });
+    }
+
+    // Exit every tracked ghost. Match end (before clicks /
+    // unmorph / return teleport), shutdown, and scramble
+    // start (a stale ghost from a crashed match must never
+    // start the next round flying through walls).
+    public void exitAllFreecam(String reason) {
+        for (String playerId : freecamTracker.freecamSnapshot()) {
+            try {
+                exitFreecam(playerId, reason);
+            } catch (RuntimeException error) {
+                log.accept("Haywire: freecam exit for " + playerId
+                        + " failed (" + reason + "): " + error);
+                freecamTracker.markExited(playerId);
+            }
+        }
+    }
+
+    // Clear a STALE Haywire_Escaped type in the lobby, the
+    // freecam twin of clearStaleFarmerClicks: the type
+    // persists on a saved player, so a crash, a relog, or a
+    // match that ended while they were offline can leave
+    // someone ghosting around the pads — flying, no-clip,
+    // transparent, inventory locked. Only Haywire's own type
+    // (and ghost effect) is removed; anything else is left
+    // exactly as found. Called from pollPads (LOBBY only, so
+    // never during a live escaped spectate), once per player
+    // per lobby session.
+    private void clearStaleFreecam(PlayerRef playerRef) {
+        if (playerRef == null) {
+            return;
+        }
+        String playerId = playerRef.getUuid().toString();
+        if (freecamTracker.isInFreecam(playerId)
+                && game.getState() == GameState.PLAYING
+                && game.getPenManager().isEscaped(playerId)) {
+            return; // live ghost, not stale (defensive; pollPads is LOBBY-only)
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid() || ref.getStore() == null) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                String currentType = GameModeTypes.getCurrentTypeId(ref, store);
+                boolean cleared = false;
+                if (FreecamTracker.mayExit(currentType, ESCAPED_GAMEMODE_ID)) {
+                    GameModeTypes.exit(ref, store);
+                    cleared = true;
+                }
+                if (removeEffectFromEntity(ref, store, ESCAPED_GHOST_EFFECT_ID)) {
+                    cleared = true;
+                }
+                if (cleared) {
+                    freecamTracker.markExited(playerId);
+                    applyLobbyReturnCamera(playerRef, playerId);
+                    log.accept("Haywire: cleared a stale escaped-freecam type from "
+                            + playerRef.getUsername() + " in the lobby — "
+                            + "normal movement and camera restored.");
+                    sendChat(playerRef, "Haywire: your escaped-ghost freecam from "
+                            + "the last match was cleared — you are back to normal.");
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: clearing stale freecam failed: " + error);
+            }
+        });
+    }
+
+    // Stale-freecam sweep over everyone online (scramble
+    // start): tracked ghosts are exitAllFreecam's job; this
+    // catches the untracked type persisted on a saved player.
+    private void sweepStaleFreecamOnline() {
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        for (PlayerRef playerRef : universe.getPlayers()) {
+            if (playerRef != null) {
+                clearStaleFreecam(playerRef);
+            }
+        }
+    }
+
     // The match ended: despawn every dummy body, forget the pads,
     // and send every REAL player back to the lobby return point, so
     // nobody is left standing on the farm. This is the version
@@ -5456,6 +6012,12 @@ public final class WorldBridge implements MatchListener {
     // the lobby queue was already cleared by endMatch.
     @Override
     public void onMatchEnded(String reason, String farmerId, List<String> animalIds) {
+        // Ghosts land first, before click restore / unmorph /
+        // return teleport: nobody flies into the lobby, and
+        // the exit (queued on their world) runs ahead of the
+        // delayed return teleport below.
+        exitAllFreecam("match ended");
+        staleFreecamChecked.clear();
         lastPad.clear();
         clearAimState();
         // Vanilla prompt words back to the base lobby text.

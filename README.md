@@ -138,8 +138,14 @@ server). This commit adds the lobby and game state on top of it:
   through and a couple blocks past to escape (+100, +25 bonus
   beyond the over-half threshold). Blocked while over half are
   penned (or you are the last free animal who would leave penned
-  teammates behind): rescue first. Escaped animals spectate in
-  freecam for now (morph off, camera unlocked). Match ends when
+  teammates behind): rescue first. Escaped animals spectate as
+  slightly transparent ghosts in freecam (2026-12-16: custom
+  `Haywire_Escaped` gamemode type — fly + no-clip through walls,
+  morph off, unlocked third-person camera, V works, cannot
+  interact/rescue/be grabbed; opacity 0.55 is a static asset
+  value in the `Haywire_EscapedGhost` ModelVFX, not config).
+  Match end, shutdown and lobby cleanup exit the ghost type, so
+  nobody ghosts into the lobby or the next match. Match ends when
   no free/carried animals remain, timer ends, or all are penned;
   winner is announced. TEST ONLY: `/haywireexit filldamage`
   fills the meter mid-match. A dramatic group-play gate rework

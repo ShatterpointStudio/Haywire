@@ -625,6 +625,7 @@ public class HaywirePlugin extends JavaPlugin {
         try { if (instanceSpike != null) instanceSpike.shutdown(); }
         catch (RuntimeException e) { logInfo("Haywire shutdown: spike cleanup failed: " + e); }
         if (worldBridge != null) {
+            try { worldBridge.exitAllFreecam("server shutting down"); } catch (RuntimeException e) { logInfo("Haywire shutdown: freecam exit failed: " + e); }
             try { worldBridge.unmorphAllPlayers(); } catch (RuntimeException e) { logInfo("Haywire shutdown: unmorph failed: " + e); }
             try { worldBridge.resetAllCameras(); } catch (RuntimeException e) { logInfo("Haywire shutdown: camera reset failed: " + e); }
             try { worldBridge.releaseAllCarryEffects(); } catch (RuntimeException e) { logInfo("Haywire shutdown: carry release failed: " + e); }

@@ -15,6 +15,59 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: escaped ghost freecam (2026-12-16)
+
+Escaped spectate is real freecam now (custom `Haywire_Escaped`
+gamemode type: fly + no-clip), and the ghost should be slightly
+transparent to everyone (opacity 0.55 asset value — steady
+transparency is the main unverified piece; screenshot it).
+Pull, `mvn package`, replace jar, restart, boot check first
+(above — especially no asset validation failure for the new
+GameMode / Effects / ModelVFX assets). Copyable:
+
+1. **Escape into freecam:** animal match, escape through a gate:
+   ```
+   /haywiredummy add --role=farmer --count=1
+   /haywiredummy add --role=animal --count=2
+   ```
+   Step on ANIMAL pad, then:
+   ```
+   /haywireskip
+   /haywireexit filldamage
+   ```
+   Hold F 5s at a gate, walk through and keep going: morph off,
+   chat says you are a ghost with fly controls. Fly UP, fly
+   THROUGH the gate and through a farm wall/fence, WASD +
+   jump/sneak up/down. V toggles camera; third person should
+   show your own slightly transparent ghost — screenshot.
+   Console: `is now an escaped ghost in freecam`.
+2. **Ghost cannot play:** while ghosting, right-click a task
+   sign, hold F at the coop (pen a dummy first if you want
+   someone penned: `/haywirepen testpen`), tap F on gates,
+   left-click blocks, try to open inventory / drop an item:
+   nothing should happen, no prompts, no rescue progress.
+   (Farmer-cannot-grab needs a real farmer — solo dummy farmer
+   cannot try; parked for a second player. The ghost is
+   intangible/invulnerable in the type, and grab only targets
+   FREE animals.)
+3. **Disconnect / reconnect escaped:** disconnect while ghosting,
+   rejoin: back in the farm copy, ghost freecam again (chat:
+   already escaped / back to spectating as a ghost), still
+   transparent, still flying. Not re-morphed as a chicken.
+4. **Match end lands normal:** end the match:
+   ```
+   /haywireskip
+   ```
+   Back in the lobby: normal walking (no fly, no no-clip),
+   solid (not transparent), camera unlocked and V works,
+   inventory opens, block breaking normal. Console:
+   `left escaped freecam (match ended)`.
+5. **Second match normal:** queue again (step 1 commands),
+   skip: you morph into a chicken, camera locks third person,
+   no ghost/fly. Report: transparency look (screenshot), fly
+   toggle feel + controls, prompts while ghosting, reconnect,
+   lobby landing, second match, any SEVERE/NPE.
+
 ## Retest: exit gate hitbox fix (2026-12-16)
 
 Open states now carry vanilla Door_Large_Open_In/Out hitboxes;

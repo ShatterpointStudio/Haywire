@@ -479,6 +479,19 @@ public final class PenManager {
     // left to rescue.
     public synchronized List<PenEvent> tickRescue(Set<String> holders) {
         List<PenEvent> events = new ArrayList<>();
+        // Only FREE animals count as holders, whatever the
+        // caller passed: an escaped ghost spectating in
+        // freecam (or a penned/carried animal) must never
+        // advance the rescue hold.
+        if (holders != null && !holders.isEmpty()) {
+            java.util.Set<String> free = new java.util.HashSet<>();
+            for (String holderId : holders) {
+                if (states.get(holderId) == AnimalState.FREE) {
+                    free.add(holderId);
+                }
+            }
+            holders = free;
+        }
         if (pennedCount() == 0 || holders == null || holders.isEmpty()) {
             rescueProgress = 0;
             return events;

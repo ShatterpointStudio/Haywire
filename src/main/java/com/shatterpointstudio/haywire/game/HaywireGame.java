@@ -733,7 +733,23 @@ public class HaywireGame {
         if (state != GameState.PLAYING) {
             return;
         }
-        List<PenManager.PenEvent> events = penManager.tickRescue(holders);
+        // Only FREE animals rescue. The world poll already
+        // filters, but the rule lives here too so no caller
+        // can let an escaped ghost (or a penned/carried
+        // animal, the farmer, or a dummy) hold the coop open
+        // from freecam. PenManager.tickRescue repeats the
+        // FREE check as the last line of defence.
+        java.util.Set<String> real = new java.util.HashSet<>();
+        if (holders != null) {
+            for (String holderId : holders) {
+                if (holderId != null && animalIds.contains(holderId)
+                        && !isDummy(holderId)
+                        && penManager.stateOf(holderId) == PenManager.AnimalState.FREE) {
+                    real.add(holderId);
+                }
+            }
+        }
+        List<PenManager.PenEvent> events = penManager.tickRescue(real);
         emitPenEvents(events);
     }
 
