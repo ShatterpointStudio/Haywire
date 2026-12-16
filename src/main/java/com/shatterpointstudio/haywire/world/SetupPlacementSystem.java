@@ -319,7 +319,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
         try {
             ChunkStore chunks = world.getChunkStore();
             chunks.getChunkSectionReferenceAtBlockAsync(blockX, blockY, blockZ)
-                    .thenAccept(section -> world.execute(() -> {
+                    .thenAccept(section -> { if (!world.isAlive()) return; world.execute(() -> {
                         try {
                             int index = BlockType.getAssetMap().getIndex(SetupItems.PEN_GATE_ITEM);
                             BlockType type = index < 0 ? null
@@ -340,7 +340,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                         } catch (RuntimeException error) {
                             log.accept("Haywire: placing second pen gate panel failed: " + error);
                         }
-                    }))
+                    }); })
                     .exceptionally(error -> {
                         log.accept("Haywire: placing second pen gate panel failed: " + error);
                         return null;

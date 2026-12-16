@@ -255,7 +255,7 @@ import java.util.function.Consumer;
 // Two rules from Hytale's own teleporting guide, both followed here:
 //   - You can only trigger a teleport from the world the player is
 //     currently in, so the addComponent call runs inside
-//     currentWorld.execute(...) — "run this on the world thread".
+//     safeExecute(currentWorld, ...) — "run this on the world thread".
 //   - All entity changes must run on the world thread, never on
 //     the tick thread or a command thread. That is why the whole
 //     teleport (and the role-card chat message, which also touches
@@ -523,6 +523,18 @@ public final class WorldBridge implements MatchListener {
     // Pending delayed dummy spawn (see scheduleDummySpawn):
     // session generation it belongs to, -1 = none.
     private volatile long pendingDummySpawnGeneration = -1;
+    // Dead-world handling (2026-12-15 crash): generation whose
+    // farm copy was found dead and already ended the match,
+    // so the fast tick logs/ends once, never spams SEVERE.
+    private volatile long deadWorldHandledGeneration = -1;
+    private String deadExecuteLoggedWorld = null;
+    // All-real-players-disconnected grace: epoch ms when the
+    // last real roster player was first seen offline, 0 = not
+    // all offline. Reconnect within the grace rejoins; after
+    // it the match ends cleanly instead of holding a copy
+    // nobody is in.
+    private long allDisconnectedSinceMs = 0;
+    private static final long ALL_DISCONNECTED_GRACE_MS = 60_000;
 
     public World farmWorld() {
         MatchSession session = game.getSession();
@@ -530,6 +542,73 @@ public final class WorldBridge implements MatchListener {
         return sessionWorld;
     }
     public World sessionWorldForStatus() { return sessionWorld; }
+
+    // Is this world still accepting tasks? A crashed instance
+    // world thread dies and execute() then throws
+    // IllegalThreadStateException ("World thread is not
+    // accepting tasks") — the 2026-12-15 SEVERE spam. isAlive
+    // is the thread check; the Universe lookup catches a
+    // world already removed from the registry.
+    public static boolean worldAlive(World world) {
+        if (world == null || !world.isAlive()) return false;
+        Universe universe = Universe.get();
+        return universe == null || universe.getWorld(world.getName()) == world;
+    }
+
+    // Queue work on a world thread safely: dead worlds are
+    // skipped with one log line per world, never an exception
+    // escaping into a tick, interaction, or match-end cleanup.
+    private void safeExecute(World world, Runnable work) {
+        if (world == null) return;
+        try {
+            if (!worldAlive(world)) {
+                logDeadExecuteOnce(world);
+                return;
+            }
+            world.execute(work);
+        } catch (RuntimeException error) {
+            logDeadExecuteOnce(world);
+        }
+    }
+
+    private void logDeadExecuteOnce(World world) {
+        String name = world.getName();
+        if (!name.equals(deadExecuteLoggedWorld)) {
+            deadExecuteLoggedWorld = name;
+            log.accept("Haywire: work skipped — world '" + name
+                    + "' is no longer accepting tasks (crashed or removed).");
+        }
+    }
+
+    // Farm-copy health check, called from the 1-second tick
+    // (before the game tick, so a dead copy never triggers
+    // farmer release/glow) and the fast tick. If the live
+    // session's copy died, end the match cleanly ONCE:
+    // onMatchEnded returns anyone still online to the lobby
+    // and reopens the queue. Returns true when it ended (or
+    // had already handled) a dead copy.
+    public boolean checkFarmWorldHealth() {
+        MatchSession session = game.getSession();
+        World copy = sessionWorld;
+        if (session == null || copy == null
+                || session.generation() != sessionGeneration) {
+            return false;
+        }
+        GameState state = game.getState();
+        if (state != GameState.SCRAMBLE && state != GameState.PLAYING
+                && state != GameState.PREPARING) {
+            return false;
+        }
+        if (worldAlive(copy)) return false;
+        if (deadWorldHandledGeneration == sessionGeneration) return true;
+        deadWorldHandledGeneration = sessionGeneration;
+        pendingDummySpawnGeneration = -1;
+        log.accept("Haywire: farm copy '" + copy.getName()
+                + "' died mid-match (world thread stopped) — ending the match "
+                + "cleanly and reopening the lobby. See the crash above in the log.");
+        game.endMatch("farm world crashed");
+        return true;
+    }
 
     // Shutdown: mark an empty farm copy for removal; never yank
     // a populated one (engine removal rules own it then).
@@ -702,6 +781,7 @@ public final class WorldBridge implements MatchListener {
             sessionWorld = copy;
             sessionGeneration = gen;
             disconnectedInMatch.clear();
+            allDisconnectedSinceMs = 0;
             log.accept("Haywire: farm copy ready — '" + copy.getName() + "' for session " + gen + ".");
             game.instanceReady(gen);
         });
@@ -758,6 +838,7 @@ public final class WorldBridge implements MatchListener {
     // and re-locked if an animal. If they rejoined inside the
     // copy, morph/camera/clicks are re-applied once.
     public void pollReconnects() {
+        if (checkFarmWorldHealth()) return;
         MatchSession session = game.getSession();
         World copy = farmWorld();
         if (session == null || copy == null
@@ -769,6 +850,35 @@ public final class WorldBridge implements MatchListener {
         List<String> roster = new ArrayList<>();
         if (session.farmerId() != null) roster.add(session.farmerId());
         roster.addAll(session.animalIds());
+        // All real players gone: keep seats for a grace period
+        // (reconnect rejoins), then end cleanly — never hold a
+        // farm copy nobody is in, ticking forever.
+        int realRoster = 0;
+        int realOnline = 0;
+        for (String playerId : roster) {
+            if (session.isDummy(playerId)) continue;
+            realRoster++;
+            try {
+                if (universe.getPlayer(UUID.fromString(playerId)) != null) realOnline++;
+            } catch (IllegalArgumentException ignored) { }
+        }
+        if (realRoster > 0 && realOnline == 0) {
+            long now = System.currentTimeMillis();
+            if (allDisconnectedSinceMs == 0) {
+                allDisconnectedSinceMs = now;
+                log.accept("Haywire: all real players disconnected mid-match — "
+                        + "keeping their seats for " + (ALL_DISCONNECTED_GRACE_MS / 1000)
+                        + "s for reconnect, then the match ends cleanly.");
+            } else if (now - allDisconnectedSinceMs >= ALL_DISCONNECTED_GRACE_MS) {
+                allDisconnectedSinceMs = 0;
+                log.accept("Haywire: no real player reconnected within the grace "
+                        + "period — ending the match cleanly.");
+                game.endMatch("all real players disconnected");
+                return;
+            }
+        } else {
+            allDisconnectedSinceMs = 0;
+        }
         for (String playerId : roster) {
             if (session.isDummy(playerId)) continue;
             PlayerRef ref;
@@ -994,7 +1104,7 @@ public final class WorldBridge implements MatchListener {
             if (world == null) {
                 continue;
             }
-            world.execute(() -> {
+            safeExecute(world, () -> {
                 try {
                     updateAimFor(world, playerRef, playerId);
                 } catch (RuntimeException error) {
@@ -1749,6 +1859,7 @@ public final class WorldBridge implements MatchListener {
     //      re-asserts the carry mount if the animal dismounted
     //      itself (struggle is the way out, not dismounting).
     public void carryTick() {
+        if (checkFarmWorldHealth()) return;
         GameState state = game.getState();
         if (state != GameState.PLAYING && state != GameState.SCRAMBLE) {
             return;
@@ -1900,6 +2011,7 @@ public final class WorldBridge implements MatchListener {
                     broadcastHudDamage(0, event.needed());
                     // Farmer released: stations start glowing
                     // (never during scramble — Alayna's design).
+                    if (!worldAlive(farmWorld())) break;
                     stationMarkers.spawnGlowAll(
                             stationMarkerWorld(game.getFarmerId()),
                             game.getTaskManager().stations(),
@@ -2632,7 +2744,7 @@ public final class WorldBridge implements MatchListener {
         // the aim poll's cached animal (the one the prompt is
         // showing for) wins when it is still free and in
         // range — if the prompt shows, the grab works.
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 pickupLookedAtOnWorld(farmerRef, farmerId);
             } catch (RuntimeException error) {
@@ -2920,7 +3032,7 @@ public final class WorldBridge implements MatchListener {
 
     // Show the on-screen HUD to one real player (see HaywireHud).
     // The add runs on the player's world thread, inside
-    // world.execute() — the same rule as teleports: entity work
+    // safeExecute(world, ) — the same rule as teleports: entity work
     // (here, the Player component's HudManager) never happens on
     // the tick thread or a command thread. A failure must never
     // break the match: it is caught and logged, and the chat
@@ -2938,7 +3050,7 @@ public final class WorldBridge implements MatchListener {
             return;
         }
         String playerId = playerRef.getUuid().toString();
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 Store<EntityStore> store = ref.getStore();
@@ -2978,7 +3090,7 @@ public final class WorldBridge implements MatchListener {
             if (world == null) {
                 return;
             }
-            world.execute(() -> {
+            safeExecute(world, () -> {
                 try {
                     Ref<EntityStore> ref = playerRef.getReference();
                     Store<EntityStore> store = ref.getStore();
@@ -3012,7 +3124,7 @@ public final class WorldBridge implements MatchListener {
         if (world == null) {
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 HaywireHud hud = huds.get(playerRef.getUuid().toString());
                 if (hud != null) {
@@ -3262,8 +3374,10 @@ public final class WorldBridge implements MatchListener {
             MatchSession session = game.getSession();
             World copy = farmWorld();
             if (copy == null || session == null || session.generation() != gen
-                    || (state != GameState.SCRAMBLE && state != GameState.PLAYING)) {
-                log.accept("Haywire: delayed dummy spawn dropped (match moved on).");
+                    || (state != GameState.SCRAMBLE && state != GameState.PLAYING)
+                    || !worldAlive(copy)) {
+                pendingDummySpawnGeneration = -1;
+                log.accept("Haywire: delayed dummy spawn dropped (match moved on or farm copy died).");
                 return;
             }
             boolean playerInCopy = sawPlayerInCopy || realPlayerInCopy(farmerId, animalIds, copy);
@@ -3479,7 +3593,7 @@ public final class WorldBridge implements MatchListener {
             log.accept("Haywire: player " + playerId + " has no world — skipped their morph.");
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid()) {
@@ -3584,7 +3698,7 @@ public final class WorldBridge implements MatchListener {
             log.accept("Haywire: player " + playerId + " has no world — their morph was not stripped yet.");
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             // Strip the morph effect. This block has its own
             // try/catch and never returns early past the camera
             // reset below: even if the effect will not come off,
@@ -3690,7 +3804,7 @@ public final class WorldBridge implements MatchListener {
         if (world == null) {
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid()) {
@@ -3761,7 +3875,7 @@ public final class WorldBridge implements MatchListener {
         if (world == null) {
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid()) {
@@ -3947,7 +4061,7 @@ public final class WorldBridge implements MatchListener {
         if (world == null) {
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 if (!animalId.equals(mountedAnimalId)) {
                     return;
@@ -4075,7 +4189,7 @@ public final class WorldBridge implements MatchListener {
         mountGivenUp = false;
         mountFailureLogged = false;
         mountRetryCooldownTicks = 0;
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> farmerEntity = farmerRef.getReference();
                 Ref<EntityStore> animalEntity = carriedEntityRef(animalId);
@@ -4271,8 +4385,8 @@ public final class WorldBridge implements MatchListener {
             if (!animalId.equals(mountedAnimalId) || !farmerId.equals(mountedFarmerId)) return;
             World world = farmWorld();
             PlayerRef farmerRef = playerRefOf(farmerId);
-            if (world == null || farmerRef == null) return;
-            world.execute(() -> {
+            if (world == null || farmerRef == null || !worldAlive(world)) return;
+            safeExecute(world, () -> {
                 try {
                     if (!animalId.equals(mountedAnimalId)) return;
                     Ref<EntityStore> farmerEntity = farmerRef.getReference();
@@ -4322,7 +4436,7 @@ public final class WorldBridge implements MatchListener {
         if (world == null) {
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 if (!animalId.equals(mountedAnimalId)) {
                     return;
@@ -4408,7 +4522,7 @@ public final class WorldBridge implements MatchListener {
         if (world == null) {
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> animalEntity = carriedEntityRef(animalId);
                 Ref<EntityStore> farmerEntity = farmerRef.getReference();
@@ -4452,7 +4566,7 @@ public final class WorldBridge implements MatchListener {
             return;
         }
         clickFarmerId = farmerId;
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = farmerRef.getReference();
                 if (ref == null || !ref.isValid()) {
@@ -4499,7 +4613,7 @@ public final class WorldBridge implements MatchListener {
         if (world == null) {
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid()) {
@@ -4559,7 +4673,7 @@ public final class WorldBridge implements MatchListener {
         previousPrimaryClick = null;
         previousSecondaryClick = null;
         clickComponentAdded = false;
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = farmerRef.getReference();
                 if (ref == null || !ref.isValid()) {
@@ -4608,7 +4722,7 @@ public final class WorldBridge implements MatchListener {
         if (world == null) {
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = animalRef.getReference();
                 if (ref == null || !ref.isValid()) {
@@ -4657,7 +4771,7 @@ public final class WorldBridge implements MatchListener {
             }
             String secondary = entry.getValue();
             boolean wasAdded = added.contains(entry.getKey());
-            world.execute(() -> {
+            safeExecute(world, () -> {
                 try {
                     Ref<EntityStore> ref = animalRef.getReference();
                     if (ref == null || !ref.isValid()) {
@@ -4750,7 +4864,7 @@ public final class WorldBridge implements MatchListener {
         }
         holdPoseFarmerId = farmerId;
         holdPoseLastPlayedMs = now;
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = farmerRef.getReference();
                 if (ref == null || !ref.isValid()) {
@@ -4802,7 +4916,7 @@ public final class WorldBridge implements MatchListener {
         if (world == null) {
             return;
         }
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = farmerRef.getReference();
                 if (ref == null || !ref.isValid()) {
@@ -4867,7 +4981,7 @@ public final class WorldBridge implements MatchListener {
             return;
         }
         Transform transform = new Transform(target.x(), target.y(), target.z());
-        currentWorld.execute(() -> {
+        safeExecute(currentWorld, () -> {
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid() || ref.getStore() == null) {
@@ -4948,7 +5062,7 @@ public final class WorldBridge implements MatchListener {
     //       new SetServerCamera(view, isLocked, settings))
     // That is a plain network send, not an ECS change, so it
     // needs no world thread of its own — it is sent from inside
-    // the morph/unmorph world.execute() blocks, next to the
+    // the morph/unmorph safeExecute(world, ) blocks, next to the
     // effect work, so the camera and the morph stay in step.
     //   - FORCE (at scramble, animals only): ThirdPerson,
     //     locked = true, settings = null. Locked means the
@@ -5195,6 +5309,7 @@ public final class WorldBridge implements MatchListener {
         sessionWorld = null;
         sessionGeneration = -1;
         disconnectedInMatch.clear();
+        allDisconnectedSinceMs = 0;
         if (copy != null) {
             java.util.concurrent.CompletableFuture.delayedExecutor(
                     3000, java.util.concurrent.TimeUnit.MILLISECONDS).execute(
@@ -5203,6 +5318,11 @@ public final class WorldBridge implements MatchListener {
     }
 
     private void removeCopyWhenEmpty(World copy, long gen, int attempt) {
+        if (!worldAlive(copy)) {
+            log.accept("Haywire: farm copy '" + copy.getName() + "' (session " + gen
+                    + ") is already gone (crashed/removed) — nothing to remove.");
+            return;
+        }
         int players = copy.getPlayerCount();
         if (players > 0 && attempt < 15) {
             java.util.concurrent.CompletableFuture.delayedExecutor(
@@ -5248,7 +5368,7 @@ public final class WorldBridge implements MatchListener {
     //     player stays exactly where they are — never teleported to
     //     the 0, 0, 0 default, which is Y=0 underground — and gets
     //     a chat message (and a log line) saying how to set it.
-    //   - The teleport itself runs inside currentWorld.execute(),
+    //   - The teleport itself runs inside safeExecute(currentWorld, ),
     //     on the world thread, with a Teleport component — the only
     //     trigger Hytale's move system listens for.
     //   - The return point lives in the lobby world (LobbyPadWorld,
@@ -5307,7 +5427,7 @@ public final class WorldBridge implements MatchListener {
         World targetWorld = lobbyWorld;
         Transform target = new Transform(returnPoint.x(), returnPoint.y(), returnPoint.z());
         World finalTargetWorld = targetWorld;
-        currentWorld.execute(() -> {
+        safeExecute(currentWorld, () -> {
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid()) {
@@ -5397,7 +5517,7 @@ public final class WorldBridge implements MatchListener {
         org.joml.Vector3d spawn = config.templateFarmSpawnPosition(isFarmer);
         Transform target = new Transform(spawn.x(), spawn.y(), spawn.z());
         World finalTargetWorld = targetWorld;
-        currentWorld.execute(() -> {
+        safeExecute(currentWorld, () -> {
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid()) {

@@ -101,7 +101,7 @@ public abstract class HaywireClickInteraction extends SimpleInstantInteraction {
         if (handler == null) {
             return;
         }
-        store.getExternalData().getWorld().execute(() -> {
+        if (store.getExternalData().getWorld().isAlive()) store.getExternalData().getWorld().execute(() -> {
             try {
                 handler.accept(playerId);
             } catch (RuntimeException error) {

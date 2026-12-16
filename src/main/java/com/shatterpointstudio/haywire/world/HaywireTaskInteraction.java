@@ -117,7 +117,7 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
             }
             Consumer<UUID> handler = penUseHandler;
             if (handler != null) {
-                store.getExternalData().getWorld().execute(() -> {
+                if (store.getExternalData().getWorld().isAlive()) store.getExternalData().getWorld().execute(() -> {
                     try {
                         handler.accept(playerId);
                     } catch (RuntimeException error) {
@@ -143,7 +143,7 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
                     + " seen #" + seen + " from "
                     + playerRef.getUsername() + " (station " + stationIndex + ").");
         }
-        store.getExternalData().getWorld().execute(() -> {
+        if (store.getExternalData().getWorld().isAlive()) store.getExternalData().getWorld().execute(() -> {
             try {
                 handler.accept(playerId, stationIndex);
             } catch (RuntimeException error) {

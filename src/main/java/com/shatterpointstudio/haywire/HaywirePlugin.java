@@ -538,8 +538,18 @@ public class HaywirePlugin extends JavaPlugin {
     // must never kill the timer: if one tick throws, log it and
     // keep ticking next second. (Without this, one bug in a tick
     // would silently stop every countdown and timer in the game.)
+    private int tickFailuresLogged = 0;
+    private int fastTickFailuresLogged = 0;
+
     private void tickOnce() {
         try {
+            // Dead farm copy first: ending the match here stops
+            // the game tick firing farmer release / station glow
+            // into a crashed world (2026-12-15 spam).
+            if (worldBridge != null && worldBridge.checkFarmWorldHealth()) {
+                worldBridge.pollPads();
+                return;
+            }
             game.tickOneSecond();
             if (worldBridge != null) {
                 worldBridge.pollPads();
@@ -548,7 +558,11 @@ public class HaywirePlugin extends JavaPlugin {
                 worldBridge.pollReconnects();
             }
         } catch (RuntimeException error) {
-            getLogger().at(Level.SEVERE).log("Haywire tick failed: " + error);
+            if (tickFailuresLogged < 3) {
+                tickFailuresLogged++;
+                getLogger().at(Level.SEVERE).log("Haywire tick failed: " + error
+                        + (tickFailuresLogged == 3 ? " (further tick failures suppressed)" : ""));
+            }
         }
     }
 
@@ -564,7 +578,11 @@ public class HaywirePlugin extends JavaPlugin {
                 worldBridge.carryTick();
             }
         } catch (RuntimeException error) {
-            getLogger().at(Level.SEVERE).log("Haywire fast tick failed: " + error);
+            if (fastTickFailuresLogged < 3) {
+                fastTickFailuresLogged++;
+                getLogger().at(Level.SEVERE).log("Haywire fast tick failed: " + error
+                        + (fastTickFailuresLogged == 3 ? " (further fast tick failures suppressed)" : ""));
+            }
         }
     }
 

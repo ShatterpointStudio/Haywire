@@ -200,6 +200,7 @@ public final class InstanceSpike {
             Transform target = arrival != null
                     ? new Transform(arrival.x(), arrival.y(), arrival.z())
                     : new Transform(here.x(), here.y(), here.z());
+            if (!world.isAlive()) return;
             world.execute(() -> {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid() || ref.getStore() == null) {
@@ -457,6 +458,7 @@ public final class InstanceSpike {
         org.joml.Vector3d returnPoint = config.lobbyReturnSpawnPosition();
         Transform overrideReturn = returnPoint == null ? null
                 : new Transform(returnPoint.x(), returnPoint.y(), returnPoint.z());
+        if (!from.isAlive()) { cleanupCopy(copy); return; }
         from.execute(() -> {
             Ref<EntityStore> ref = current.getReference();
             if (ref == null || !ref.isValid() || ref.getStore() == null) {

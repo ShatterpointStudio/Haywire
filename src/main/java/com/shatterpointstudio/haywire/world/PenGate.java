@@ -114,7 +114,7 @@ public final class PenGate {
         // gate flags), the old code still visited the stale
         // cell every match and logged "pen gate cell holds
         // nothing" (Alayna's log, 2026-12-11).
-        if (world == null || config == null || !config.isPenSet()
+        if (world == null || !world.isAlive() || config == null || !config.isPenSet()
                 || !config.templatePenHasGateBlock) {
             log.accept("Haywire: pen gate " + (wantOpen ? "open" : "close")
                     + " skipped (world=" + (world != null)
@@ -143,7 +143,7 @@ public final class PenGate {
             try {
                 ChunkStore chunks = world.getChunkStore();
                 chunks.getChunkSectionReferenceAtBlockAsync(blockX, blockY, blockZ)
-                        .thenAccept(section -> world.execute(() -> {
+                        .thenAccept(section -> { if (!world.isAlive()) return; world.execute(() -> {
                             try {
                                 applyGateState(chunks, section, blockX, blockY, blockZ, wantOpen, mirroredPanel);
                             } catch (RuntimeException error) {
@@ -151,7 +151,7 @@ public final class PenGate {
                                         + " the pen gate panel at (" + blockX + "," + blockY
                                         + "," + blockZ + "): " + error);
                             }
-                        }))
+                        }); })
                         .exceptionally(error -> {
                             log.accept("Haywire: could not " + (wantOpen ? "open" : "close")
                                     + " the pen gate panel at (" + blockX + "," + blockY

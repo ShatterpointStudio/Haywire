@@ -73,6 +73,7 @@ public final class StationMarkers {
     }
 
     private final Consumer<String> log;
+    private int sectionFailuresLogged = 0;
 
     // Stations of the current match, for mapping a sign block
     // interaction back to its station (HaywireTaskInteraction).
@@ -232,7 +233,9 @@ public final class StationMarkers {
     // was lit so a dark sign can be pinpointed.
     public void spawnGlowAll(World world, List<TaskManager.StationView> stations,
                              boolean enabled) {
-        if (world == null || stations == null) {
+        if (world == null || stations == null || !world.isAlive()) {
+            if (world != null) logSectionFailure("light task stations",
+                    new IllegalStateException("world '" + world.getName() + "' is not alive"));
             return;
         }
         signWorld = world;
@@ -373,6 +376,18 @@ public final class StationMarkers {
         }, "remove a temporary task sign");
     }
 
+
+    // Section work failures (dead world, chunk load) log at
+    // most 3 times total: a crashed farm copy used to log
+    // one line per station per glow pass (2026-12-15).
+    private void logSectionFailure(String what, Throwable error) {
+        if (sectionFailuresLogged < 3) {
+            sectionFailuresLogged++;
+            log.accept("Haywire: could not " + what + ": " + error
+                    + (sectionFailuresLogged == 3 ? " (further station failures suppressed)" : ""));
+        }
+    }
+
     private interface SectionWork {
         void run(ChunkStore chunks, Ref<ChunkStore> section);
     }
@@ -381,25 +396,30 @@ public final class StationMarkers {
     // guarded. Failures log and never break the match.
     private void withSection(World world, SignBlockPos pos, int workGeneration,
                              SectionWork work, String what) {
+        if (world == null || !world.isAlive()) {
+            logSectionFailure(what, new IllegalStateException(
+                    "world '" + (world == null ? "null" : world.getName()) + "' is not alive"));
+            return;
+        }
         try {
             ChunkStore chunks = world.getChunkStore();
             chunks.getChunkSectionReferenceAtBlockAsync(pos.x(), pos.y(), pos.z())
-                    .thenAccept(section -> world.execute(() -> {
+                    .thenAccept(section -> { if (!world.isAlive()) return; world.execute(() -> {
                         if (workGeneration != generation || section == null) {
                             return;
                         }
                         try {
                             work.run(chunks, section);
                         } catch (RuntimeException error) {
-                            log.accept("Haywire: could not " + what + ": " + error);
+                            logSectionFailure(what, error);
                         }
-                    }))
+                    }); })
                     .exceptionally(error -> {
-                        log.accept("Haywire: could not " + what + ": " + error);
+                        logSectionFailure(what, error);
                         return null;
                     });
         } catch (RuntimeException error) {
-            log.accept("Haywire: could not " + what + ": " + error);
+            logSectionFailure(what, error);
         }
     }
 

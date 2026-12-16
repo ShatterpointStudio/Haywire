@@ -15,14 +15,15 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
-## Retest: dummy chickens wander + grab mount in farm copy (2026-12-15)
+## Retest: world-crash fix + dummy wander/grab (2026-12-15)
 
-Fix for: dummy chickens standing still at animal spawn and grab
-hands animation with no chicken in hands. Dummies now spawn after
-a real player is in the farm copy, the copy is forced
-ticking/unfrozen, body refs re-resolve by UUID, Wander is
-verified at spawn and swept once a second, and the carry mount
-invariant is repaired remove-then-add with a MountedUpdate resend.
+Fix for: the farm world crashing with StackOverflowError in
+DummySpawner.resolveRef on dummy spawn (it called itself), then
+SEVERE fast-tick spam against the dead world. resolveRef now
+starts from the cached body ref; a dead farm copy ends the match
+cleanly once and reopens the lobby; tick/glow failures log capped,
+never per-tick. Dummies still spawn after a real player is in the
+farm copy, Wander verified, mount invariant repaired.
 
 Pull, `mvn package`, replace jar, restart. Copyable:
 
@@ -62,11 +63,15 @@ Pull, `mvn package`, replace jar, restart. Copyable:
    Task sign + F works; if a dummy gets penned
    (`/haywirepen testpen` pens a free dummy), hold F at gate 5s
    to rescue — freed chicken runs out and wanders.
-5. **Second match:** repeat step 1 — chickens wander and grab
-   works again, fresh copy.
+5. **Disconnect/reconnect:** mid-match, disconnect and reconnect
+   within a minute — you should rejoin the farm copy (seat kept).
+   Or stay disconnected over 60 seconds: the match ends cleanly
+   and the lobby reopens, with NO repeating SEVERE lines.
+6. **Second match:** repeat step 1 — chickens wander and grab
+   works again, fresh copy, no crash on dummy spawn.
 
-Report: wander yes/no, chicken in hands yes/no, any Haywire
-mount/ref/state log lines.
+Report: wander yes/no, chicken in hands yes/no, disconnect
+result, any Haywire mount/ref/state or SEVERE log lines.
 
 ## Retest: match into farm instance, legacy deleted (2026-12-14)
 

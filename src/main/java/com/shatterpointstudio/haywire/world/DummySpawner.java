@@ -175,11 +175,11 @@ import java.util.function.Consumer;
 // Teleport walking reuses a mechanism already proven in this
 // class, so it is the honest fix for a test aid.
 //
-// THREADING — why world.execute() everywhere:
+// THREADING — why safeExecute(world, ) everywhere:
 // Entity changes MUST happen on the world's own thread. This class
 // is called from command threads (the dummy command) and from the
 // tick thread, so every world change is wrapped in
-// world.execute(() -> ...) — "please run this on the world thread".
+// safeExecute(world, () -> ...) — "please run this on the world thread".
 // That is the same rule as the teleport code in WorldBridge.
 public final class DummySpawner {
 
@@ -251,7 +251,36 @@ public final class DummySpawner {
     // Wander if a reload dropped it to Idle.
     private final Map<String, String> desiredStates = new HashMap<>();
     private int refReresolutionsLogged = 0;
+    private String deadWorldExecuteLogged = null;
     private int stateRestoresLogged = 0;
+
+
+    // Queue work on a world thread, safely: a crashed/removed
+    // world throws IllegalThreadStateException ("World thread
+    // is not accepting tasks") from execute(). That must never
+    // escape into a tick or match-end cleanup, and must log
+    // once per world, not once per dummy per tick.
+    private void safeExecute(World world, Runnable work) {
+        if (world == null) return;
+        try {
+            if (!world.isAlive()) {
+                logDeadWorldOnce(world);
+                return;
+            }
+            world.execute(work);
+        } catch (RuntimeException error) {
+            logDeadWorldOnce(world);
+        }
+    }
+
+    private void logDeadWorldOnce(World world) {
+        String name = world.getName();
+        if (!name.equals(deadWorldExecuteLogged)) {
+            deadWorldExecuteLogged = name;
+            log.accept("Haywire: dummy body work skipped — world '" + name
+                    + "' is no longer accepting tasks (crashed or removed).");
+        }
+    }
 
     public DummySpawner(GameConfig config, Consumer<String> log) {
         this.config = config;
@@ -286,7 +315,7 @@ public final class DummySpawner {
         double y = preference == RolePreference.FARMER ? config.lobbyFarmerPadY : config.lobbyAnimalPadY;
         double z = preference == RolePreference.FARMER ? config.lobbyFarmerPadZ : config.lobbyAnimalPadZ;
         int generation = spawnGeneration;
-        lobbyWorld.execute(() -> {
+        safeExecute(lobbyWorld, () -> {
             if (generation != spawnGeneration) {
                 log.accept("Haywire: skipped stale dummy spawn for " + dummyId
                         + " (dummies were cleared before it landed).");
@@ -297,7 +326,7 @@ public final class DummySpawner {
     }
 
     // The actual spawn, on the world thread. Separated out so the
-    // world.execute() wrapper above stays readable.
+    // safeExecute(world, ) wrapper above stays readable.
     private void spawnNow(String dummyId, RolePreference preference, World world, Vector3d position) {
         spawnNow(dummyId, preference, world, position, false);
     }
@@ -444,18 +473,28 @@ public final class DummySpawner {
     // also safe from the fast tick.
     public Ref<EntityStore> resolveRef(String dummyId, Body body) {
         if (body == null) return null;
-        Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
+        // NEVER call resolveRef here: that was the 2026-12-15
+        // infinite recursion that StackOverflow-crashed the
+        // farm world thread on dummy spawn. Start from the
+        // cached ref on the body record itself.
+        Ref<EntityStore> ref = body.ref();
         if (ref != null && ref.isValid() && uuidMatches(ref, body.uuid())) {
             return ref;
         }
         if (body.uuid() == null || body.world() == null) {
             return ref != null && ref.isValid() ? ref : null;
         }
+        if (!body.world().isAlive()) return null;
         try {
             Ref<EntityStore> fresh = body.world().getEntityStore().getRefFromUUID(body.uuid());
             if (fresh != null && fresh.isValid()) {
                 if (fresh != ref) {
-                    bodies.put(dummyId, new Body(fresh, body.world(), body.role(), body.npc(), body.uuid()));
+                    // Only refresh the cache if the body is still
+                    // tracked — removeNow resolves after removal
+                    // and must not resurrect the entry.
+                    if (bodies.containsKey(dummyId)) {
+                        bodies.put(dummyId, new Body(fresh, body.world(), body.role(), body.npc(), body.uuid()));
+                    }
                     if (refReresolutionsLogged < 10) {
                         refReresolutionsLogged++;
                         log.accept("Haywire: dummy " + dummyId + " body ref was stale — "
@@ -492,7 +531,7 @@ public final class DummySpawner {
             Body body = entry.getValue();
             String wanted = desiredStates.get(dummyId);
             if (!body.npc() || wanted == null) continue;
-            body.world().execute(() -> {
+            safeExecute(body.world(), () -> {
                 try {
                     Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                     if (ref == null || !ref.isValid()) return;
@@ -525,7 +564,7 @@ public final class DummySpawner {
             return;
         }
         World world = body.world();
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                 if (ref == null || !ref.isValid()) {
@@ -561,7 +600,7 @@ public final class DummySpawner {
             return;
         }
         World world = body.world();
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                 if (ref == null || !ref.isValid()) {
@@ -595,7 +634,7 @@ public final class DummySpawner {
         }
         Vector3d target = new Vector3d(point);
         World world = body.world();
-        world.execute(() -> {
+        safeExecute(world, () -> {
             try {
                 Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                 if (ref == null || !ref.isValid()) {
@@ -626,7 +665,7 @@ public final class DummySpawner {
             }
             String dummyId = entry.getKey();
             World world = body.world();
-            world.execute(() -> {
+            safeExecute(world, () -> {
                 try {
                     Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                     if (ref == null || !ref.isValid()) {
@@ -654,7 +693,7 @@ public final class DummySpawner {
         if (body == null) {
             return;
         }
-        body.world().execute(() -> removeNow(dummyId, body));
+        safeExecute(body.world(), () -> removeNow(dummyId, body));
     }
 
     // Remove every dummy body. Called when the match ends
@@ -684,7 +723,7 @@ public final class DummySpawner {
         for (Map.Entry<String, Body> entry : copy.entrySet()) {
             Body body = entry.getValue();
             String id = entry.getKey();
-            body.world().execute(() -> removeNow(id, body));
+            safeExecute(body.world(), () -> removeNow(id, body));
         }
         log.accept("Haywire: removed " + copy.size() + " test dummy bod(ies).");
     }
@@ -760,7 +799,7 @@ public final class DummySpawner {
     private void moveBodyNow(String dummyId, Body body, Vector3d target, World targetWorld,
                              Rotation3f rotation) {
         World sourceWorld = body.world();
-        sourceWorld.execute(() -> {
+        safeExecute(sourceWorld, () -> {
             try {
                 Ref<EntityStore> ref = resolveRef(dummyId, bodies.get(dummyId));
                 if (ref == null || !ref.isValid()) {
@@ -794,7 +833,7 @@ public final class DummySpawner {
         clearAll();
         if (copy == null || dummyIds == null || dummyIds.isEmpty()) return;
         int generation = spawnGeneration;
-        copy.execute(() -> {
+        safeExecute(copy, () -> {
             if (generation != spawnGeneration) return;
             for (String dummyId : dummyIds) {
                 boolean farmer = dummyId.equals(farmerId);
