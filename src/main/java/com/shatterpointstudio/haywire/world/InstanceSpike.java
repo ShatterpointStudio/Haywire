@@ -378,8 +378,21 @@ public final class InstanceSpike {
             spawned = plugin.spawnInstance(template, null, lobbyWorld, engineReturn,
                     cfg -> {
                         InstanceWorldConfig instanceCfg = InstanceWorldConfig.ensureAndGet(cfg);
-                        instanceCfg.setRemovalConditions(
-                                com.hypixel.hytale.builtin.instances.removal.WorldEmptyCondition.REMOVE_WHEN_EMPTY);
+                        // NO removal conditions while the session is live:
+                        // WorldEmptyCondition removes the world the instant
+                        // the last player leaves (its timeout only covers
+                        // waiting for the FIRST player), which killed the
+                        // farm copy on disconnect and made reconnect
+                        // impossible (live 2026-12-15). Default is no
+                        // conditions; safeRemoveInstance at match end sets
+                        // REMOVE_WHEN_EMPTY then, when removal is wanted.
+                        instanceCfg.setRemovalConditions();
+                        // Crash orphan cleanup: delete copy folder on
+                        // remove / next universe start (RemovalSystem
+                        // sets these at removal anyway; early only
+                        // affects a server dying mid-match).
+                        cfg.setDeleteOnRemove(true);
+                        cfg.setDeleteOnUniverseStart(true);
                         // Live copy, not the editor: ticking on,
                         // NPCs unfrozen (see WorldBridge match
                         // spawn — frozen flags must not ride in).

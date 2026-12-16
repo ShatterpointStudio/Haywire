@@ -520,6 +520,11 @@ public final class WorldBridge implements MatchListener {
     private volatile World sessionWorld;
     private volatile long sessionGeneration = -1;
     private final Set<String> disconnectedInMatch = new HashSet<>();
+    // Roster players seen inside the farm copy this session:
+    // a reconnect faster than the 1s poll never lands in
+    // disconnectedInMatch, but if they were in the copy and
+    // are now online elsewhere mid-match, they need rejoining.
+    private final Set<String> seenInFarmCopy = new HashSet<>();
     // Pending delayed dummy spawn (see scheduleDummySpawn):
     // session generation it belongs to, -1 = none.
     private volatile long pendingDummySpawnGeneration = -1;
@@ -604,8 +609,8 @@ public final class WorldBridge implements MatchListener {
         deadWorldHandledGeneration = sessionGeneration;
         pendingDummySpawnGeneration = -1;
         log.accept("Haywire: farm copy '" + copy.getName()
-                + "' died mid-match (world thread stopped) — ending the match "
-                + "cleanly and reopening the lobby. See the crash above in the log.");
+                + "' is no longer alive mid-match (crashed or removed) — ending "
+                + "the match cleanly and reopening the lobby.");
         game.endMatch("farm world crashed");
         return true;
     }
@@ -751,8 +756,21 @@ public final class WorldBridge implements MatchListener {
         try {
             spawned = plugin.spawnInstance(template, null, lobbyWorld, engineReturn, cfg -> {
                 InstanceWorldConfig instanceCfg = InstanceWorldConfig.ensureAndGet(cfg);
-                instanceCfg.setRemovalConditions(
-                        com.hypixel.hytale.builtin.instances.removal.WorldEmptyCondition.REMOVE_WHEN_EMPTY);
+                // NO removal conditions while the session is live:
+                // WorldEmptyCondition removes the world the instant
+                // the last player leaves (its timeout only covers
+                // waiting for the FIRST player), which killed the
+                // farm copy on disconnect and made reconnect
+                // impossible (live 2026-12-15). Default is no
+                // conditions; safeRemoveInstance at match end sets
+                // REMOVE_WHEN_EMPTY then, when removal is wanted.
+                instanceCfg.setRemovalConditions();
+                // Crash orphan cleanup: delete copy folder on
+                // remove / next universe start (RemovalSystem
+                // sets these at removal anyway; early only
+                // affects a server dying mid-match).
+                cfg.setDeleteOnRemove(true);
+                cfg.setDeleteOnUniverseStart(true);
                 // A live match copy must tick and its NPCs must
                 // not be frozen. The template EDIT world is
                 // Creative with frozen NPCs; if those flags
@@ -763,6 +781,7 @@ public final class WorldBridge implements MatchListener {
                         + " blockTicking=" + cfg.isBlockTicking()
                         + " allNPCFrozen=" + cfg.isAllNPCFrozen()
                         + " editMode=" + instanceCfg.isEditMode()
+                        + " preventReconnection=" + instanceCfg.shouldPreventReconnection()
                         + " — forcing ticking/unfrozen for the match.");
                 instanceCfg.setEditMode(false);
                 cfg.setTicking(true);
@@ -799,6 +818,7 @@ public final class WorldBridge implements MatchListener {
             sessionGeneration = gen;
             deadExecuteLoggedWorld = null;
             disconnectedInMatch.clear();
+            seenInFarmCopy.clear();
             allDisconnectedSinceMs = 0;
             log.accept("Haywire: farm copy ready — '" + copy.getName() + "' for session " + gen + ".");
             game.instanceReady(gen);
@@ -912,8 +932,12 @@ public final class WorldBridge implements MatchListener {
                 }
                 continue;
             }
-            if (!disconnectedInMatch.remove(playerId)) continue;
             World playerWorld = universe.getWorld(ref.getWorldUuid());
+            boolean inCopy = playerWorld != null
+                    && playerWorld.getName().equals(copy.getName());
+            if (inCopy) seenInFarmCopy.add(playerId);
+            boolean wasDisconnected = disconnectedInMatch.remove(playerId);
+            if (!wasDisconnected && !(seenInFarmCopy.contains(playerId) && !inCopy)) continue;
             boolean isFarmer = playerId.equals(session.farmerId());
             log.accept("Haywire: " + ref.getUsername() + " reconnected mid-match — rejoining.");
             sendChat(ref, "Haywire: welcome back — rejoining your match.");
@@ -5310,7 +5334,15 @@ public final class WorldBridge implements MatchListener {
         // Return teleport 500ms after unmorph/camera reset —
         // mirror of the scramble ordering, polished from 1s
         // so the end of the match does not hang in the air.
-        Set<String> returning = new LinkedHashSet<>(players);
+        // Filter dummies NOW, while isDummy still knows them:
+        // endMatch clears the dummy list before the delayed
+        // return runs, so a later guard misses them.
+        Set<String> returning = new LinkedHashSet<>();
+        for (String playerId : players) {
+            if (!game.isDummy(playerId) && !playerId.startsWith("dummy-")) {
+                returning.add(playerId);
+            }
+        }
         java.util.concurrent.CompletableFuture.delayedExecutor(
                 500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
             for (String playerId : returning) {
@@ -5335,6 +5367,7 @@ public final class WorldBridge implements MatchListener {
         sessionWorld = null;
         sessionGeneration = -1;
         disconnectedInMatch.clear();
+        seenInFarmCopy.clear();
         allDisconnectedSinceMs = 0;
         if (copy != null) {
             java.util.concurrent.CompletableFuture.delayedExecutor(
@@ -5403,14 +5436,18 @@ public final class WorldBridge implements MatchListener {
     //     world, with a log line, so a missing world never strands
     //     a player.
     private void returnPlayerToLobby(String playerId) {
-        if (playerId == null || game.isDummy(playerId)) {
+        // Dummies silently skipped: by match end the session/
+        // queue may already be cleared, so isDummy can miss
+        // them and the old code logged a UUID complaint per
+        // dummy (live noise 2026-12-15).
+        if (playerId == null || game.isDummy(playerId)
+                || playerId.startsWith("dummy-")) {
             return;
         }
         UUID uuid;
         try {
             uuid = UUID.fromString(playerId);
         } catch (IllegalArgumentException notAUuid) {
-            log.accept("Haywire: cannot return '" + playerId + "' to the lobby — that is not a player UUID.");
             return;
         }
         Universe universe = Universe.get();

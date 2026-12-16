@@ -253,6 +253,8 @@ public final class DummySpawner {
     private int refReresolutionsLogged = 0;
     private String deadWorldExecuteLogged = null;
     private int stateRestoresLogged = 0;
+    private int ensureStateLogs = 0;
+    private int setStateFailureLogs = 0;
 
 
     // Queue work on a world thread, safely: a crashed/removed
@@ -520,6 +522,24 @@ public final class DummySpawner {
         }
     }
 
+    // Null-safe NPC state read. Live 2026-12-15 root cause
+    // (bytecode-verified): StateSupport's in-state check does
+    // NOT substitute a default sub-state for a null argument
+    // (setState does), so inState(state, null) NPEs inside the
+    // engine on every call — aborting dummy spawn after
+    // chicken 1 and spamming the penned sweep. Never call it
+    // with null; compare names ourselves. getStateName()
+    // returns "<state>.<substate>" e.g. "Wander.Default", so
+    // match exact or dotted prefix, null = not in state yet.
+    public static boolean stateMatches(String current, String wanted) {
+        return wanted != null && current != null
+                && (current.equals(wanted) || current.startsWith(wanted + "."));
+    }
+    private static String currentStateName(StateSupport support) {
+        try { return support == null ? null : support.getStateName(); }
+        catch (RuntimeException ignored) { return null; }
+    }
+
     // Desired-state sweep (called about once a second from
     // the fast tick): any NPC dummy whose live state is not
     // the state Haywire last asked for — the section-reload
@@ -537,11 +557,11 @@ public final class DummySpawner {
                     if (ref == null || !ref.isValid()) return;
                     Store<EntityStore> store = ref.getStore();
                     StateSupport support = store.getComponent(ref, StateSupport.getComponentType());
-                    if (support != null && !support.inState(wanted, null)) {
+                    if (support != null && !stateMatches(currentStateName(support), wanted)) {
                         if (stateRestoresLogged < 10) {
                             stateRestoresLogged++;
                             log.accept("Haywire: dummy " + dummyId + " was in state "
-                                    + support.getStateName() + ", wanted " + wanted
+                                    + currentStateName(support) + ", wanted " + wanted
                                     + " — restoring (section reload drop?).");
                         }
                         support.setState(ref, wanted, null, store);
@@ -573,8 +593,9 @@ public final class DummySpawner {
                 Store<EntityStore> store = ref.getStore();
                 StateSupport support = store.getComponent(ref, StateSupport.getComponentType());
                 if (support == null) {
+                    if (setStateFailureLogs < 3) { setStateFailureLogs++;
                     log.accept("Haywire: dummy " + dummyId + " has no state support — "
-                            + "could not set state " + state + ".");
+                            + "could not set state " + state + "."); }
                 } else {
                     support.setState(ref, state, null, store);
                     if (STATE_PENNED.equals(state)) {
@@ -583,7 +604,8 @@ public final class DummySpawner {
                     }
                 }
             } catch (RuntimeException error) {
-                log.accept("Haywire: could not set dummy " + dummyId + " to state " + state + ": " + error);
+                if (setStateFailureLogs < 3) { setStateFailureLogs++;
+                log.accept("Haywire: could not set dummy " + dummyId + " to state " + state + ": " + error); }
             }
         });
     }
@@ -609,16 +631,19 @@ public final class DummySpawner {
                 Store<EntityStore> store = ref.getStore();
                 StateSupport support = store.getComponent(ref, StateSupport.getComponentType());
                 if (support == null) {
+                    if (ensureStateLogs < 3) { ensureStateLogs++;
                     log.accept("Haywire: dummy " + dummyId + " has no state support — "
-                            + "could not ensure state " + state + ".");
-                } else if (!support.inState(state, null)) {
+                            + "could not ensure state " + state + "."); }
+                } else if (!stateMatches(currentStateName(support), state)) {
+                    if (ensureStateLogs < 3) { ensureStateLogs++;
                     log.accept("Haywire: dummy " + dummyId + " was in state "
-                            + support.getStateName() + " while penned — restoring "
-                            + state + " so it wanders the pen.");
+                            + currentStateName(support) + " while penned — restoring "
+                            + state + " so it wanders the pen."); }
                     support.setState(ref, state, null, store);
                 }
             } catch (RuntimeException error) {
-                log.accept("Haywire: could not ensure dummy " + dummyId + " state " + state + ": " + error);
+                if (ensureStateLogs < 3) { ensureStateLogs++;
+                log.accept("Haywire: could not ensure dummy " + dummyId + " state " + state + ": " + error); }
             }
         });
     }
@@ -711,6 +736,9 @@ public final class DummySpawner {
     // reference to come back with on the next start.
     public void clearAll() {
         spawnGeneration++;
+        ensureStateLogs = 0;
+        setStateFailureLogs = 0;
+        stateRestoresLogged = 0;
         if (bodies.isEmpty()) {
             desiredStates.clear();
             bodyPositions.clear();
@@ -837,6 +865,9 @@ public final class DummySpawner {
           try {
             if (generation != spawnGeneration) return;
             for (String dummyId : dummyIds) {
+              // Per-dummy isolation: one dummy failing (e.g. the
+              // null-state NPE) must never stop the rest spawning.
+              try {
                 boolean farmer = dummyId.equals(farmerId);
                 RolePreference role = farmer ? RolePreference.FARMER : RolePreference.ANIMAL;
                 Vector3d spawn = moveTarget(config, role);
@@ -865,11 +896,11 @@ public final class DummySpawner {
                                     + " spawned in farm copy with NO state support — it will not wander.");
                         } else {
                             support.setState(ref, STATE_WANDER, null, store);
-                            if (!support.inState(STATE_WANDER, null)) {
+                            if (!stateMatches(currentStateName(support), STATE_WANDER)) {
                                 support.setState(ref, STATE_WANDER, null, store);
                             }
                             log.accept("Haywire: dummy " + dummyId + " in farm copy, state="
-                                    + support.getStateName() + " (wanted Wander), uuid="
+                                    + currentStateName(support) + " (wanted Wander), uuid="
                                     + body.uuid() + ".");
                         }
                     } else {
@@ -877,6 +908,9 @@ public final class DummySpawner {
                                 + " spawned in farm copy but its ref does not resolve — grab may fail.");
                     }
                 }
+              } catch (RuntimeException error) {
+                log.accept("Haywire: dummy " + dummyId + " spawn in farm copy failed (continuing with the rest): " + error);
+              }
             }
             log.accept("Haywire: dummy bodies spawned fresh in farm copy '" + copy.getName() + "'.");
           } catch (RuntimeException error) {

@@ -15,6 +15,53 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: dummy spawn NPE + reconnect (2026-12-15)
+
+Fix for: only 1 of 3 dummy chickens spawning (engine state
+check NPE on a null sub-state aborted the spawn loop; penned
+sweep then spammed the same NPE every second), and disconnect
+killing the farm copy instantly (remove-when-empty was set at
+spawn, so reconnect landed in the lobby). Now: null-safe state
+reads, per-dummy spawn isolation, capped sweep logs, no
+removal conditions while a match is live (removal is set at
+match end), silent dummy return.
+
+Pull, `mvn package`, replace jar, restart. Copyable:
+
+1. **Farmer match, 3 chickens (riskiest first):**
+   ```
+   /haywiredummy add --role=animal --count=3
+   ```
+   Step on the FARMER pad, then:
+   ```
+   /haywireskip
+   ```
+   ALL THREE dummy chickens appear near animal spawn and
+   WANDER. Console: three dummy state lines, no NPE, no
+   "failed partway". Then:
+   ```
+   /haywireskip
+   ```
+2. **Grab/pen all three:** left-click grab each wandering
+   chicken, carry to coop, pen it. Penned chickens wander
+   the pen; console has NO repeating "could not ensure
+   state Penned" lines. After the third, match should end
+   (all penned) or:
+   ```
+   /haywireskip
+   ```
+   Land lobby third person, V toggles, no dummy UUID lines.
+3. **Disconnect/reconnect:** start another match (step 1),
+   disconnect mid-match, reconnect within 60 seconds — you
+   should be put BACK IN the farm copy, not the lobby, and
+   the match continues. Console: seat kept / rejoining, no
+   "farm copy died".
+4. **Second match:** repeat step 1 — 3 chickens wander,
+   grab works, fresh copy.
+
+Report: chicken count, wander yes/no, pen all yes/no,
+reconnect result, any NPE/SEVERE/repeating lines.
+
 ## Retest: world-crash fix + dummy wander/grab (2026-12-15)
 
 Fix for: the farm world crashing with StackOverflowError in
