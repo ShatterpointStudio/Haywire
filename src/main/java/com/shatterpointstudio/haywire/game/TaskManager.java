@@ -299,6 +299,13 @@ public final class TaskManager {
     public synchronized boolean isMeterFull() {
         return meterFull;
     }
+    // TEST ONLY: fill meter instantly. Returns true if changed.
+    public synchronized boolean fillMeterForTest() {
+        if (meterFull || needed <= 0) return false;
+        completedCount = needed; meterFull = true;
+        for (Station st : stations) { st.completed = true; st.workers.clear(); }
+        return true;
+    }
 
     public synchronized int pointsFor(String playerId) {
         return points.getOrDefault(playerId, 0);

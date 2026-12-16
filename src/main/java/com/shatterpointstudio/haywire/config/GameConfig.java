@@ -110,6 +110,10 @@ public final class GameConfig {
             .append(new KeyedCodec<>("PointsPerEscape", Codec.INTEGER), (config, value) -> config.pointsPerEscape = value, config -> config.pointsPerEscape).add()
             .append(new KeyedCodec<>("PointsPerPen", Codec.INTEGER), (config, value) -> config.pointsPerPen = value, config -> config.pointsPerPen).add()
             .append(new KeyedCodec<>("PointsConsolationPenned", Codec.INTEGER), (config, value) -> config.pointsConsolationPenned = value, config -> config.pointsConsolationPenned).add()
+            .append(new KeyedCodec<>("ExitGateHoldSeconds", Codec.INTEGER), (config, value) -> config.exitGateHoldSeconds = value, config -> config.exitGateHoldSeconds).add()
+            .append(new KeyedCodec<>("ExitGateRange", Codec.DOUBLE), (config, value) -> config.exitGateRange = value, config -> config.exitGateRange).add()
+            .append(new KeyedCodec<>("ExitGateEscapeDepth", Codec.DOUBLE), (config, value) -> config.exitGateEscapeDepth = value, config -> config.exitGateEscapeDepth).add()
+            .append(new KeyedCodec<>("PointsEscapeBonusBeyondThreshold", Codec.INTEGER), (config, value) -> config.pointsEscapeBonusBeyondThreshold = value, config -> config.pointsEscapeBonusBeyondThreshold).add()
             .append(new KeyedCodec<>("PenRadius", Codec.DOUBLE), (config, value) -> config.penRadius = value, config -> config.penRadius).add()
             .append(new KeyedCodec<>("PenInteriorOffset", Codec.DOUBLE), (config, value) -> config.penInteriorOffset = value, config -> config.penInteriorOffset).add()
             .append(new KeyedCodec<>("PenWanderDepth", Codec.DOUBLE), (config, value) -> config.penWanderDepth = value, config -> config.penWanderDepth).add()
@@ -131,6 +135,10 @@ public final class GameConfig {
         this.pointsPerEscape = other.pointsPerEscape;
         this.pointsPerPen = other.pointsPerPen;
         this.pointsConsolationPenned = other.pointsConsolationPenned;
+        this.exitGateHoldSeconds = other.exitGateHoldSeconds;
+        this.exitGateRange = other.exitGateRange;
+        this.exitGateEscapeDepth = other.exitGateEscapeDepth;
+        this.pointsEscapeBonusBeyondThreshold = other.pointsEscapeBonusBeyondThreshold;
         this.penRadius = other.penRadius;
         this.penInteriorOffset = other.penInteriorOffset;
         this.penWanderDepth = other.penWanderDepth;
@@ -229,6 +237,30 @@ public final class GameConfig {
             .append(new KeyedCodec<>("TemplatePenGatePanelBY", Codec.INTEGER), (config, value) -> config.templatePenGatePanelBY = value, config -> config.templatePenGatePanelBY).add()
             .append(new KeyedCodec<>("TemplatePenGatePanelBZ", Codec.INTEGER), (config, value) -> config.templatePenGatePanelBZ = value, config -> config.templatePenGatePanelBZ).add()
             .append(new KeyedCodec<>("TemplatePenGateMirrored", Codec.BOOLEAN), (config, value) -> config.templatePenGateMirrored = value, config -> config.templatePenGateMirrored).add()
+            .append(new KeyedCodec<>("TemplateExitGate1X", Codec.DOUBLE), (config, value) -> config.templateExitGate1X = value, config -> config.templateExitGate1X).add()
+            .append(new KeyedCodec<>("TemplateExitGate1Y", Codec.DOUBLE), (config, value) -> config.templateExitGate1Y = value, config -> config.templateExitGate1Y).add()
+            .append(new KeyedCodec<>("TemplateExitGate1Z", Codec.DOUBLE), (config, value) -> config.templateExitGate1Z = value, config -> config.templateExitGate1Z).add()
+            .append(new KeyedCodec<>("TemplateExitGate1Set", Codec.BOOLEAN), (config, value) -> config.templateExitGate1Set = value, config -> config.templateExitGate1Set).add()
+            .append(new KeyedCodec<>("TemplateExitGate1YawDegrees", Codec.INTEGER), (config, value) -> config.templateExitGate1YawDegrees = value, config -> config.templateExitGate1YawDegrees).add()
+            .append(new KeyedCodec<>("TemplateExitGate1PanelAX", Codec.INTEGER), (config, value) -> config.templateExitGate1PanelAX = value, config -> config.templateExitGate1PanelAX).add()
+            .append(new KeyedCodec<>("TemplateExitGate1PanelAY", Codec.INTEGER), (config, value) -> config.templateExitGate1PanelAY = value, config -> config.templateExitGate1PanelAY).add()
+            .append(new KeyedCodec<>("TemplateExitGate1PanelAZ", Codec.INTEGER), (config, value) -> config.templateExitGate1PanelAZ = value, config -> config.templateExitGate1PanelAZ).add()
+            .append(new KeyedCodec<>("TemplateExitGate1PanelBX", Codec.INTEGER), (config, value) -> config.templateExitGate1PanelBX = value, config -> config.templateExitGate1PanelBX).add()
+            .append(new KeyedCodec<>("TemplateExitGate1PanelBY", Codec.INTEGER), (config, value) -> config.templateExitGate1PanelBY = value, config -> config.templateExitGate1PanelBY).add()
+            .append(new KeyedCodec<>("TemplateExitGate1PanelBZ", Codec.INTEGER), (config, value) -> config.templateExitGate1PanelBZ = value, config -> config.templateExitGate1PanelBZ).add()
+            .append(new KeyedCodec<>("TemplateExitGate1ExteriorSide", Codec.INTEGER), (config, value) -> config.templateExitGate1ExteriorSide = value, config -> config.templateExitGate1ExteriorSide).add()
+            .append(new KeyedCodec<>("TemplateExitGate2X", Codec.DOUBLE), (config, value) -> config.templateExitGate2X = value, config -> config.templateExitGate2X).add()
+            .append(new KeyedCodec<>("TemplateExitGate2Y", Codec.DOUBLE), (config, value) -> config.templateExitGate2Y = value, config -> config.templateExitGate2Y).add()
+            .append(new KeyedCodec<>("TemplateExitGate2Z", Codec.DOUBLE), (config, value) -> config.templateExitGate2Z = value, config -> config.templateExitGate2Z).add()
+            .append(new KeyedCodec<>("TemplateExitGate2Set", Codec.BOOLEAN), (config, value) -> config.templateExitGate2Set = value, config -> config.templateExitGate2Set).add()
+            .append(new KeyedCodec<>("TemplateExitGate2YawDegrees", Codec.INTEGER), (config, value) -> config.templateExitGate2YawDegrees = value, config -> config.templateExitGate2YawDegrees).add()
+            .append(new KeyedCodec<>("TemplateExitGate2PanelAX", Codec.INTEGER), (config, value) -> config.templateExitGate2PanelAX = value, config -> config.templateExitGate2PanelAX).add()
+            .append(new KeyedCodec<>("TemplateExitGate2PanelAY", Codec.INTEGER), (config, value) -> config.templateExitGate2PanelAY = value, config -> config.templateExitGate2PanelAY).add()
+            .append(new KeyedCodec<>("TemplateExitGate2PanelAZ", Codec.INTEGER), (config, value) -> config.templateExitGate2PanelAZ = value, config -> config.templateExitGate2PanelAZ).add()
+            .append(new KeyedCodec<>("TemplateExitGate2PanelBX", Codec.INTEGER), (config, value) -> config.templateExitGate2PanelBX = value, config -> config.templateExitGate2PanelBX).add()
+            .append(new KeyedCodec<>("TemplateExitGate2PanelBY", Codec.INTEGER), (config, value) -> config.templateExitGate2PanelBY = value, config -> config.templateExitGate2PanelBY).add()
+            .append(new KeyedCodec<>("TemplateExitGate2PanelBZ", Codec.INTEGER), (config, value) -> config.templateExitGate2PanelBZ = value, config -> config.templateExitGate2PanelBZ).add()
+            .append(new KeyedCodec<>("TemplateExitGate2ExteriorSide", Codec.INTEGER), (config, value) -> config.templateExitGate2ExteriorSide = value, config -> config.templateExitGate2ExteriorSide).add()
             .build();
     public void copyInstanceFrom(GameConfig other) {
         this.farmTemplateName = other.farmTemplateName;
@@ -289,6 +321,30 @@ public final class GameConfig {
         this.templatePenGatePanelBY = other.templatePenGatePanelBY;
         this.templatePenGatePanelBZ = other.templatePenGatePanelBZ;
         this.templatePenGateMirrored = other.templatePenGateMirrored;
+        this.templateExitGate1X = other.templateExitGate1X;
+        this.templateExitGate1Y = other.templateExitGate1Y;
+        this.templateExitGate1Z = other.templateExitGate1Z;
+        this.templateExitGate1Set = other.templateExitGate1Set;
+        this.templateExitGate1YawDegrees = other.templateExitGate1YawDegrees;
+        this.templateExitGate1PanelAX = other.templateExitGate1PanelAX;
+        this.templateExitGate1PanelAY = other.templateExitGate1PanelAY;
+        this.templateExitGate1PanelAZ = other.templateExitGate1PanelAZ;
+        this.templateExitGate1PanelBX = other.templateExitGate1PanelBX;
+        this.templateExitGate1PanelBY = other.templateExitGate1PanelBY;
+        this.templateExitGate1PanelBZ = other.templateExitGate1PanelBZ;
+        this.templateExitGate1ExteriorSide = other.templateExitGate1ExteriorSide;
+        this.templateExitGate2X = other.templateExitGate2X;
+        this.templateExitGate2Y = other.templateExitGate2Y;
+        this.templateExitGate2Z = other.templateExitGate2Z;
+        this.templateExitGate2Set = other.templateExitGate2Set;
+        this.templateExitGate2YawDegrees = other.templateExitGate2YawDegrees;
+        this.templateExitGate2PanelAX = other.templateExitGate2PanelAX;
+        this.templateExitGate2PanelAY = other.templateExitGate2PanelAY;
+        this.templateExitGate2PanelAZ = other.templateExitGate2PanelAZ;
+        this.templateExitGate2PanelBX = other.templateExitGate2PanelBX;
+        this.templateExitGate2PanelBY = other.templateExitGate2PanelBY;
+        this.templateExitGate2PanelBZ = other.templateExitGate2PanelBZ;
+        this.templateExitGate2ExteriorSide = other.templateExitGate2ExteriorSide;
     }
     public static final BuilderCodec<GameConfig> TESTING_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("DummyModelAsset", Codec.STRING), (config, value) -> config.dummyModelAsset = value, config -> config.dummyModelAsset).add()
@@ -425,6 +481,24 @@ public final class GameConfig {
     // The plan agreed on a small consolation but never picked a number —
     // 25 is a starting guess, not a locked value.
     public int pointsConsolationPenned = 25;
+
+    // Exit gates (simple version, 2026-12-15; dramatic rework
+    // later): hold F at a ready exit gate this long to escape.
+    // From match.yml: exit_gate_hold_seconds. Default: 5.
+    public int exitGateHoldSeconds = 5;
+
+    // Aim at an exit gate and hold F within this distance.
+    // From match.yml: exit_gate_range. Default: 3.5.
+    public double exitGateRange = 3.5;
+    // Walk this far past an open exit gate to count escaped.
+    // From match.yml: exit_gate_escape_depth. Default: 2.5.
+    public double exitGateEscapeDepth = 2.5;
+
+    // Draft bonus per escape BEYOND the over-half win
+    // threshold, so rescuing everyone still pays.
+    // From match.yml: points_escape_bonus_beyond_threshold.
+    // Default: 25. All point values revisited in points phase.
+    public int pointsEscapeBonusBeyondThreshold = 25;
 
     // How far from a task station's centre a player can stand and
     // still count as working on it, in blocks. From config.yml:
@@ -631,6 +705,135 @@ public final class GameConfig {
     public int templatePenGatePanelBY = 0;
     public int templatePenGatePanelBZ = 0;
     public boolean templatePenGateMirrored = false;
+
+    // Exit gates in the farm template: TWO gates, each made
+    // of two large Lost Civilization doors (each door two
+    // blocks wide), mirrored opposite directions like the
+    // pen gate. Panel A is the placed door, panel B auto-
+    // places two blocks to the placer's right, mirrored.
+    // Written by placing Haywire_ExitGate1/2 in the template
+    // editor (/haywireexit gate, /haywireexit where).
+    public double templateExitGate1X = 0;
+    public double templateExitGate1Y = 0;
+    public double templateExitGate1Z = 0;
+    public boolean templateExitGate1Set = false;
+    public int templateExitGate1YawDegrees = -1;
+    public int templateExitGate1PanelAX = 0;
+    public int templateExitGate1PanelAY = 0;
+    public int templateExitGate1PanelAZ = 0;
+    public int templateExitGate1PanelBX = 0;
+    public int templateExitGate1PanelBY = 0;
+    public int templateExitGate1PanelBZ = 0;
+    public int templateExitGate1ExteriorSide = 0;
+    public double templateExitGate2X = 0;
+    public double templateExitGate2Y = 0;
+    public double templateExitGate2Z = 0;
+    public boolean templateExitGate2Set = false;
+    public int templateExitGate2YawDegrees = -1;
+    public int templateExitGate2PanelAX = 0;
+    public int templateExitGate2PanelAY = 0;
+    public int templateExitGate2PanelAZ = 0;
+    public int templateExitGate2PanelBX = 0;
+    public int templateExitGate2PanelBY = 0;
+    public int templateExitGate2PanelBZ = 0;
+    public int templateExitGate2ExteriorSide = 0;
+
+    public boolean isExitGateSet(int slot) {
+        return slot == 1 ? templateExitGate1Set
+                : slot == 2 ? templateExitGate2Set : false;
+    }
+
+    public int definedExitGateCount() {
+        return (templateExitGate1Set ? 1 : 0) + (templateExitGate2Set ? 1 : 0);
+    }
+
+    public int firstEmptyExitGateSlot() {
+        if (!templateExitGate1Set) return 1;
+        if (!templateExitGate2Set) return 2;
+        return -1;
+    }
+
+    // Centre of an exit gate, or null when not set.
+    public Vector3d exitGatePosition(int slot) {
+        if (slot == 1 && templateExitGate1Set) {
+            return new Vector3d(templateExitGate1X, templateExitGate1Y, templateExitGate1Z);
+        }
+        if (slot == 2 && templateExitGate2Set) {
+            return new Vector3d(templateExitGate2X, templateExitGate2Y, templateExitGate2Z);
+        }
+        return null;
+    }
+
+    // The two door panel cells of an exit gate (A placed,
+    // B mirrored), for swing/hover. Empty when not set.
+    public java.util.List<int[]> exitGatePanelCells(int slot) {
+        if (slot == 1 && templateExitGate1Set) {
+            return java.util.List.of(
+                    new int[]{templateExitGate1PanelAX, templateExitGate1PanelAY, templateExitGate1PanelAZ},
+                    new int[]{templateExitGate1PanelBX, templateExitGate1PanelBY, templateExitGate1PanelBZ});
+        }
+        if (slot == 2 && templateExitGate2Set) {
+            return java.util.List.of(
+                    new int[]{templateExitGate2PanelAX, templateExitGate2PanelAY, templateExitGate2PanelAZ},
+                    new int[]{templateExitGate2PanelBX, templateExitGate2PanelBY, templateExitGate2PanelBZ});
+        }
+        return java.util.List.of();
+    }
+
+    public void setExitGate(int slot, double x, double y, double z, int yawDegrees,
+                            int panelAX, int panelAY, int panelAZ,
+                            int panelBX, int panelBY, int panelBZ, int exteriorSide) {
+        if (slot == 1) {
+            templateExitGate1X = x; templateExitGate1Y = y; templateExitGate1Z = z;
+            templateExitGate1Set = true; templateExitGate1YawDegrees = yawDegrees;
+            templateExitGate1PanelAX = panelAX; templateExitGate1PanelAY = panelAY; templateExitGate1PanelAZ = panelAZ;
+            templateExitGate1PanelBX = panelBX; templateExitGate1PanelBY = panelBY; templateExitGate1PanelBZ = panelBZ; templateExitGate1ExteriorSide = exteriorSide;
+        } else if (slot == 2) {
+            templateExitGate2X = x; templateExitGate2Y = y; templateExitGate2Z = z;
+            templateExitGate2Set = true; templateExitGate2YawDegrees = yawDegrees;
+            templateExitGate2PanelAX = panelAX; templateExitGate2PanelAY = panelAY; templateExitGate2PanelAZ = panelAZ;
+            templateExitGate2PanelBX = panelBX; templateExitGate2PanelBY = panelBY; templateExitGate2PanelBZ = panelBZ; templateExitGate2ExteriorSide = exteriorSide;
+        }
+    }
+
+
+    public int exitGateYawDegrees(int slot) {
+        return slot == 1 ? templateExitGate1YawDegrees : slot == 2 ? templateExitGate2YawDegrees : -1;
+    }
+    public int exitGateExteriorSide(int slot) {
+        return slot == 1 ? templateExitGate1ExteriorSide : slot == 2 ? templateExitGate2ExteriorSide : 0;
+    }
+    // Unit vector from gate centre OUT of the farm, or null.
+    public Vector3d exitGateExteriorDirection(int slot) {
+        int yaw = exitGateYawDegrees(slot); int side = exitGateExteriorSide(slot);
+        if (!isExitGateSet(slot) || yaw < 0 || side == 0) return null;
+        double r = Math.toRadians(yaw);
+        return new Vector3d(Math.round(Math.sin(r) * side), 0.0, Math.round(Math.cos(r) * side));
+    }
+    public void flipExitGate(int slot) {
+        if (slot == 1) templateExitGate1ExteriorSide = -templateExitGate1ExteriorSide;
+        if (slot == 2) templateExitGate2ExteriorSide = -templateExitGate2ExteriorSide;
+    }
+    // Signed distance past gate plane: positive outside farm.
+    public double signedExitDistance(int slot, Vector3d position) {
+        Vector3d gate = exitGatePosition(slot); Vector3d dir = exitGateExteriorDirection(slot);
+        if (gate == null || dir == null || position == null) return Double.NaN;
+        return (position.x() - gate.x()) * dir.x() + (position.z() - gate.z()) * dir.z();
+    }
+    public double exitGateLateral(int slot, Vector3d position) {
+        Vector3d gate = exitGatePosition(slot); Vector3d dir = exitGateExteriorDirection(slot);
+        if (gate == null || dir == null || position == null) return Double.NaN;
+        return (position.x() - gate.x()) * -dir.z() + (position.z() - gate.z()) * dir.x();
+    }
+    public Vector3d exitGateInsidePosition(int slot, double depth) {
+        Vector3d gate = exitGatePosition(slot); Vector3d dir = exitGateExteriorDirection(slot);
+        if (gate == null || dir == null) return gate;
+        return new Vector3d(gate.x() - dir.x() * depth, gate.y(), gate.z() - dir.z() * depth);
+    }
+    public void clearExitGates() {
+        templateExitGate1Set = false;
+        templateExitGate2Set = false;
+    }
 
     // Template-layout spawn helpers, mirroring the legacy ones.
     public boolean isTemplateFarmSpawnSet(boolean farmer) {
@@ -1179,6 +1382,7 @@ public final class GameConfig {
                     + " set — place signs with /haywiretask sign in template editor)");
         }
         if (!isPenSet()) missing.add("coop pen gate (/haywirepen gate in template editor)");
+        if (definedExitGateCount() < 2) missing.add("2 exit gates (only " + definedExitGateCount() + " set — place both with /haywireexit gate in template editor)");
         if (!lobbyReturnSpawnSet) missing.add("lobby return point (/haywirelobby set in lobby, not on a pad)");
         return String.join("; ", missing);
     }
@@ -1276,6 +1480,22 @@ public final class GameConfig {
         }
         if (pointsConsolationPenned < 0) {
             pointsConsolationPenned = 0;
+        }
+        exitGateHoldSeconds = Math.max(1, Math.min(30, exitGateHoldSeconds));
+        exitGateRange = Math.max(1.0, Math.min(10.0, exitGateRange));
+        exitGateEscapeDepth = clampRange(exitGateEscapeDepth, 1.0, 6.0);
+        for (int slot = 1; slot <= 2; slot++) {
+            int yaw = exitGateYawDegrees(slot);
+            if (yaw < -1 || yaw > 270 || (yaw >= 0 && yaw % 90 != 0)) {
+                if (slot == 1) templateExitGate1YawDegrees = -1; else templateExitGate2YawDegrees = -1;
+            }
+            int side = exitGateExteriorSide(slot);
+            if (side < -1 || side > 1) {
+                if (slot == 1) templateExitGate1ExteriorSide = 0; else templateExitGate2ExteriorSide = 0;
+            }
+        }
+        if (pointsEscapeBonusBeyondThreshold < 0) {
+            pointsEscapeBonusBeyondThreshold = 0;
         }
         if (lobbyPadRadius < 0.5) {
             lobbyPadRadius = 0.5;

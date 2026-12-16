@@ -88,16 +88,23 @@ public final class VanillaHints {
     public synchronized void update(PlayerRef playerRef,
                                     Map<Integer, String> signKeysBySlot,
                                     String gateKey) {
+        update(playerRef, signKeysBySlot, gateKey, null, null);
+    }
+    public synchronized void update(PlayerRef playerRef,
+                                    Map<Integer, String> signKeysBySlot,
+                                    String gateKey, String exit1Key, String exit2Key) {
         if (playerRef == null || gateKey == null) {
             return;
         }
-        String[] keys = new String[7];
+        String[] keys = new String[9];
         for (int slot = 1; slot <= 6; slot++) {
             String key = signKeysBySlot == null ? null : signKeysBySlot.get(slot);
             keys[slot - 1] = key == null
                     ? com.shatterpointstudio.haywire.game.PromptHints.NONE : key;
         }
         keys[6] = gateKey;
+        keys[7] = exit1Key == null ? com.shatterpointstudio.haywire.game.PromptHints.EXIT_LOBBY : exit1Key;
+        keys[8] = exit2Key == null ? com.shatterpointstudio.haywire.game.PromptHints.EXIT_LOBBY : exit2Key;
         String playerId = playerRef.getUuid().toString();
         String[] previous = sentKeys.get(playerId);
         if (previous != null && sentTo.get(playerId) == playerRef
@@ -168,6 +175,8 @@ public final class VanillaHints {
                             new String[]{SetupItems.taskSignItemForSlot(slot)}, null);
                 }
                 collect(updates, GATE_IDS, null);
+                collect(updates, new String[]{SetupItems.exitGateItemForSlot(1)}, null);
+                collect(updates, new String[]{SetupItems.exitGateItemForSlot(2)}, null);
             } else {
                 // Legacy sign: never a station name.
                 collect(updates, new String[]{SetupItems.TASK_SIGN_ITEM},
@@ -178,6 +187,8 @@ public final class VanillaHints {
                             keys[slot - 1]);
                 }
                 collect(updates, GATE_IDS, keys[6]);
+                collect(updates, new String[]{SetupItems.exitGateItemForSlot(1)}, keys[7]);
+                collect(updates, new String[]{SetupItems.exitGateItemForSlot(2)}, keys[8]);
             }
             if (updates.isEmpty()) {
                 return false;

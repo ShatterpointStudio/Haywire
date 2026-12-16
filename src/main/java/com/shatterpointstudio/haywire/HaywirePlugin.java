@@ -12,6 +12,7 @@ import com.shatterpointstudio.haywire.commands.HaywireInstanceCommand;
 import com.shatterpointstudio.haywire.commands.HaywireLobbyCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePadCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePenCommand;
+import com.shatterpointstudio.haywire.commands.HaywireExitCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePressCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSkipCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSpawnCommand;
@@ -303,6 +304,7 @@ public class HaywirePlugin extends JavaPlugin {
         // TEST ONLY /haywirepen testpen action, which pens one
         // free dummy animal so the rescue hold can be tested solo.
         getCommandRegistry().registerCommand(new HaywirePenCommand(game, gameConfigFile));
+        getCommandRegistry().registerCommand(new HaywireExitCommand(game, gameConfigFile));
 
         // Slice 0 separate-worlds spike: operator-only test that
         // a fresh farm-template copy spawns, transfers, morphs,
@@ -352,11 +354,14 @@ public class HaywirePlugin extends JavaPlugin {
                 HaywireTaskInteraction.PenUse.ID, HaywireTaskInteraction.PenUse.class,
                 HaywireTaskInteraction.PenUse.CODEC);
         getCodecRegistry(Interaction.CODEC).register(
+                HaywireTaskInteraction.ExitUse.ID, HaywireTaskInteraction.ExitUse.class,
+                HaywireTaskInteraction.ExitUse.CODEC);
+        getCodecRegistry(Interaction.CODEC).register(
                 HaywireTaskInteraction.TaskActivate.ID, HaywireTaskInteraction.TaskActivate.class,
                 HaywireTaskInteraction.TaskActivate.CODEC);
         HaywireTaskInteraction.setHandlers(worldBridge::pressFromStationUse,
                 worldBridge::activateFromStationRightClick,
-                worldBridge::penGateUse, log);
+                worldBridge::penGateUse, worldBridge::exitGateUse, log);
 
         // Physical setup: placing a pen gate / task sign
         // registers the coop / station (lobby only). See

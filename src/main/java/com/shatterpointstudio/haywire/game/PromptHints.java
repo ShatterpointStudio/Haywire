@@ -99,6 +99,13 @@ public final class PromptHints {
     // Gate rescue text: "Hold [{key}] to rescue" — no penned
     // count (Alayna, 2026-12-12). The client draws the blue
     // keycap for [{key}].
+    public static final String EXIT_LOBBY = "server.haywire.hint.exit.lobby";
+    public static final String EXIT_NOT_READY = "server.haywire.hint.exit.notready";
+    public static final String EXIT_READY = "server.haywire.hint.exit.ready";
+    public static final String EXIT_BLOCKED = "server.haywire.hint.exit.blocked";
+    public static final String EXIT_OPEN = "server.haywire.hint.exit.open";
+    public static final String EXIT_FARMER = "server.haywire.hint.exit.farmer";
+    public static final String EXIT_ESCAPED = "server.haywire.hint.exit.escaped";
     public static String gateRescueKey() {
         return GATE_RESCUE;
     }

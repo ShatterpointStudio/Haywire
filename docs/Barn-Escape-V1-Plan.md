@@ -206,7 +206,7 @@ Change a number, restart the server, and the game plays differently. No code cha
 - 1 animal type (Chicken), 1 farmer, 1 task type (timed skill-check), damage meter
 - Lobby barn with Animal / Farmer pads, 60-second countdown, intro logo, 15-second scramble, 10-minute timer, win / lose screens, points tally and end-screen recap
 - Farmer grab (left-click), carry, drop (right-click), struggle, pen, and rescue (5-second hold)
-- 2 exit gates with 1 final skill-check to escape
+- 2 exit gates: hold F 5s opens one permanently, walk through + past to escape (simple version 2026-12-15, supersedes 1 final skill-check; group-play rework + door asset replacement later)
 - Spectate for escaped animals
 
 **Out for V1, for later:**

@@ -72,7 +72,7 @@ public final class PenManager {
 
     // What an animal is doing right now (see the class comment).
     public enum AnimalState {
-        FREE, CARRIED, PENNED
+        FREE, CARRIED, PENNED, ESCAPED
     }
 
     // What happened, for the world side to turn into chat / effects.
@@ -95,7 +95,11 @@ public final class PenManager {
         // back to 0.
         STRUGGLE_MISS,
         // A rescue hold finished: every penned animal is free.
-        RESCUED
+        RESCUED,
+        // An exit-gate hold finished: gate opened permanently.
+        GATE_OPENED,
+        // An animal crossed past an open gate: escaped.
+        ESCAPED
     }
 
     // One pen moment, as handed to the listener: what happened,
@@ -171,6 +175,13 @@ public final class PenManager {
     // the moment nobody is holding any more.
     private int rescueProgress = 0;
 
+    // Exit-gate hold progress per animal (seconds holding F
+    // at a ready gate). Reset the moment they stop holding,
+    // move away, or get grabbed (grab cancels the escape).
+    private final Map<String, Integer> exitProgress = new HashMap<>();
+    private final Map<String, Integer> exitGateOf = new HashMap<>();
+    private final boolean[] exitGateOpen = new boolean[3];
+
     public PenManager(GameConfig config, Consumer<String> log) {
         this.config = config;
         this.log = log;
@@ -184,6 +195,7 @@ public final class PenManager {
         strugglePhaseTicks.clear();
         struggleWindowOpen.clear();
         rescueProgress = 0;
+        exitProgress.clear(); exitGateOf.clear(); exitGateOpen[1]=false; exitGateOpen[2]=false;
         carriedAnimalId = null;
         this.farmerId = farmerId;
         if (animalIds != null) {
@@ -203,6 +215,7 @@ public final class PenManager {
         strugglePhaseTicks.clear();
         struggleWindowOpen.clear();
         rescueProgress = 0;
+        exitProgress.clear(); exitGateOf.clear(); exitGateOpen[1]=false; exitGateOpen[2]=false;
         carriedAnimalId = null;
         farmerId = null;
     }
@@ -224,6 +237,52 @@ public final class PenManager {
 
     public synchronized boolean isPenned(String animalId) {
         return stateOf(animalId) == AnimalState.PENNED;
+    }
+
+    public synchronized boolean isEscaped(String animalId) {
+        return stateOf(animalId) == AnimalState.ESCAPED;
+    }
+
+    public synchronized int escapedCount() {
+        int count = 0;
+        for (AnimalState state : states.values()) {
+            if (state == AnimalState.ESCAPED) count++;
+        }
+        return count;
+    }
+
+    // Animals still roaming (not penned, carried or escaped).
+    // Match ends when this and carried reach 0.
+    public synchronized int freeCount() {
+        int count = 0;
+        for (AnimalState state : states.values()) {
+            if (state == AnimalState.FREE) count++;
+        }
+        return count;
+    }
+
+    public synchronized int exitProgress(String animalId) {
+        return exitProgress.getOrDefault(animalId, 0);
+    }
+
+    // Over half penned blocks exit (go rescue first). Also
+    // lone-free protection: last free animal cannot escape
+    // leaving penned teammates behind under the win threshold.
+    public synchronized boolean exitBlocked() {
+        if (animalCount() == 0) return false;
+        if (pennedCount() * 2 > animalCount()) return true;
+        return freeCount() == 1 && pennedCount() > 0
+                && escapedCount() + 1 < config.escapesNeededToWin(animalCount());
+    }
+    public synchronized boolean isExitGateOpen(int slot) {
+        return slot >= 1 && slot <= 2 && exitGateOpen[slot];
+    }
+    public synchronized int exitProgressForGate(int slot) {
+        int best = 0;
+        for (var e : exitProgress.entrySet()) {
+            if (exitGateOf.getOrDefault(e.getKey(), -1) == slot) best = Math.max(best, e.getValue());
+        }
+        return best;
     }
 
     // The animal the farmer is carrying right now, or null.
@@ -311,6 +370,7 @@ public final class PenManager {
         if (states.get(animalId) != AnimalState.FREE) {
             return new GrabResult(GrabOutcome.NOT_FREE, animalId);
         }
+        exitProgress.remove(animalId); exitGateOf.remove(animalId); // Grab cancels gate hold.
         states.put(animalId, AnimalState.CARRIED);
         carriedAnimalId = animalId;
         struggleHits.put(animalId, 0);
@@ -437,6 +497,58 @@ public final class PenManager {
         events.add(new PenEvent(PenEventKind.RESCUED, null, null,
                 rescued, 0, config.struggleHitsToBreakFree, pennedCount(), animalCount()));
         return events;
+    }
+
+    // One second of exit-gate opening holds: holders maps
+    // animal id to gate slot for FREE animals holding F aimed
+    // at that closed gate. Caller checked meter full + not
+    // blocked. Finished hold opens gate PERMANENTLY (not
+    // per-animal escape). Slot switch resets progress.
+    public synchronized List<PenEvent> tickExit(Map<String, Integer> holders) {
+        List<PenEvent> events = new ArrayList<>();
+        if (holders == null || holders.isEmpty()) {
+            exitProgress.clear(); exitGateOf.clear();
+            return events;
+        }
+        exitProgress.keySet().retainAll(holders.keySet());
+        exitGateOf.keySet().retainAll(holders.keySet());
+        for (var entry : holders.entrySet()) {
+            String animalId = entry.getKey(); int slot = entry.getValue();
+            if (states.get(animalId) != AnimalState.FREE || slot < 1 || slot > 2 || exitGateOpen[slot]) {
+                exitProgress.remove(animalId); exitGateOf.remove(animalId);
+                continue;
+            }
+            if (exitGateOf.getOrDefault(animalId, slot) != slot) {
+                exitProgress.remove(animalId);
+            }
+            exitGateOf.put(animalId, slot);
+            int progress = exitProgress.getOrDefault(animalId, 0) + 1;
+            if (progress < config.exitGateHoldSeconds) {
+                exitProgress.put(animalId, progress);
+                continue;
+            }
+            exitProgress.remove(animalId); exitGateOf.remove(animalId);
+            exitGateOpen[slot] = true;
+            log.accept("Haywire exit: " + animalId + " opened exit gate " + slot
+                    + " — it stays open for the rest of the match.");
+            events.add(new PenEvent(PenEventKind.GATE_OPENED, animalId, farmerId,
+                    List.of(), slot, config.exitGateHoldSeconds,
+                    pennedCount(), animalCount()));
+        }
+        return events;
+    }
+
+    // Animal crossed past an open gate: mark ESCAPED.
+    // Caller checked blocked/depth. Returns event or null.
+    public synchronized PenEvent escape(String animalId, int slot) {
+        if (states.get(animalId) != AnimalState.FREE || !isExitGateOpen(slot)) return null;
+        exitProgress.remove(animalId); exitGateOf.remove(animalId);
+        states.put(animalId, AnimalState.ESCAPED);
+        log.accept("Haywire exit: " + animalId + " escaped through exit gate " + slot
+                + " (" + escapedCount() + "/" + animalCount() + " escaped).");
+        return new PenEvent(PenEventKind.ESCAPED, animalId, farmerId,
+                List.of(), slot, config.exitGateHoldSeconds,
+                pennedCount(), animalCount());
     }
 
     // Forget one animal's struggle progress (dropped, penned, or

@@ -57,6 +57,7 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
     private static volatile BiConsumer<UUID, Integer> taskUseHandler;
     private static volatile BiConsumer<UUID, Integer> taskActivateHandler;
     private static volatile Consumer<UUID> penUseHandler;
+    private static volatile Consumer<UUID> exitUseHandler;
     private static volatile Consumer<String> log = message -> { };
     private static int taskUsesLogged = 0;
     private static int taskActivatesLogged = 0;
@@ -68,10 +69,12 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
     public static void setHandlers(BiConsumer<UUID, Integer> taskUse,
                                    BiConsumer<UUID, Integer> taskActivate,
                                    Consumer<UUID> penUse,
+                                   Consumer<UUID> exitUse,
                                    Consumer<String> logger) {
         taskUseHandler = taskUse;
         taskActivateHandler = taskActivate;
         penUseHandler = penUse;
+        exitUseHandler = exitUse;
         if (logger != null) {
             log = logger;
         }
@@ -104,7 +107,7 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
             return;
         }
         UUID playerId = playerRef.getUuid();
-        if (this instanceof PenUse) {
+        if (this instanceof PenUse || this instanceof ExitUse) {
             // Capped diagnostic (Alayna, 2026-12-12: F on the
             // lobby gate did nothing, no log at all — this
             // line proves whether PenUse fired; its absence
@@ -115,7 +118,7 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
                         + " from " + playerRef.getUsername()
                         + " (target block " + context.getTargetBlock() + ").");
             }
-            Consumer<UUID> handler = penUseHandler;
+            Consumer<UUID> handler = this instanceof ExitUse ? exitUseHandler : penUseHandler;
             if (handler != null) {
                 if (store.getExternalData().getWorld().isAlive()) store.getExternalData().getWorld().execute(() -> {
                     try {
@@ -177,6 +180,16 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
 
         public TaskActivate() {
         }
+    }
+
+    // F on exit gate: setup swing check only; match tap does
+    // nothing (hold F opens permanently, farmer cannot close).
+    public static final class ExitUse extends HaywireTaskInteraction {
+        public static final String ID = "Haywire_ExitUse";
+        public static final BuilderCodec<ExitUse> CODEC = BuilderCodec
+                .builder(ExitUse.class, ExitUse::new, SimpleInstantInteraction.CODEC)
+                .build();
+        public ExitUse() {}
     }
 
     // F on the pen gate: lobby toggles it; match = rescue hold only.

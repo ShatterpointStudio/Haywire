@@ -21,10 +21,10 @@ public final class MatchSession {
     // spawns/stations/pen under the players.
     public record LayoutSnapshot(boolean animalSpawnSet, boolean farmerSpawnSet,
                                  int stationsDefined, int stationsNeeded,
-                                 boolean penSet, boolean lobbyReturnSet) {
+                                 boolean penSet, boolean lobbyReturnSet, int exitGatesDefined) {
         public boolean complete() {
             return animalSpawnSet && farmerSpawnSet && penSet && lobbyReturnSet
-                    && stationsDefined >= stationsNeeded;
+                    && stationsDefined >= stationsNeeded && exitGatesDefined >= 2;
         }
     }
 

@@ -9,7 +9,7 @@ An asymmetrical, Dead by Daylight-style Hytale minigame (Barn Escape), for Hytal
 ## V1 scope — in
 
 - Chicken only (one animal), one farmer, one task type (timed skill-check, 3 good hits).
-- Damage meter, visible to both teams. Each finished task adds 1. When full, the 2 exit gates are ready, and escaping needs one final skill-check at a gate.
+- Damage meter, visible to both teams. Each finished task adds 1. When full, the 2 exit gates are ready: hold F 5s opens one permanently for everyone (simple version 2026-12-15; dramatic group-play rework later), walk through and a couple blocks past to escape. Escaped spectate freecam for now.
 - Scaling: 3–4 animals → 4 stations, need 3. 5–6 → 5 stations, need 4. 7–8 → 6 stations, need 5.
 - Lobby barn with Animal / Farmer pads, 60-second countdown (cancel below minimum, jump to 10 seconds when full).
 - 15-second scramble (farmer behind a fence, tasks locked), then a 10-minute timer.

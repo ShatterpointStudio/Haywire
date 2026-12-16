@@ -1,0 +1,39 @@
+{
+  "$Comment": "Exit gate 2 (Alayna 2026-12-15): mirrored pair of large Lost Civilization doors, pair 4 wide x 4 tall, each panel 2 wide. Parent Furniture_Human_Ruins_Door_Large; door states redeclared like pen gate. Use Haywire_ExitUse: template/lobby tap swings for setup check, match tap does nothing (hold F opens, farmer cannot close). Asset replaced later after core/lobby.",
+  "Parent": "Furniture_Human_Ruins_Door_Large",
+  "TranslationProperties": {
+    "Name": "server.items.Haywire_ExitGate2.name",
+    "Description": "server.items.Haywire_ExitGate2.description"
+  },
+  "BlockType": {
+    "InteractionHint": "server.haywire.hint.exit.lobby",
+    "Interactions": {
+      "Use": "Haywire_ExitUse"
+    },
+    "State": {
+      "Definitions": {
+        "CloseDoorIn": {
+          "InteractionSoundEventId": "SFX_Door_Desert_Close",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_In.blockyanim",
+          "Looping": false
+        },
+        "CloseDoorOut": {
+          "InteractionSoundEventId": "SFX_Door_Desert_Close",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_Out.blockyanim",
+          "Looping": false
+        },
+        "DoorBlocked": {},
+        "OpenDoorIn": {
+          "InteractionSoundEventId": "SFX_Door_Desert_Open",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_In.blockyanim",
+          "Looping": false
+        },
+        "OpenDoorOut": {
+          "InteractionSoundEventId": "SFX_Door_Desert_Open",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_Out.blockyanim",
+          "Looping": false
+        }
+      }
+    }
+  }
+}

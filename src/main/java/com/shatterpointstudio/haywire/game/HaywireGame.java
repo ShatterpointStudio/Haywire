@@ -338,7 +338,7 @@ public class HaywireGame {
                 stageSecondsRemaining--;
                 if (stageSecondsRemaining <= 0) {
                     log.accept("HaywireGame: time is up — the 10-minute timer ran out.");
-                    endMatch("timer ended");
+                    endMatch("timer ended — " + winnerText());
                 } else {
                     // Tasks run while PLAYING: advance every worked
                     // station's skill-check cycle, and hand any
@@ -506,9 +506,7 @@ public class HaywireGame {
                     0, gameConfig.taskHitsToComplete, 0,
                     taskManager.completedCount(), taskManager.neededCount());
         }
-        if (penManager.isPenned(playerId)) {
-            // Penned animals wait for a rescue — they cannot do
-            // tasks from inside the coop.
+        if (penManager.isPenned(playerId) || penManager.isEscaped(playerId)) {
             return new TaskManager.PressResult(TaskManager.PressOutcome.PENNED, -1, "",
                     0, gameConfig.taskHitsToComplete, 0,
                     taskManager.completedCount(), taskManager.neededCount());
@@ -553,7 +551,7 @@ public class HaywireGame {
             return new TaskManager.StartResult(TaskManager.StartOutcome.NOT_PLAYING,
                     stationIndex, name, hits, gameConfig.taskHitsToComplete, 0);
         }
-        if (penManager.isPenned(playerId)) {
+        if (penManager.isPenned(playerId) || penManager.isEscaped(playerId)) {
             return new TaskManager.StartResult(TaskManager.StartOutcome.PENNED,
                     stationIndex, name, hits, gameConfig.taskHitsToComplete, 0);
         }
@@ -695,10 +693,7 @@ public class HaywireGame {
         emitPenEvents(List.of(new PenManager.PenEvent(PenManager.PenEventKind.PENNED,
                 penned, farmerId, List.of(), 0, gameConfig.struggleHitsToBreakFree,
                 penManager.pennedCount(), penManager.animalCount())));
-        if (penManager.pennedCount() >= penManager.animalCount() && penManager.animalCount() > 0) {
-            log.accept("Haywire pens: all animals are penned — the farmer wins on the spot.");
-            endMatch("all animals penned — farmer wins");
-        }
+        checkNoFreeAnimalsEnd();
         return true;
     }
 
@@ -742,6 +737,65 @@ public class HaywireGame {
         emitPenEvents(events);
     }
 
+    // Exit gates: one second of opening holds (world poll).
+    public synchronized void exitTick(java.util.Map<String,Integer> holders) {
+        if (state != GameState.PLAYING || !taskManager.isMeterFull() || penManager.exitBlocked()) {
+            penManager.tickExit(java.util.Map.of());
+            return;
+        }
+        java.util.Map<String,Integer> real = new java.util.HashMap<>();
+        if (holders != null) holders.forEach((id,slot)->{
+            if (!isDummy(id) && animalIds.contains(id)) real.put(id,slot);
+        });
+        emitPenEvents(penManager.tickExit(real));
+    }
+    public synchronized boolean isExitBlocked() { return penManager.exitBlocked(); }
+    public synchronized boolean isMeterFull() { return taskManager.isMeterFull(); }
+    // Crossing past open gate. Banks escape + bonus points.
+    public synchronized boolean escapeAnimal(String animalId, int slot) {
+        if (state != GameState.PLAYING || penManager.exitBlocked()) return false;
+        int escapedBefore = penManager.escapedCount();
+        PenManager.PenEvent event = penManager.escape(animalId, slot);
+        if (event == null) return false;
+        taskManager.stopWork(animalId);
+        if (!isDummy(animalId)) {
+            int points = gameConfig.pointsPerEscape;
+            if (escapedBefore >= gameConfig.escapesNeededToWin(penManager.animalCount())) {
+                points += gameConfig.pointsEscapeBonusBeyondThreshold;
+            }
+            taskManager.bankPoints(animalId, points);
+            log.accept("Haywire exit: " + animalId + " banked +" + points + " escape points.");
+        }
+        emitPenEvents(java.util.List.of(event));
+        checkNoFreeAnimalsEnd();
+        return true;
+    }
+    // TEST ONLY fill damage meter.
+    public synchronized boolean fillDamageForTest() {
+        if (state != GameState.PLAYING) return false;
+        if (!taskManager.fillMeterForTest()) return false;
+        log.accept("Haywire: damage meter filled by operator test action (TEST) — exit gates ready.");
+        if (matchListener != null) {
+            try { matchListener.onTaskEvents(java.util.List.of(
+                TaskEvent.meterFull(taskManager.completedCount(), taskManager.neededCount()))); }
+            catch (RuntimeException e) { log.accept("HaywireGame: meter-full hook failed: " + e); }
+        }
+        return true;
+    }
+    public synchronized String winnerText() {
+        int n = penManager.animalCount();
+        if (n > 0 && penManager.escapedCount() >= gameConfig.escapesNeededToWin(n)) {
+            return "Animals win — " + penManager.escapedCount() + "/" + n + " escaped!";
+        }
+        return "Farmer wins — only " + penManager.escapedCount() + "/" + n + " escaped.";
+    }
+    private void checkNoFreeAnimalsEnd() {
+        if (state == GameState.PLAYING && penManager.animalCount() > 0
+                && penManager.freeCount() == 0 && !penManager.isCarrying()) {
+            endMatch(winnerText());
+        }
+    }
+
     // TEST ONLY — force one FREE animal straight into the coop,
     // with no farmer carrying them. Behind the operator-only
     // /haywirepen testpen action (see HaywirePenCommand): with a
@@ -762,10 +816,7 @@ public class HaywireGame {
         emitPenEvents(List.of(new PenManager.PenEvent(PenManager.PenEventKind.PENNED,
                 animalId, farmerId, List.of(), 0, gameConfig.struggleHitsToBreakFree,
                 penManager.pennedCount(), penManager.animalCount())));
-        if (penManager.pennedCount() >= penManager.animalCount() && penManager.animalCount() > 0) {
-            log.accept("Haywire pens: all animals are penned — the farmer wins on the spot.");
-            endMatch("all animals penned — farmer wins");
-        }
+        checkNoFreeAnimalsEnd();
         return true;
     }
 
@@ -847,7 +898,7 @@ public class HaywireGame {
                 gameConfig.templateAnimalSpawnSet, gameConfig.templateFarmerSpawnSet,
                 gameConfig.definedTemplateTaskStationCount(),
                 gameConfig.taskStationsForAnimalCount(animalIds.size()),
-                gameConfig.isPenSet(), gameConfig.lobbyReturnSpawnSet);
+                gameConfig.isPenSet(), gameConfig.lobbyReturnSpawnSet, gameConfig.definedExitGateCount());
         session = new MatchSession(nextGeneration++, farmerId, animalIds, dummyIds, testMatch, layout);
         state = GameState.PREPARING;
         preparingSeconds = 0;

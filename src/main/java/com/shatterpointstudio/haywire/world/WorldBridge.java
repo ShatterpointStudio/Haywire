@@ -296,6 +296,7 @@ public final class WorldBridge implements MatchListener {
     // before they give up and go back to wandering), and which
     // animals are showing a HUD proximity prompt right now.
     private final PenGate penGate;
+    private final ExitGate exitGate;
     private final Map<String, Integer> escapingDummies = new HashMap<>();
 
     // AIM STATE (Alayna, 2026-12-11): activatable prompts only
@@ -307,6 +308,9 @@ public final class WorldBridge implements MatchListener {
     // near something shows nothing any more.
     private final Map<String, Integer> aimingStation = new HashMap<>();
     private final Set<String> aimingGate = new HashSet<>();
+    private final Map<String, Integer> aimingExitGate = new HashMap<>();
+    private final Map<String, String> exitBarShown = new HashMap<>();
+    private final Map<String, Long> blockedExitWarned = new HashMap<>();
     private final Map<String, String> aimingAnimal = new HashMap<>();
     private final Map<String, String> aimPromptShown = new HashMap<>();
     // Approach HUD + task bar last shown per player, so the
@@ -644,6 +648,7 @@ public final class WorldBridge implements MatchListener {
         this.log = log;
         this.stationMarkers = new StationMarkers(log);
         this.penGate = new PenGate(log);
+        this.exitGate = new ExitGate(log);
         this.vanillaHints = new VanillaHints(log);
     }
 
@@ -657,6 +662,7 @@ public final class WorldBridge implements MatchListener {
         clearAimState();
         vanillaHints.restoreAll();
         penGate.close(stationMarkerWorld(null), config);
+        exitGate.closeAll(stationMarkerWorld(null), config);
     }
 
     // Which world the lobby is in (Slice 1): LobbyPadWorld in
@@ -944,7 +950,10 @@ public final class WorldBridge implements MatchListener {
             if (playerWorld == null || !playerWorld.getName().equals(copy.getName())) {
                 teleportPlayer(playerId, isFarmer);
             }
-            if (!isFarmer) {
+            if (!isFarmer && game.getPenManager().isEscaped(playerId)) {
+                sendChat(ref, "Haywire: you already escaped — back to spectating.");
+                applyLobbyReturnCamera(ref, playerId);
+            } else if (!isFarmer) {
                 long reconnectGen = session.generation();
                 java.util.concurrent.CompletableFuture.delayedExecutor(
                         500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
@@ -1117,6 +1126,9 @@ public final class WorldBridge implements MatchListener {
     private void clearAimState() {
         aimingStation.clear();
         aimingGate.clear();
+        aimingExitGate.clear();
+        exitBarShown.clear();
+        blockedExitWarned.clear();
         aimingAnimal.clear();
         aimPromptShown.clear();
         approachShown.clear();
@@ -1262,6 +1274,24 @@ public final class WorldBridge implements MatchListener {
                             fallbackHalfX, AimMath.GATE_HALF_HEIGHT, fallbackHalfZ,
                             Math.max(range, config.rescueRange));
         }
+        Integer bestExit = null;
+        double bestExitHit = Double.MAX_VALUE;
+        for (int slot = 1; slot <= 2; slot++) {
+            if (!config.isExitGateSet(slot)) continue;
+            for (int[] cell : config.exitGatePanelCells(slot)) {
+                Double hit = hoverHitboxHit(world, cell[0], cell[1], cell[2],
+                        feet.x(), eyeY, feet.z(), look,
+                        Math.max(range, config.exitGateRange));
+                double h = hit != null ? hit : -1;
+                if (hit == null) {
+                    org.joml.Vector3d c = config.exitGatePosition(slot);
+                    h = AimMath.rayBoxHit(feet.x(), eyeY, feet.z(), look.x(), look.y(), look.z(),
+                            c.x(), c.y() + 2.0, c.z(), 2.0, 2.0, 2.0,
+                            Math.max(range, config.exitGateRange));
+                }
+                if (h >= 0 && h < bestExitHit) { bestExitHit = h; bestExit = slot; }
+            }
+        }
         String bestAnimal = null;
         double bestAnimalHit = Double.MAX_VALUE;
         if (isFarmer && state == GameState.PLAYING
@@ -1296,6 +1326,8 @@ public final class WorldBridge implements MatchListener {
         } else {
             aimingGate.remove(playerId);
         }
+        if (bestExit != null) aimingExitGate.put(playerId, bestExit);
+        else aimingExitGate.remove(playerId);
         if (bestAnimal != null) {
             aimingAnimal.put(playerId, bestAnimal);
         } else {
@@ -1445,7 +1477,27 @@ public final class WorldBridge implements MatchListener {
         } else {
             gateKey = PromptHints.GATE_NOBODY_PENNED;
         }
-        vanillaHints.update(playerRef, signKeys, gateKey);
+        vanillaHints.update(playerRef, signKeys, gateKey,
+                exitHintKey(playerId, isFarmer, state, 1),
+                exitHintKey(playerId, isFarmer, state, 2));
+    }
+
+    private String exitHintKey(String playerId, boolean isFarmer, GameState state, int slot) {
+        PenManager pm = game.getPenManager();
+        if (!isFarmer && pm.isEscaped(playerId)) return PromptHints.EXIT_ESCAPED;
+        if (isFarmer) return PromptHints.EXIT_FARMER;
+        if (state != GameState.PLAYING || !game.isMeterFull()) return PromptHints.EXIT_NOT_READY;
+        if (pm.exitBlocked()) return PromptHints.EXIT_BLOCKED;
+        if (pm.isExitGateOpen(slot)) return PromptHints.EXIT_OPEN;
+        return PromptHints.EXIT_READY;
+    }
+    private String exitApproachText(boolean isFarmer, GameState state, int slot) {
+        PenManager pm = game.getPenManager();
+        if (isFarmer) return "Exit gate " + slot + " — guard it! Animals must hold F to open it.";
+        if (state != GameState.PLAYING || !game.isMeterFull()) return "Exit gate " + slot + " — fill the damage meter first";
+        if (pm.exitBlocked()) return "Exit blocked — rescue your friends first!";
+        if (pm.isExitGateOpen(slot)) return "Exit gate " + slot + " is open — run through and keep going!";
+        return "Hold F at exit gate " + slot + " to open it (" + config.exitGateHoldSeconds + " seconds)";
     }
 
     // Approach HUD: styled proximity hint with the action,
@@ -1498,8 +1550,19 @@ public final class WorldBridge implements MatchListener {
         // approach message at all, for either role.
         boolean nearGate = gateDistance <= range
                 && penManager.pennedCount() > 0;
-        if (nearStation == null && !nearGate) {
+        int nearExit = -1; double exitDistance = range;
+        for (int slot = 1; slot <= 2; slot++) {
+            if (!config.isExitGateSet(slot)) continue;
+            org.joml.Vector3d c = config.exitGatePosition(slot);
+            double d = distance(feet, c.x(), c.y(), c.z());
+            if (d <= exitDistance) { exitDistance = d; nearExit = slot; }
+        }
+        if (nearStation == null && !nearGate && nearExit < 0) {
             return null;
+        }
+        if (nearExit > 0 && (nearStation == null || exitDistance <= stationDistance)
+                && (!nearGate || exitDistance <= gateDistance)) {
+            return exitApproachText(isFarmer, state, nearExit);
         }
         if (nearGate && (nearStation == null || gateDistance <= stationDistance)) {
             return gateApproachText(isFarmer, state, penManager);
@@ -1863,6 +1926,9 @@ public final class WorldBridge implements MatchListener {
         // closes it (onPenEvents PENNED); match end/shutdown
         // reset it shut.
 
+        // EXIT GATES: opening holds + crossing escape.
+        pollExitGates(universe, penManager);
+        if (game.getState() != GameState.PLAYING) return;
         // 5. DUMMY STRUGGLE: a carried dummy chicken struggles a
         // little on its own, so a solo farmer can see a break-free.
         if (carriedId != null && game.isDummy(carriedId)
@@ -1876,6 +1942,95 @@ public final class WorldBridge implements MatchListener {
             }
         }
     }
+
+    private void pollExitGates(Universe universe, PenManager penManager) {
+        // Opening holders: real FREE animals holding F, aiming
+        // at a closed exit gate, within range. Release/move/
+        // grab cancels via holder set changing (PenManager).
+        Map<String,Integer> holders = new HashMap<>();
+        if (game.isMeterFull() && !penManager.exitBlocked()) {
+            for (String holderId : holdingRescue) {
+                if (!game.getAnimalIds().contains(holderId) || game.isDummy(holderId)) continue;
+                if (penManager.stateOf(holderId) != PenManager.AnimalState.FREE) continue;
+                Integer slot = aimingExitGate.get(holderId);
+                if (slot == null || penManager.isExitGateOpen(slot)) continue;
+                org.joml.Vector3d pos = playerPosition(holderId);
+                if (pos == null) continue;
+                org.joml.Vector3d c = config.exitGatePosition(slot);
+                if (c != null && distance(pos, c.x(), c.y(), c.z()) <= config.exitGateRange + 1.0) {
+                    holders.put(holderId, slot);
+                }
+            }
+        }
+        game.exitTick(holders);
+        // Opening progress bar (reuse rescue bar element).
+        if (!holders.isEmpty()) {
+            int slot = holders.values().iterator().next();
+            int progress = penManager.exitProgressForGate(slot);
+            String label = "Opening exit gate " + slot + " — " + progress + "/" + config.exitGateHoldSeconds + " seconds";
+            float value = config.exitGateHoldSeconds <= 0 ? 0f : (float) progress / config.exitGateHoldSeconds;
+            for (String holderId : holders.keySet()) {
+                PlayerRef ref = playerRefOf(holderId);
+                if (ref != null) { exitBarShown.put(holderId, label); withHud(ref, hud -> hud.showRescueBar(label, value)); }
+            }
+        }
+        for (String prev : new java.util.ArrayList<>(exitBarShown.keySet())) {
+            if (!holders.containsKey(prev)) {
+                exitBarShown.remove(prev);
+                PlayerRef ref = playerRefOf(prev);
+                if (ref != null && rescueBarShown.get(prev) == null) withHud(ref, HaywireHud::hideRescueBar);
+            }
+        }
+        // Crossing: FREE real/dummy animals past an open gate.
+        for (String animalId : new java.util.ArrayList<>(game.getAnimalIds())) {
+            if (penManager.stateOf(animalId) != PenManager.AnimalState.FREE) continue;
+            org.joml.Vector3d pos = game.isDummy(animalId)
+                    ? dummySpawner.bodyPosition(animalId) : playerPosition(animalId);
+            if (pos == null) continue;
+            for (int slot = 1; slot <= 2; slot++) {
+                if (!config.isExitGateSet(slot)) continue;
+                double signed = config.signedExitDistance(slot, pos);
+                double lateral = config.exitGateLateral(slot, pos);
+                if (Double.isNaN(signed) || Math.abs(lateral) > 2.5) continue;
+                org.joml.Vector3d c = config.exitGatePosition(slot);
+                if (Math.abs(pos.y() - c.y()) > 5) continue;
+                if (penManager.exitBlocked() && signed > 0.5
+                        && (penManager.isExitGateOpen(slot) || game.isMeterFull())) {
+                    org.joml.Vector3d inside = config.exitGateInsidePosition(slot, 1.5);
+                    if (inside != null && !game.isDummy(animalId)) {
+                        teleportPlayerTo(animalId, inside);
+                        long now = System.currentTimeMillis();
+                        if (now - blockedExitWarned.getOrDefault(animalId, 0L) > 5000) {
+                            blockedExitWarned.put(animalId, now);
+                            sendToPlayer(animalId, "Haywire: exit blocked — your friends are still penned! Rescue them first.");
+                        }
+                    }
+                    break;
+                }
+                if (penManager.isExitGateOpen(slot) && signed >= config.exitGateEscapeDepth) {
+                    game.escapeAnimal(animalId, slot);
+                    break;
+                }
+            }
+            if (game.getState() != GameState.PLAYING) return;
+        }
+    }
+
+    // F tap on exit gate: setup swing check in lobby/template;
+    // match tap does nothing (hold opens, farmer cannot close).
+    public void exitGateUse(UUID playerId) {
+        if (game.getState() != GameState.LOBBY) return;
+        PlayerRef clicker = playerRefOf(playerId.toString());
+        Universe universe = Universe.get();
+        World world = clicker == null || universe == null ? null
+                : universe.getWorld(clicker.getWorldUuid());
+        // Toggle both for setup check simplicity is wrong;
+        // open both shut->open check via closeAll then open nearest is complex.
+        // Setup check: open both, next tap closes both.
+        if (exitSetupOpen) { exitGate.closeAll(world, config); exitSetupOpen = false; }
+        else { exitGate.open(world, config, 1); exitGate.open(world, config, 2); exitSetupOpen = true; }
+    }
+    private boolean exitSetupOpen;
 
     // Counts fast ticks, so the tick's slower jobs can run
     // every other tick (see carryTick). Only touched by the
@@ -2362,6 +2517,30 @@ public final class WorldBridge implements MatchListener {
                                 sendToPlayer(rescuedId, "Haywire: you were rescued — "
                                         + "the gate is open, run!");
                             }
+                        }
+                    }
+                    case GATE_OPENED -> {
+                        int slot = event.struggleHits();
+                        broadcastToMatch("Haywire: exit gate " + slot + " is OPEN — run through and keep going!");
+                        exitGate.open(stationMarkerWorld(game.getFarmerId()), config, slot);
+                    }
+                    case ESCAPED -> {
+                        int slot = event.struggleHits();
+                        String name = playerName(event.animalId());
+                        broadcastToMatch("Haywire: " + name + " escaped through exit gate " + slot + "! "
+                                + game.getPenManager().escapedCount() + "/" + event.animalCount() + " escaped.");
+                        if (game.isDummy(event.animalId())) {
+                            dummySpawner.removeDummy(event.animalId());
+                        } else {
+                            sendToPlayer(event.animalId(), "Haywire: you escaped! Spectating (freecam for now) — V changes camera.");
+                            unmorphPlayer(event.animalId());
+                            PlayerRef ref = playerRefOf(event.animalId());
+                            if (ref != null) {
+                                applyLobbyReturnCamera(ref, event.animalId());
+                                hideHudPrompt(ref);
+                            }
+                            aimingExitGate.remove(event.animalId());
+                            holdingRescue.remove(event.animalId());
                         }
                     }
                 }
@@ -3333,6 +3512,8 @@ public final class WorldBridge implements MatchListener {
         // The coop starts shut, whatever state the gate was
         // left in last match.
         penGate.close(stationMarkerWorld(farmerId), config);
+        exitGate.closeAll(stationMarkerWorld(farmerId), config);
+        exitSetupOpen = false;
         // FINAL CAMERA SEQUENCE (live-proven 2026-12-14):
         // transfer in queued view -> morph -> UNLOCKED third
         // person -> settle -> lock. No lobby prime. A locked
@@ -5284,6 +5465,7 @@ public final class WorldBridge implements MatchListener {
         escapingDummies.clear();
         staleClicksChecked.clear();
         penGate.close(stationMarkerWorld(farmerId), config);
+        exitGate.closeAll(stationMarkerWorld(farmerId), config);
         // Unmount before bodies are removed, so no mount
         // invariant dangles on the farmer into the lobby.
         if (mountedAnimalId != null) unmountCarry(mountedAnimalId);

@@ -6,10 +6,10 @@ file is easy to understand. There are two sets:
 | Live file (server, edit this) | Commented master (repo) | What is in it |
 |---|---|---|
 | `lobby.json` | `src/main/resources/lobby.yml` | Countdown, role pads, lobby return point |
-| `match.json` | `src/main/resources/match.yml` | Timer, player counts, rescue/grab/struggle, points, pen tuning |
+| `match.json` | `src/main/resources/match.yml` | Timer, player counts, rescue/grab/struggle, points, pen + exit-gate tuning (hold/range/escape depth/bonus) |
 | `tasks.json` | `src/main/resources/tasks.yml` | Task scaling, work rules, farmer regress, glow |
 | `camera.json` | `src/main/resources/camera.yml` | Lobby return camera view |
-| `instance.json` | `src/main/resources/instance.yml` | Farm template name, arrival, farm layout (spawns/stations/coop) |
+| `instance.json` | `src/main/resources/instance.yml` | Farm template name, arrival, farm layout (spawns/stations/coop/exit gates) |
 | `testing.json` | `src/main/resources/testing.yml` | Test dummy bodies |
 | `chicken.json` | `src/main/resources/animals/chicken.yml` | Chicken speed |
 | `farmer.json` | `src/main/resources/farmer.yml` | Farmer speed/carry numbers |

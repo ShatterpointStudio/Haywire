@@ -101,3 +101,36 @@ template_pen_gate_panel_a_z: 0
 template_pen_gate_panel_b_x: 0
 template_pen_gate_panel_b_y: 0
 template_pen_gate_panel_b_z: 0
+
+# Template exit gates 1-2: centre, set flag, gate yaw, panel A/B
+# cells, exterior side. Written ONLY by placing the Haywire exit
+# gate doors in the template edit world (/haywireexit gate
+# --gate=1 / --gate=2, stand inside facing out, pair 4 wide x 4
+# tall, partner auto-places 2 to your right). Both gates must be
+# set or matches refuse to start with a plain explanation.
+# /haywireexit flip --gate=1 swaps inside/outside if wrong.
+# Default: 0 / false / -1 / 0
+template_exit_gate_1_x: 0
+template_exit_gate_1_y: 0
+template_exit_gate_1_z: 0
+template_exit_gate_1_set: false
+template_exit_gate_1_yaw_degrees: -1
+template_exit_gate_1_panel_a_x: 0
+template_exit_gate_1_panel_a_y: 0
+template_exit_gate_1_panel_a_z: 0
+template_exit_gate_1_panel_b_x: 0
+template_exit_gate_1_panel_b_y: 0
+template_exit_gate_1_panel_b_z: 0
+template_exit_gate_1_exterior_side: 0
+template_exit_gate_2_x: 0
+template_exit_gate_2_y: 0
+template_exit_gate_2_z: 0
+template_exit_gate_2_set: false
+template_exit_gate_2_yaw_degrees: -1
+template_exit_gate_2_panel_a_x: 0
+template_exit_gate_2_panel_a_y: 0
+template_exit_gate_2_panel_a_z: 0
+template_exit_gate_2_panel_b_x: 0
+template_exit_gate_2_panel_b_y: 0
+template_exit_gate_2_panel_b_z: 0
+template_exit_gate_2_exterior_side: 0

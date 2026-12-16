@@ -128,15 +128,31 @@ server). This commit adds the lobby and game state on top of it:
   testpen` pens one free dummy directly so the rescue hold can be
   tested solo. See [docs/TESTING.md](docs/TESTING.md).
 
-Not in yet: the logo splash, exit gates, or spectate. Animals are morphed into chickens for the
+- **Exit gates (simple version, 2026-12-15):** two mirrored
+  Lost Civilization door pairs (4 wide x 4 tall, each panel 2
+  wide), placed in the template editor with `/haywireexit gate
+  --gate=1` and `--gate=2` (stand inside facing out). Damage
+  meter full makes them ready; hold F 5 seconds to open one —
+  it stays open for every animal for the rest of the match, the
+  other gate stays shut, and the farmer cannot close it. Walk
+  through and a couple blocks past to escape (+100, +25 bonus
+  beyond the over-half threshold). Blocked while over half are
+  penned (or you are the last free animal who would leave penned
+  teammates behind): rescue first. Escaped animals spectate in
+  freecam for now (morph off, camera unlocked). Match ends when
+  no free/carried animals remain, timer ends, or all are penned;
+  winner is announced. TEST ONLY: `/haywireexit filldamage`
+  fills the meter mid-match. A dramatic group-play gate rework
+  and a different door asset come later.
+
+Not in yet: the logo splash or end-screen recap. Animals are morphed into chickens for the
 whole round (an entity effect with ModelChange — see
 `Server/Entity/Effects/Haywire/Haywire_Chicken.json` to try a
 different animal model) and turned human again at match end; the
 farmer stays human. The role title ("You are a Chicken" /
 "You are the Farmer") is on screen at match start. Points are
 partly in — task points (+50 per finished task) and pen points
-(+100 per pen) are banked as you go; escape points and the
-end-screen recap are later pieces, one at a time.
+(+100 per pen) are banked as you go; the end-screen recap is a later piece, one at a time.
 Marker-based pad setup (placing a physical item to set a pad, instead of the command) is also still to come.
 (Hytale 0.8.1 NPCs are asset-driven, with no simple verified Java
 spawn call — see `HaywireGame`).
@@ -177,7 +193,7 @@ The full finalised V1 plan lives in this repo at [docs/Barn-Escape-V1-Plan.md](d
 Short version of V1 scope:
 
 - **One animal:** Chicken only. **One farmer.** One task type: a Dead by Daylight-style timed button press (3 good hits finish a task).
-- **Damage meter:** each finished task adds 1 to an on-screen meter, visible to both teams. When it is full, the 2 exit gates are ready, and escaping needs one final skill-check at a gate.
+- **Damage meter:** each finished task adds 1 to an on-screen meter, visible to both teams. When it is full, the 2 exit gates are ready: hold F 5s to open one permanently, then walk through and past it to escape.
 - **Scaling:** 3–4 animals → 4 stations, need 3. 5–6 animals → 5 stations, need 4. 7–8 animals → 6 stations, need 5.
 - **Timer:** 10 minutes, after a 15-second scramble where the farmer is held behind a fence and tasks are locked.
 - **Rescue:** hold interact on a pen for 5 seconds to free a penned animal.

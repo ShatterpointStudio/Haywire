@@ -15,6 +15,85 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: simple exit gates (2026-12-15)
+
+New: two exit gates. Each is a mirrored pair of large Lost
+Civilization doors — pair 4 wide x 4 tall, each panel 2 wide.
+Damage full = ready. Hold F 5s opens a gate permanently for
+everyone; other gate stays shut; farmer cannot close it. Walk
+through + a couple blocks past = escaped (+100, +25 bonus
+beyond over-half). Blocked if over half penned / last-free
+leaving penned teammates: rescue first, crossing sends you
+back inside. Escaped = freecam spectate, morph off, V works.
+Match ends no free/carried, timer, or all penned; winner named.
+
+Pull, `mvn package`, replace jar, restart. Boot check first
+(no asset validation failure). Copyable:
+
+1. **Place both gates (template editor):**
+   ```
+   /haywireinstance edit
+   /haywireexit gate --gate=1
+   ```
+   Stand INSIDE farm facing OUT, 4 wide x 4 tall clear, place
+   door. Partner should auto-place 2 to your right, mirrored.
+   Report footprint/partner/swing honestly — door origin is
+   the unverified bit. Then:
+   ```
+   /haywireexit gate --gate=2
+   ```
+   Place gate 2 elsewhere, same way. Then:
+   ```
+   /haywireexit where
+   ```
+   Both SET. If escape side is wrong later:
+   ```
+   /haywireexit flip --gate=1
+   ```
+   Return to lobby (leave edit world) before queueing.
+2. **Animal match + open + escape:**
+   ```
+   /haywiredummy add --role=farmer --count=1
+   /haywiredummy add --role=animal --count=2
+   ```
+   Step on ANIMAL pad, then:
+   ```
+   /haywireskip
+   ```
+   Approach a gate: "fill damage meter first". Hover: not-ready
+   prompt. Then:
+   ```
+   /haywireexit filldamage
+   ```
+   Approach/hover now ready. Aim at gate, HOLD F 5s (release
+   once mid-hold: progress resets). Gate swings open, stays
+   open. Walk through and keep going a couple blocks: escaped,
+   morph off, freecam, V toggles, +100 banked in log. Other
+   gate still shut. Dummy chickens cannot escape alone — match
+   continues; end with:
+   ```
+   /haywireskip
+   ```
+   Winner message should say farmer wins (1/3 escaped).
+3. **Blocked + rescue:** animal match as step 2, then:
+   ```
+   /haywirepen testpen
+   /haywirepen testpen
+   ```
+   (2 of 3 penned = over half.) Fill damage, try hold F at
+   gate: blocked prompt/message, gate will not open. Rescue
+   at coop (hold F 5s), then gate opens normally.
+4. **Farmer cannot close / grab cancels:** farmer match:
+   ```
+   /haywiredummy add --role=animal --count=3
+   ```
+   Farmer pad, skip, filldamage. Tap F on gate: nothing.
+   (Grab-cancels-hold needs a second real player — parked.)
+5. **Second match:** gates shut again, fresh copy, no
+   NPE/SEVERE. Report: placement footprint/partner, swing,
+   hover/approach words, hold/bar, escape depth feel,
+   blocked, spectate, winner text.
+
 ## Retest: dummy spawn NPE + reconnect (2026-12-15)
 
 Fix for: only 1 of 3 dummy chickens spawning (engine state

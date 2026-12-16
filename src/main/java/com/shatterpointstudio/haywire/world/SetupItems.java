@@ -45,6 +45,14 @@ public final class SetupItems {
     // and can be migrated to their slot variant at scramble.
     public static final String TASK_SIGN_ITEM = "Haywire_TaskSign";
     public static final String TASK_SIGN_VANILLA = "Furniture_Construction_Sign";
+    public static final String EXIT_GATE_VANILLA = "Furniture_Human_Ruins_Door_Large";
+    public static String exitGateItemForSlot(int slot) { return "Haywire_ExitGate" + slot; }
+    public static int exitGateSlot(String itemId) {
+        if ("Haywire_ExitGate1".equals(itemId)) return 1;
+        if ("Haywire_ExitGate2".equals(itemId)) return 2;
+        return -1;
+    }
+    public static boolean isExitGate(String itemId) { return exitGateSlot(itemId) > 0; }
 
     // Per-station sign variants (Alayna, 2026-12-12): one block
     // type per station slot, so the vanilla crosshair prompt

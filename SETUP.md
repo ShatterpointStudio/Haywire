@@ -236,7 +236,12 @@ flat world file you swapped in) is never overridden.
 - Farm setup — spawns (`/haywirespawn set --role=animal|farmer`), task
   signs (`/haywiretask sign`, then place; or
   `/haywiretask add --name=rusty_barn_latch`, underscores, no spaces),
-  pen gate (`/haywirepen gate`, then place) — works **only** in the
+  pen gate (`/haywirepen gate`, then place), exit gates
+  (`/haywireexit gate --gate=1`, place; `/haywireexit gate --gate=2`,
+  place — stand INSIDE the farm facing OUT, 4 blocks wide x 4 tall
+  clear each, mirrored partner auto-places 2 to your right;
+  `/haywireexit where` checks both, `/haywireexit flip --gate=1`
+  swaps inside/outside if wrong) — works **only** in the
   template edit world (`/haywireinstance edit`). The legacy
   same-world farm is deleted: every match spawns a fresh copy of
   the template and uses this layout. In the lobby, a live copy, or

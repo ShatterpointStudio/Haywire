@@ -83,7 +83,8 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
             String itemId = item.getItemId();
             boolean penGate = SetupItems.isPenGate(itemId);
             boolean taskSign = SetupItems.isTaskSign(itemId);
-            if (!penGate && !taskSign) {
+            boolean exitGate = SetupItems.isExitGate(itemId);
+            if (!penGate && !taskSign && !exitGate) {
                 return;
             }
             PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
@@ -140,7 +141,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                         : new int[]{1, 0};
                 int panelBX = target.x() + right[0];
                 int panelBZ = target.z() + right[1];
-                if (!secondPanelCellFree(world, panelBX, target.y(), panelBZ)) {
+                if (!secondPanelCellFree(world, panelBX, target.y(), panelBZ, SetupItems.PEN_GATE_ITEM)) {
                     event.setCancelled(true);
                     tell(player, "Haywire: the pen gate is a DOUBLE gate now — it needs two "
                             + "blocks of clear fence line. The block to your right (as you face "
@@ -188,7 +189,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                     config.templatePenGateYawDegrees = yawDegrees;
                     config.templatePenInteriorSide = interiorSide;
                 }
-                placeSecondPanel(world, panelBX, target.y(), panelBZ, event.getRotation(), yawDegrees);
+                placeSecondPanel(world, panelBX, target.y(), panelBZ, event.getRotation(), yawDegrees, SetupItems.PEN_GATE_ITEM);
                 gameConfigFile.save().whenComplete((ignored, error) -> {
                     if (error != null) {
                         log.accept("Haywire: saving placed setup piece failed: " + error);
@@ -210,6 +211,53 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                         + ") + (" + panelBX + "," + target.y() + "," + panelBZ
                         + "), centre (" + centreX + ", " + y + ", " + centreZ
                         + "), gate yaw " + yawDegrees + ", interior side " + interiorSide + ".");
+                return;
+            }
+            if (exitGate) {
+                int slot = SetupItems.exitGateSlot(itemId);
+                if (config.isExitGateSet(slot)) {
+                    // Re-placing same slot is allowed (move it).
+                }
+                int yawDegrees = event.getRotation() == null ? -1
+                        : event.getRotation().yaw().getDegrees();
+                // Stand INSIDE farm facing OUT: exterior is
+                // opposite placer, same maths as pen interior.
+                int exteriorSide = interiorSideFor(yawDegrees, x, z,
+                        player == null ? null : player.getTransform().getPosition());
+                int[] right = yawDegrees >= 0 && exteriorSide != 0
+                        ? GameConfig.doubleGateRightOffset(yawDegrees, exteriorSide)
+                        : new int[]{1, 0};
+                // Each large panel is 2 blocks wide; mirrored
+                // partner origin is 2 cells to placer's right,
+                // pair spans 4 wide x 4 tall.
+                int panelBX = target.x() + right[0] * 2;
+                int panelBZ = target.z() + right[1] * 2;
+                if (!secondPanelCellFree(world, panelBX, target.y(), panelBZ, itemId)) {
+                    event.setCancelled(true);
+                    tell(player, "Haywire: exit gate " + slot + " is a mirrored pair 4 blocks wide x 4 tall "
+                            + "(each door 2 wide). Partner cell (" + panelBX + ", " + target.y() + ", " + panelBZ
+                            + ") to your right is occupied/unloaded, so nothing was placed. "
+                            + "Stand inside the farm facing out with 4 clear blocks.");
+                    return;
+                }
+                double centreX = target.x() + right[0] * 1.5 + 0.5;
+                double centreZ = target.z() + right[1] * 1.5 + 0.5;
+                config.setExitGate(slot, centreX, y, centreZ, yawDegrees,
+                        target.x(), target.y(), target.z(),
+                        panelBX, target.y(), panelBZ, exteriorSide);
+                placeSecondPanel(world, panelBX, target.y(), panelBZ, event.getRotation(), yawDegrees, itemId);
+                gameConfigFile.save().whenComplete((ignored, error) -> {
+                    if (error != null) log.accept("Haywire: saving placed setup piece failed: " + error);
+                });
+                tell(player, "Haywire: exit gate " + slot + " placed — panels at ("
+                        + target.x() + ", " + target.y() + ", " + target.z() + ") and ("
+                        + panelBX + ", " + target.y() + ", " + panelBZ + "), centre ("
+                        + centreX + ", " + y + ", " + centreZ + ") saved. Outside is the way you faced; "
+                        + "if wrong, /haywireexit flip --gate=" + slot + ". "
+                        + config.definedExitGateCount() + "/2 exit gates set.");
+                log.accept("Haywire: exit gate " + slot + " placed by "
+                        + (player == null ? "?" : player.getUsername())
+                        + " yaw " + yawDegrees + " exterior side " + exteriorSide + ".");
                 return;
             }
             // Per-station variant: the sign itself names its
@@ -281,7 +329,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
     // Is the second panel's cell free (air, or an old Haywire
     // gate panel being re-placed over)? Unknown/unloaded
     // counts as occupied: never overwrite her map blind.
-    private boolean secondPanelCellFree(World world, int blockX, int blockY, int blockZ) {
+    private boolean secondPanelCellFree(World world, int blockX, int blockY, int blockZ, String itemId) {
         try {
             ChunkStore chunks = world.getChunkStore();
             Ref<ChunkStore> section = chunks.getChunkSectionReferenceAtBlock(blockX, blockY, blockZ);
@@ -297,7 +345,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                 return true;
             }
             BlockType type = BlockType.getAssetMap().getAsset(index);
-            return type != null && SetupItems.PEN_GATE_ITEM.equals(type.getId());
+            return type != null && itemId.equals(type.getId());
         } catch (RuntimeException error) {
             return false;
         }
@@ -310,7 +358,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
     // re-rotate either panel). Async chunk load, world
     // thread — the PenGate pattern.
     private void placeSecondPanel(World world, int blockX, int blockY, int blockZ,
-                                  RotationTuple rotation, int panelAYawDegrees) {
+                                  RotationTuple rotation, int panelAYawDegrees, String itemId) {
         int rotationIndex = rotation == null ? 0
                 : RotationTuple.index(
                         com.hypixel.hytale.server.core.asset.type.blocktype.config.Rotation
@@ -321,11 +369,11 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
             chunks.getChunkSectionReferenceAtBlockAsync(blockX, blockY, blockZ)
                     .thenAccept(section -> { if (!world.isAlive()) return; world.execute(() -> {
                         try {
-                            int index = BlockType.getAssetMap().getIndex(SetupItems.PEN_GATE_ITEM);
+                            int index = BlockType.getAssetMap().getIndex(itemId);
                             BlockType type = index < 0 ? null
                                     : BlockType.getAssetMap().getAsset(index);
                             if (type == null || section == null) {
-                                log.accept("Haywire: could not place second pen gate panel at ("
+                                log.accept("Haywire: could not place second gate panel at ("
                                         + blockX + "," + blockY + "," + blockZ + ") — gate asset/section missing.");
                                 return;
                             }
@@ -333,20 +381,20 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                             int quiet = 2 | 64 | 128 | 4 | 1024 | 2048 | 4096;
                             BlockOperations.setBlock(chunks, section, blockX, blockY, blockZ,
                                     index, type, rotationIndex, 0, quiet);
-                            log.accept("Haywire: second pen gate panel placed MIRRORED (yaw "
+                            log.accept("Haywire: second gate panel placed MIRRORED (yaw "
                                     + GameConfig.mirroredGateYawDegrees(panelAYawDegrees)
                                     + ") at ("
                                     + blockX + "," + blockY + "," + blockZ + ").");
                         } catch (RuntimeException error) {
-                            log.accept("Haywire: placing second pen gate panel failed: " + error);
+                            log.accept("Haywire: placing second gate panel failed: " + error);
                         }
                     }); })
                     .exceptionally(error -> {
-                        log.accept("Haywire: placing second pen gate panel failed: " + error);
+                        log.accept("Haywire: placing second gate panel failed: " + error);
                         return null;
                     });
         } catch (RuntimeException error) {
-            log.accept("Haywire: placing second pen gate panel failed: " + error);
+            log.accept("Haywire: placing second gate panel failed: " + error);
         }
     }
 

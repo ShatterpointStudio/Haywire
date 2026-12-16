@@ -96,3 +96,23 @@ pen_wander_depth: 1.8
 pen_wander_lateral: 0.35
 
 
+
+# Exit gates (Alayna, 2026-12-15): hold F this many seconds at a
+# ready exit gate to open it. Opening is permanent for the match
+# and for every animal — it is not a per-animal task.
+# Default: 5 (clamped 1-30)
+exit_gate_hold_seconds: 5
+
+# Exit gates: aim at the gate and hold F within this distance, blocks.
+# Default: 3.5 (clamped 1-10)
+exit_gate_range: 3.5
+
+# Exit gates: how many blocks past the gate an animal must walk
+# to count as escaped ("a couple blocks past it").
+# Default: 2.5 (clamped 1-6)
+exit_gate_escape_depth: 2.5
+
+# Bonus points for each escape beyond the over-half win threshold.
+# The escape that reaches the threshold earns no bonus; later ones do.
+# Default: 25. Draft: points phase later.
+points_escape_bonus_beyond_threshold: 25
