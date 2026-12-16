@@ -62,7 +62,7 @@ public class HaywireExitCommand extends AbstractPlayerCommand {
 
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire exit gates — usage (template editor: /haywireinstance edit):");
-        CommandReplies.reply(context, "  /haywireexit gate --gate=1  — get exit gate 1; stand INSIDE the farm facing OUT, 4 blocks wide x 4 tall clear, place it (mirrored partner auto-places 2 to your right)");
+        CommandReplies.reply(context, "  /haywireexit gate --gate=1  — get exit gate 1; stand INSIDE the farm facing OUT, 4 blocks wide x 4 tall clear, place it (mirrored partner auto-places beside it, pair 4 wide)");
         CommandReplies.reply(context, "  /haywireexit gate --gate=2  — same for exit gate 2");
         CommandReplies.reply(context, "  /haywireexit where  — show both exit gates");
         CommandReplies.reply(context, "  /haywireexit flip --gate=1  — swap inside/outside for gate 1 if escape side is wrong");
@@ -97,7 +97,7 @@ public class HaywireExitCommand extends AbstractPlayerCommand {
         }
         CommandReplies.reply(context, "Haywire: exit gate " + gate + " in hand (" + given + "). "
                 + "Stand INSIDE the farm facing OUT where animals should escape, with 4 blocks wide x 4 tall clear "
-                + "(each door panel is 2 wide), and place it — mirrored partner auto-places 2 blocks to your right "
+                + "(each door panel is 2 wide), and place it — mirrored partner auto-places beside it so the pair spans 4 blocks "
                 + "and placing saves gate " + gate + ". Repeat for the other gate.");
     }
 

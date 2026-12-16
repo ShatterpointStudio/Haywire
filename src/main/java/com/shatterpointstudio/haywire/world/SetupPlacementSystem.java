@@ -227,16 +227,21 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                 int[] right = yawDegrees >= 0 && exteriorSide != 0
                         ? GameConfig.doubleGateRightOffset(yawDegrees, exteriorSide)
                         : new int[]{1, 0};
-                // Each large panel is 2 blocks wide; mirrored
-                // partner origin is 2 cells to placer's right,
-                // pair spans 4 wide x 4 tall.
-                int panelBX = target.x() + right[0] * 2;
-                int panelBZ = target.z() + right[1] * 2;
-                if (!secondPanelCellFree(world, panelBX, target.y(), panelBZ, itemId)) {
+                // Each large panel is 2 blocks wide. Panel A
+                // occupies the placed cell and one to the
+                // right; the MIRRORED partner's filler extends
+                // back toward A, so its origin is 3 cells to
+                // the right (occupying +2/+3). Origin at +2
+                // overwrote A's filler live. Pair spans 4x4.
+                int panelBX = target.x() + right[0] * GameConfig.EXIT_GATE_PARTNER_RIGHT_STEPS;
+                int panelBZ = target.z() + right[1] * GameConfig.EXIT_GATE_PARTNER_RIGHT_STEPS;
+                int[] blocked = exitGateFootprintBlockedCell(world, target, right, itemId);
+                if (blocked != null) {
                     event.setCancelled(true);
                     tell(player, "Haywire: exit gate " + slot + " is a mirrored pair 4 blocks wide x 4 tall "
-                            + "(each door 2 wide). Partner cell (" + panelBX + ", " + target.y() + ", " + panelBZ
-                            + ") to your right is occupied/unloaded, so nothing was placed. "
+                            + "(each door 2 wide). Cell (" + blocked[0] + ", " + blocked[1] + ", " + blocked[2]
+                            + ") in that footprint is occupied/unloaded, so nothing was placed "
+                            + "and nothing was overwritten. "
                             + "Stand inside the farm facing out with 4 clear blocks.");
                     return;
                 }
@@ -257,7 +262,10 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                         + config.definedExitGateCount() + "/2 exit gates set.");
                 log.accept("Haywire: exit gate " + slot + " placed by "
                         + (player == null ? "?" : player.getUsername())
-                        + " yaw " + yawDegrees + " exterior side " + exteriorSide + ".");
+                        + " — panel A origin (" + target.x() + "," + target.y() + "," + target.z()
+                        + ") footprint steps 0/+1, panel B origin (" + panelBX + "," + target.y() + "," + panelBZ
+                        + ") footprint steps +2/+3, centre (" + centreX + "," + y + "," + centreZ
+                        + "), yaw " + yawDegrees + " exterior side " + exteriorSide + ".");
                 return;
             }
             // Per-station variant: the sign itself names its
@@ -324,6 +332,30 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
         } catch (RuntimeException error) {
             log.accept("Haywire: registering a placed setup piece failed: " + error);
         }
+    }
+
+    // First blocked cell in an exit gate's 4-wide x 4-tall
+    // footprint, or null when clear. Columns are right-steps
+    // 0..3 from panel A's origin (A fills 0/+1, mirrored B
+    // fills +2/+3); rows are base y..y+3. The placed origin
+    // cell itself is skipped (the engine is placing there).
+    // Air or the same Haywire gate id (re-placing/moving a
+    // gate over its old spot) counts as clear; anything
+    // else, including unloaded, refuses — never overwrite.
+    private int[] exitGateFootprintBlockedCell(World world, Vector3i target,
+                                               int[] right, String itemId) {
+        for (int step : GameConfig.exitGateFootprintRightSteps()) {
+            int blockX = target.x() + right[0] * step;
+            int blockZ = target.z() + right[1] * step;
+            for (int dy = 0; dy < 4; dy++) {
+                if (step == 0 && dy == 0) continue;
+                int blockY = target.y() + dy;
+                if (!secondPanelCellFree(world, blockX, blockY, blockZ, itemId)) {
+                    return new int[]{blockX, blockY, blockZ};
+                }
+            }
+        }
+        return null;
     }
 
     // Is the second panel's cell free (air, or an old Haywire

@@ -106,7 +106,7 @@ template_pen_gate_panel_b_z: 0
 # cells, exterior side. Written ONLY by placing the Haywire exit
 # gate doors in the template edit world (/haywireexit gate
 # --gate=1 / --gate=2, stand inside facing out, pair 4 wide x 4
-# tall, partner auto-places 2 to your right). Both gates must be
+# tall, partner auto-places beside it, pair 4 wide). Both gates must be
 # set or matches refuse to start with a plain explanation.
 # /haywireexit flip --gate=1 swaps inside/outside if wrong.
 # Default: 0 / false / -1 / 0

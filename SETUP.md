@@ -239,7 +239,7 @@ flat world file you swapped in) is never overridden.
   pen gate (`/haywirepen gate`, then place), exit gates
   (`/haywireexit gate --gate=1`, place; `/haywireexit gate --gate=2`,
   place — stand INSIDE the farm facing OUT, 4 blocks wide x 4 tall
-  clear each, mirrored partner auto-places 2 to your right;
+  clear each, mirrored partner auto-places beside it, pair 4 wide;
   `/haywireexit where` checks both, `/haywireexit flip --gate=1`
   swaps inside/outside if wrong) — works **only** in the
   template edit world (`/haywireinstance edit`). The legacy

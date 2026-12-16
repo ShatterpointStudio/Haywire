@@ -1162,6 +1162,24 @@ public final class GameConfig {
         return new int[]{(int) -dz, (int) dx};
     }
 
+    // Exit-gate partner origin offset, in right-steps from
+    // panel A's origin. Each large door panel is 2 cells
+    // wide: panel A occupies steps 0 and +1. Panel B is
+    // MIRRORED (yaw + 180), so its filler extends BACK
+    // toward panel A from its origin: an origin at +2
+    // occupies +1 and +2 and overwrites panel A's filler
+    // (live, 2026-12-15 — only the right door survived).
+    // The partner origin therefore sits at +3, occupying
+    // +2 and +3; the pair spans steps 0..3, 4 wide total.
+    public static final int EXIT_GATE_PARTNER_RIGHT_STEPS = 3;
+
+    // Footprint columns of an exit-gate pair as right-steps
+    // from panel A's origin: A = {0,1}, B = {2,3}. Pure,
+    // harness-tested for every yaw.
+    public static int[] exitGateFootprintRightSteps() {
+        return new int[]{0, 1, 2, 3};
+    }
+
     // Panel B's yaw for a mirrored double gate: panel A's
     // yaw flipped 180 degrees (Rotation.flip() in the
     // engine; vanilla places double gates facing opposite

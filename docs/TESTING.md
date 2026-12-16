@@ -30,15 +30,21 @@ Match ends no free/carried, timer, or all penned; winner named.
 Pull, `mvn package`, replace jar, restart. Boot check first
 (no asset validation failure). Copyable:
 
-1. **Place both gates (template editor):**
+1. **Place both gates (template editor):** first break/remove
+   the broken single door left by the previous build and
+   clear the full 4 wide x 4 tall footprint — placement now
+   refuses if any footprint cell is occupied, overwriting
+   nothing.
    ```
    /haywireinstance edit
    /haywireexit gate --gate=1
    ```
    Stand INSIDE farm facing OUT, 4 wide x 4 tall clear, place
-   door. Partner should auto-place 2 to your right, mirrored.
-   Report footprint/partner/swing honestly — door origin is
-   the unverified bit. Then:
+   door. Partner should auto-place beside it, mirrored — pair spans 4 blocks wide, both doors visible, neither overwriting the other.
+   Screenshot the footprint and tap F on each panel in the
+   editor to check both swing. Console should log panel A
+   origin footprint steps 0/+1 and panel B origin steps
+   +2/+3. Then:
    ```
    /haywireexit gate --gate=2
    ```
