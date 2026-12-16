@@ -1,5 +1,5 @@
 {
-  "$Comment": "Exit gate 1 (Alayna 2026-12-15): mirrored pair of large Lost Civilization doors, pair 4 wide x 4 tall, each panel 2 wide. Parent Furniture_Human_Ruins_Door_Large; door states redeclared like pen gate. Use Haywire_ExitUse: template/lobby tap swings for setup check, match tap does nothing (hold F opens, farmer cannot close). Asset replaced later after core/lobby.",
+  "$Comment": "Exit gate 1 (Alayna 2026-12-15): mirrored pair of large Lost Civilization doors, pair 4 wide x 4 tall, each panel 2 wide. Parent Furniture_Human_Ruins_Door_Large; door states redeclared like pen gate. Use Haywire_ExitUse: template/lobby tap swings for setup check, match tap does nothing (hold F opens, farmer cannot close). Asset replaced later after core/lobby. Open states carry vanilla Door_Large_Open_In/Out hitboxes (missing hitboxes left invisible closed wall in opening, live 2026-12-16).",
   "Parent": "Furniture_Human_Ruins_Door_Large",
   "TranslationProperties": {
     "Name": "server.items.Haywire_ExitGate1.name",
@@ -13,23 +13,27 @@
     "State": {
       "Definitions": {
         "CloseDoorIn": {
-          "InteractionSoundEventId": "SFX_Door_Desert_Close",
+          "InteractionSoundEventId": "SFX_Door_Temple_Light_Close",
           "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_In.blockyanim",
           "Looping": false
         },
         "CloseDoorOut": {
-          "InteractionSoundEventId": "SFX_Door_Desert_Close",
+          "InteractionSoundEventId": "SFX_Door_Temple_Light_Close",
           "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_Out.blockyanim",
           "Looping": false
         },
         "DoorBlocked": {},
         "OpenDoorIn": {
-          "InteractionSoundEventId": "SFX_Door_Desert_Open",
+          "HitboxType": "Door_Large_Open_In",
+          "InteractionHitboxType": "Door_Large_Open_In_Interaction",
+          "InteractionSoundEventId": "SFX_Door_Temple_Light_Open",
           "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_In.blockyanim",
           "Looping": false
         },
         "OpenDoorOut": {
-          "InteractionSoundEventId": "SFX_Door_Desert_Open",
+          "HitboxType": "Door_Large_Open_Out",
+          "InteractionHitboxType": "Door_Large_Open_Out_Interaction",
+          "InteractionSoundEventId": "SFX_Door_Temple_Light_Open",
           "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_Out.blockyanim",
           "Looping": false
         }

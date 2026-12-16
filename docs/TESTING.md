@@ -15,6 +15,16 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: exit gate hitbox fix (2026-12-16)
+
+Open states now carry vanilla Door_Large_Open_In/Out hitboxes;
+missing hitboxes left an invisible closed wall in the opening
+(right panel, live screenshot). Pull, `mvn package`, replace
+jar, restart, boot check. No need to re-place gates.
+Animal match, filldamage, hold F open EACH gate, walk through
+the FULL 4-block width (left, centre, right) both ways — no
+invisible wall anywhere. Setup tap in template editor too.
+
 ## Retest: simple exit gates (2026-12-15)
 
 New: two exit gates. Each is a mirrored pair of large Lost
