@@ -109,8 +109,9 @@ public class HaywireSkipCommand extends CommandBase {
             case SKIPPED_SCRAMBLE -> CommandReplies.reply(context,
                     "Haywire: skipped the scramble (TEST) — the farmer is released, the match timer is running.");
             case SKIPPED_TIMER -> CommandReplies.reply(context,
-                    "Haywire: skipped the match timer (TEST) — the match has ended. "
-                            + "Players should be back at the lobby return point.");
+                    "Haywire: skipped the match timer (TEST) — end screen recap is showing. F skips it after a few seconds, or /haywireskip again to return everyone.");
+            case SKIPPED_END_SCREEN -> CommandReplies.reply(context,
+                    "Haywire: skipped the end screen (TEST) — everyone returns to the lobby.");
             case NOTHING_TO_SKIP -> CommandReplies.reply(context,
                     "Haywire: nothing to skip right now (state " + game.getState()
                             + (game.getLobby().isCountdownRunning()

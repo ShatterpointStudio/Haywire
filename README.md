@@ -148,10 +148,20 @@ server). This commit adds the lobby and game state on top of it:
   nobody ghosts into the lobby or the next match. Match ends when
   no free/carried animals remain, timer ends, or all are penned;
   winner is announced. TEST ONLY: `/haywireexit filldamage`
-  fills the meter mid-match. A dramatic group-play gate rework
-  and a different door asset come later.
+  fills the meter mid-match, `/haywireexit testescape` escapes
+  one free dummy. A dramatic group-play gate rework and a
+  different door asset come later.
+- End screen recap: 90s in the farm copy over a fixed farm
+  shot (separate animals-win / farmer-win cameras set in the
+  template editor with `/haywireendscreen set --winner=animals`
+  / `--winner=farmer`, preview/exit/where), headline from
+  match.json, everyone's points ranked, your breakdown
+  (tasks/pens/escape/bonus/rescue/consolation), F skips you
+  to the lobby after 5s. Unset shot = text over current view.
+  Final version dresses the scene (cosmetics/animals,
+  smoke/fire); intro splash reuses the shot system.
 
-Not in yet: the logo splash or end-screen recap. Animals are morphed into chickens for the
+Not in yet: the logo splash. Animals are morphed into chickens for the
 whole round (an entity effect with ModelChange — see
 `Server/Entity/Effects/Haywire/Haywire_Chicken.json` to try a
 different animal model) and turned human again at match end; the

@@ -13,6 +13,7 @@ import com.shatterpointstudio.haywire.commands.HaywireLobbyCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePadCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePenCommand;
 import com.shatterpointstudio.haywire.commands.HaywireExitCommand;
+import com.shatterpointstudio.haywire.commands.HaywireEndScreenCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePressCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSkipCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSpawnCommand;
@@ -305,6 +306,7 @@ public class HaywirePlugin extends JavaPlugin {
         // free dummy animal so the rescue hold can be tested solo.
         getCommandRegistry().registerCommand(new HaywirePenCommand(game, gameConfigFile));
         getCommandRegistry().registerCommand(new HaywireExitCommand(game, gameConfigFile));
+        getCommandRegistry().registerCommand(new HaywireEndScreenCommand(game, gameConfigFile, worldBridge));
 
         // Slice 0 separate-worlds spike: operator-only test that
         // a fresh farm-template copy spawns, transfers, morphs,

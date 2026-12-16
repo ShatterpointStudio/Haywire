@@ -109,6 +109,12 @@ public class HaywireGame {
     private int consecutiveSpawnFailures = 0;
     private int preparingSeconds = 0;
 
+    // End screen recap state (Alayna, 2026-12-16).
+    private boolean endScreenAnimalsWon = false;
+    private String endScreenReason = "";
+    private int endScreenElapsedSeconds = 0;
+    private final java.util.Set<String> endScreenSkipped = new java.util.HashSet<>();
+
     public synchronized MatchSession getSession() { return session; }
     public synchronized int getConsecutiveSpawnFailures() { return consecutiveSpawnFailures; }
 
@@ -213,6 +219,19 @@ public class HaywireGame {
         return taskManager.pointsFor(playerId);
     }
 
+    public synchronized boolean isEndScreenAnimalsWon() { return endScreenAnimalsWon; }
+    public synchronized int getEndScreenElapsedSeconds() { return endScreenElapsedSeconds; }
+    public synchronized boolean isEndScreenSkipAvailable() {
+        return state == GameState.END_SCREEN
+                && endScreenElapsedSeconds >= gameConfig.endScreenSkipAfterSeconds;
+    }
+    public synchronized java.util.List<PointsLedger.Breakdown> rankedPoints() {
+        java.util.List<String> roster = new java.util.ArrayList<>();
+        if (farmerId != null) roster.add(farmerId);
+        roster.addAll(animalIds);
+        return taskManager.pointsLedger().ranked(roster);
+    }
+
     public GameConfig getGameConfig() {
         return gameConfig;
     }
@@ -282,6 +301,8 @@ public class HaywireGame {
         testMatch = false;
         dummyIds = List.of();
         stageSecondsRemaining = 0;
+        endScreenElapsedSeconds = 0;
+        endScreenSkipped.clear();
         lobby.setOpen(true);
         // A new lobby means the last match is fully over: forget
         // its stations. The POINTS stay, though: the end screen
@@ -361,6 +382,20 @@ public class HaywireGame {
                     emitPenEvents(penEvents);
                 }
             }
+            case END_SCREEN -> {
+                endScreenElapsedSeconds++;
+                stageSecondsRemaining--;
+                if (stageSecondsRemaining <= 0) {
+                    finishEndScreen();
+                } else if (matchListener != null) {
+                    try {
+                        matchListener.onEndScreenTick(stageSecondsRemaining,
+                                isEndScreenSkipAvailable());
+                    } catch (RuntimeException error) {
+                        log.accept("HaywireGame: end-screen tick hook failed: " + error);
+                    }
+                }
+            }
             case ENDED -> {
                 // Nothing to do. The match is over.
             }
@@ -379,6 +414,7 @@ public class HaywireGame {
         SKIPPED_SCRAMBLE,
         // The match timer was running; the match ended.
         SKIPPED_TIMER,
+        SKIPPED_END_SCREEN,
         // Nothing was running to skip: no countdown in the lobby,
         // and no match in progress.
         NOTHING_TO_SKIP
@@ -427,6 +463,11 @@ public class HaywireGame {
                 log.accept("HaywireGame: match timer skipped by operator (TEST) — ending the match.");
                 endMatch("skipped by operator (test)");
                 return SkipResult.SKIPPED_TIMER;
+            }
+            case END_SCREEN -> {
+                log.accept("HaywireGame: end screen skipped by operator (TEST) — returning everyone.");
+                finishEndScreen();
+                return SkipResult.SKIPPED_END_SCREEN;
             }
             default -> {
                 // ENDED is only ever momentary (endMatch reopens
@@ -685,7 +726,7 @@ public class HaywireGame {
         }
         taskManager.stopWork(penned);
         if (!isDummy(farmerId)) {
-            taskManager.bankPoints(farmerId, gameConfig.pointsPerPen);
+            taskManager.bankPoints(farmerId, PointsLedger.Category.PEN, gameConfig.pointsPerPen);
         }
         log.accept("Haywire pens: " + penned + " was penned by the farmer (+"
                 + gameConfig.pointsPerPen + " points). " + penManager.pennedCount() + "/"
@@ -750,6 +791,16 @@ public class HaywireGame {
             }
         }
         List<PenManager.PenEvent> events = penManager.tickRescue(real);
+        for (PenManager.PenEvent event : events) {
+            if (event.kind() == PenManager.PenEventKind.RESCUED) {
+                for (String rescuerId : real) {
+                    taskManager.bankPoints(rescuerId, PointsLedger.Category.RESCUE,
+                            gameConfig.pointsPerRescue);
+                }
+                log.accept("Haywire pens: rescuer(s) " + real + " banked +"
+                        + gameConfig.pointsPerRescue + " rescue points each.");
+            }
+        }
         emitPenEvents(events);
     }
 
@@ -776,16 +827,37 @@ public class HaywireGame {
         taskManager.stopWork(animalId);
         if (!isDummy(animalId)) {
             int points = gameConfig.pointsPerEscape;
+            taskManager.bankPoints(animalId, PointsLedger.Category.ESCAPE, points);
             if (escapedBefore >= gameConfig.escapesNeededToWin(penManager.animalCount())) {
                 points += gameConfig.pointsEscapeBonusBeyondThreshold;
+                taskManager.bankPoints(animalId, PointsLedger.Category.ESCAPE_BONUS,
+                        gameConfig.pointsEscapeBonusBeyondThreshold);
             }
-            taskManager.bankPoints(animalId, points);
             log.accept("Haywire exit: " + animalId + " banked +" + points + " escape points.");
         }
         emitPenEvents(java.util.List.of(event));
         checkNoFreeAnimalsEnd();
         return true;
     }
+    // TEST ONLY — escape one FREE dummy animal (solo
+    // animals-win testing: dummies never walk out alone).
+    public synchronized boolean testEscapeDummy() {
+        if (state != GameState.PLAYING) return false;
+        for (String animalId : animalIds) {
+            if (isDummy(animalId)
+                    && penManager.stateOf(animalId) == PenManager.AnimalState.FREE) {
+                PenManager.PenEvent event = penManager.escape(animalId, 1);
+                if (event == null) return false;
+                log.accept("Haywire exit: dummy " + animalId
+                        + " escaped by operator test action (TEST).");
+                emitPenEvents(List.of(event));
+                checkNoFreeAnimalsEnd();
+                return true;
+            }
+        }
+        return false;
+    }
+
     // TEST ONLY fill damage meter.
     public synchronized boolean fillDamageForTest() {
         if (state != GameState.PLAYING) return false;
@@ -797,6 +869,10 @@ public class HaywireGame {
             catch (RuntimeException e) { log.accept("HaywireGame: meter-full hook failed: " + e); }
         }
         return true;
+    }
+    public synchronized boolean animalsWon() {
+        int n = penManager.animalCount();
+        return n > 0 && penManager.escapedCount() >= gameConfig.escapesNeededToWin(n);
     }
     public synchronized String winnerText() {
         int n = penManager.animalCount();
@@ -851,23 +927,93 @@ public class HaywireGame {
         if (state == GameState.ENDED) {
             return;
         }
+        if (state == GameState.END_SCREEN) {
+            // Farm died / everyone gone during the recap:
+            // finish now, cleanup still runs.
+            finishEndScreen();
+            return;
+        }
+        boolean anyReal = (farmerId != null && !isDummy(farmerId))
+                || animalIds.stream().anyMatch(id -> !isDummy(id));
+        boolean recap = (state == GameState.PLAYING || state == GameState.SCRAMBLE)
+                && gameConfig.endScreenSeconds > 0 && anyReal
+                && farmerId != null && !animalIds.isEmpty()
+                && !"farm world crashed".equals(reason)
+                && !"all real players disconnected".equals(reason);
+        if (!recap) {
+            finishMatch(reason);
+            return;
+        }
+        // Consolation for penned real animals, banked before
+        // the ranking is read so it shows in the breakdown.
+        for (String pennedId : penManager.pennedIds()) {
+            if (!isDummy(pennedId)) {
+                taskManager.bankPoints(pennedId, PointsLedger.Category.CONSOLATION,
+                        gameConfig.pointsConsolationPenned);
+            }
+        }
+        endScreenAnimalsWon = animalsWon();
+        endScreenReason = reason;
+        endScreenElapsedSeconds = 0;
+        endScreenSkipped.clear();
+        state = GameState.END_SCREEN;
+        stageSecondsRemaining = gameConfig.endScreenSeconds;
+        log.accept("HaywireGame: match ended (" + reason + ") — end screen recap for "
+                + gameConfig.endScreenSeconds + "s, F skips after "
+                + gameConfig.endScreenSkipAfterSeconds + "s."
+                + (testMatch ? " (TEST MATCH)" : ""));
+        if (matchListener != null) {
+            try {
+                matchListener.onEndScreenStarted(reason, farmerId, List.copyOf(animalIds),
+                        List.copyOf(dummyIds), endScreenAnimalsWon, rankedPoints());
+            } catch (RuntimeException error) {
+                log.accept("HaywireGame: end-screen hook failed (recap still runs): " + error);
+            }
+        }
+    }
+
+    public enum EndScreenSkip {
+        SKIPPED, TOO_EARLY, ALREADY_SKIPPED, NOT_IN_MATCH, NOT_END_SCREEN
+    }
+
+    // One player pressed F on the end screen. Individual skip:
+    // they return to the lobby, everyone else keeps watching.
+    // When every real player has skipped, the recap finishes
+    // early (instance ends, lobby reopens).
+    public synchronized EndScreenSkip skipEndScreen(String playerId) {
+        if (state != GameState.END_SCREEN) return EndScreenSkip.NOT_END_SCREEN;
+        boolean inMatch = playerId != null && !isDummy(playerId)
+                && (playerId.equals(farmerId) || animalIds.contains(playerId));
+        if (!inMatch) return EndScreenSkip.NOT_IN_MATCH;
+        if (endScreenSkipped.contains(playerId)) return EndScreenSkip.ALREADY_SKIPPED;
+        if (!isEndScreenSkipAvailable()) return EndScreenSkip.TOO_EARLY;
+        endScreenSkipped.add(playerId);
+        log.accept("HaywireGame: " + playerId + " skipped the end screen.");
+        java.util.Set<String> real = new java.util.HashSet<>();
+        if (farmerId != null && !isDummy(farmerId)) real.add(farmerId);
+        for (String id : animalIds) if (!isDummy(id)) real.add(id);
+        if (!real.isEmpty() && endScreenSkipped.containsAll(real)) {
+            finishEndScreen();
+        }
+        return EndScreenSkip.SKIPPED;
+    }
+
+    public synchronized boolean hasSkippedEndScreen(String playerId) {
+        return endScreenSkipped.contains(playerId);
+    }
+
+    // Recap over (timer / everyone skipped / operator): run
+    // the normal match-end cleanup + lobby return.
+    public synchronized void finishEndScreen() {
+        if (state != GameState.END_SCREEN) return;
+        finishMatch(endScreenReason);
+    }
+
+    private void finishMatch(String reason) {
         state = GameState.ENDED;
         stageSecondsRemaining = 0;
-        log.accept("HaywireGame: match ended (" + reason + ")."
+        log.accept("HaywireGame: match finished (" + reason + ")."
                 + (testMatch ? " (TEST MATCH — dummies did nothing and earned no points.)" : ""));
-        // Tell the world side the match is over, so it can clean up
-        // anything it created for the match (dummy bodies) and send
-        // the real players back to the lobby. The player ids are
-        // captured here, BEFORE the match fields are cleared below:
-        // startLobby() (called at the end of this method) resets
-        // farmerId / animalIds to empty, so a listener that asked
-        // for them afterwards would get nothing. Passing them with
-        // the call means the listener can never read a cleared list.
-        // (The listener gets the reason, but not the dummy ids —
-        // it tracks its own bodies and removes all of them, and it
-        // skips dummy ids when teleporting players back.)
-        // The try/catch is there so a world error can never break the
-        // state machine: ending the match matters more than cleanup.
         if (matchListener != null) {
             String endedFarmerId = farmerId;
             List<String> endedAnimalIds = List.copyOf(animalIds);
@@ -880,21 +1026,8 @@ public class HaywireGame {
         testMatch = false;
         dummyIds = List.of();
         consecutiveSpawnFailures = 0;
-        // TODO (end screen / points recap): show every player the
-        // end screen with a recap of all points earned, plus the
-        // small consolation for penned animals
-        // (gameConfig.pointsConsolationPenned). The points ARE
-        // already tallied — TaskManager banks them as tasks are
-        // completed (see pressTask) and keeps the tally until the
-        // next match starts — but nothing shows the recap yet.
-        // The stations are forgotten at match end (their windows,
-        // hits and workers), so the next match starts clean.
         taskManager.reset();
         lobby.clear();
-        // Reopen the lobby for the next match. startLobby() is
-        // allowed from ENDED (see there), resets the match fields
-        // again, and opens the lobby for joins — so the pads work
-        // for the next match without a server restart.
         startLobby();
     }
 

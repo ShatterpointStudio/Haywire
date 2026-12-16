@@ -241,7 +241,12 @@ flat world file you swapped in) is never overridden.
   place — stand INSIDE the farm facing OUT, 4 blocks wide x 4 tall
   clear each, mirrored partner auto-places beside it, pair 4 wide;
   `/haywireexit where` checks both, `/haywireexit flip --gate=1`
-  swaps inside/outside if wrong) — works **only** in the
+  swaps inside/outside if wrong), end screen shots
+  (`/haywireendscreen set --winner=animals` and
+  `--winner=farmer`: stand/fly where the camera should be,
+  look at the farm; `preview --winner=animals` checks framing,
+  `exit` restores camera, `where` shows both; unset never
+  blocks a match) — works **only** in the
   template edit world (`/haywireinstance edit`). The legacy
   same-world farm is deleted: every match spawns a fresh copy of
   the template and uses this layout. In the lobby, a live copy, or

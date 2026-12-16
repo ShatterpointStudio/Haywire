@@ -109,4 +109,19 @@ public interface MatchListener {
     default void onMatchEnded(String reason, String farmerId, java.util.List<String> animalIds) {
         onMatchEnded(reason);
     }
+
+    // End screen recap started: show the winner's fixed farm
+    // shot + ranked points. Farm copy stays alive; onMatchEnded
+    // fires later when the recap finishes (timer, everyone
+    // skipped, or operator skip). Default: nothing (harness).
+    default void onEndScreenStarted(String reason, String farmerId,
+                                    java.util.List<String> animalIds,
+                                    java.util.List<String> dummyIds,
+                                    boolean animalsWon,
+                                    java.util.List<PointsLedger.Breakdown> ranked) {
+    }
+
+    // One second of end screen: update the skip hint.
+    default void onEndScreenTick(int secondsRemaining, boolean skipAvailable) {
+    }
 }

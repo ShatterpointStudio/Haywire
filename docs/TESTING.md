@@ -15,6 +15,75 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: end screen recap (2026-12-16)
+
+New: match end shows a recap in the farm copy for 90s —
+fixed farm shot (separate animals-win / farmer-win camera),
+headline, everyone's total points ranked most-first, your
+own breakdown (tasks/pens/escape/bonus/rescue/consolation).
+F skips YOU to the lobby after 5s; farm copy ends when
+everyone skipped or 90s runs out. Chat still works.
+Unset shot never blocks: text over current view + warning.
+Pull, `mvn package`, replace jar, restart, boot check.
+
+1. **Set both shots (template editor):** fly/stand where the
+   camera should be, look at the farm, copyable:
+   ```
+   /haywireinstance edit
+   /haywireendscreen set --winner=animals
+   /haywireendscreen preview --winner=animals
+   ```
+   Check framing (screenshot). Then:
+   ```
+   /haywireendscreen exit
+   ```
+   Move to the farmer-win viewpoint, look at farm/coop:
+   ```
+   /haywireendscreen set --winner=farmer
+   /haywireendscreen preview --winner=farmer
+   /haywireendscreen exit
+   /haywireendscreen where
+   ```
+   Both SET. Return to lobby.
+2. **Animals-win recap:** animal match, you escape, one
+   dummy escapes by test command (2/3 out = animals win):
+   ```
+   /haywiredummy add --role=farmer --count=1
+   /haywiredummy add --role=animal --count=2
+   ```
+   Animal pad, then:
+   ```
+   /haywireskip
+   /haywireexit filldamage
+   ```
+   Hold F open gate, walk through: escaped ghost. Then:
+   ```
+   /haywireexit testescape
+   /haywireskip
+   ```
+   Recap: animals-win fixed shot, "THE ANIMALS ESCAPED!",
+   ranked points (you +100 escape, dummies labelled 0),
+   your breakdown, skip hint counting. F before 5s: told
+   to wait. F after 5s: you return to lobby alone, camera
+   normal, V works.
+3. **Farmer-win recap:** farmer match, pen all three:
+   ```
+   /haywiredummy add --role=animal --count=3
+   ```
+   Farmer pad, then:
+   ```
+   /haywireskip
+   ```
+   Grab/pen all 3 dummy chickens: recap on farmer-win shot,
+   "THE FARMER WINS!", you ranked first (+300 pens),
+   breakdown shows Pens +300. Wait the full 90s once OR
+   F-skip: lobby return normal. Disconnect/reconnect during
+   recap once: back into the shot + recap.
+4. **Second match normal:** queue again, morph/camera/tasks
+   normal, no recap HUD left. Report: shot framing both
+   winners (screenshots), ranked/breakdown numbers, skip
+   timing, reconnect, lobby landing, any SEVERE/NPE.
+
 ## Retest: escaped ghost freecam (2026-12-16)
 
 Escaped spectate is real freecam now (custom `Haywire_Escaped`

@@ -85,7 +85,8 @@ public final class HaywireHud extends CustomUIHud {
             "Haywire/HaywireAim.ui",
             "Haywire/HaywireApproach.ui",
             "Haywire/HaywireTaskBar.ui",
-            "Haywire/HaywireRescueBar.ui"
+            "Haywire/HaywireRescueBar.ui",
+            "Haywire/HaywireEndScreen.ui"
     };
 
     // What the HUD last showed, so only changes are sent (the
@@ -143,6 +144,7 @@ public final class HaywireHud extends CustomUIHud {
         }
         damageShown = text;
         UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireDamageGroup.Visible", true);
         commands.set("#HaywireDamageLabel.Text", text);
         // Fill bar under the number (Alayna, 2026-12-12).
         float value = needed <= 0 ? 0.0f
@@ -329,6 +331,51 @@ public final class HaywireHud extends CustomUIHud {
         if (changed) {
             update(false, commands);
         }
+    }
+
+    // End screen recap over the fixed farm shot. rankedLines
+    // is most-points-first, up to 9; breakdown is this
+    // player's own categories; skipHint counts down / prompts.
+    // Gameplay groups are hidden by hideGameplayForEndScreen.
+    void showEndScreen(String title, java.util.List<String> rankedLines,
+                       String breakdown, String skipHint) {
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireEndGroup.Visible", true);
+        commands.set("#HaywireEndTitle.Text", title);
+        for (int i = 1; i <= 9; i++) {
+            String line = rankedLines != null && i <= rankedLines.size()
+                    ? rankedLines.get(i - 1) : "";
+            commands.set("#HaywireEndRank" + i + ".Text", line);
+        }
+        commands.set("#HaywireEndBreakdown.Text", breakdown);
+        commands.set("#HaywireEndSkip.Text", skipHint);
+        update(false, commands);
+    }
+
+    void updateEndScreenSkip(String skipHint) {
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireEndSkip.Text", skipHint);
+        update(false, commands);
+    }
+
+    void hideEndScreen() {
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireEndGroup.Visible", false);
+        update(false, commands);
+    }
+
+    // Hide every gameplay element for the end screen shot.
+    void hideGameplayForEndScreen() {
+        hidePressPrompt();
+        hideAimPrompt();
+        hideApproach();
+        hideTaskBar();
+        hideRescueBar();
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireDamageGroup.Visible", false);
+        update(false, commands);
+        damageShown = null;
+        damageValueShown = -1.0f;
     }
 
     void hideRescueBar() {

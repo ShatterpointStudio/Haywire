@@ -34,8 +34,12 @@ public enum GameState {
     // The main match. Timer is running, tasks are live.
     PLAYING,
 
-    // The match is over. Show the end screen, then send everyone
-    // back to the lobby. (endMatch() reopens the lobby immediately,
-    // so ENDED is only a momentary stage, never a resting one.)
+    // The match is over and the end screen recap is showing:
+    // fixed farm shot + ranked points, 90s, F skips after 5s
+    // (Alayna, 2026-12-16). Farm copy stays alive; lobby closed.
+    END_SCREEN,
+
+    // Recap finished: cleanup + return to lobby, then LOBBY.
+    // Momentary, never a resting stage.
     ENDED
 }

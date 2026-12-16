@@ -134,3 +134,28 @@ template_exit_gate_2_panel_b_x: 0
 template_exit_gate_2_panel_b_y: 0
 template_exit_gate_2_panel_b_z: 0
 template_exit_gate_2_exterior_side: 0
+
+# End screen camera shots (Alayna, 2026-12-16): TWO fixed
+# shots, one per winner. Written by standing/flying in the
+# template editor where the camera should be, looking at
+# the farm, then:
+#   /haywireendscreen set --winner=animals
+#   /haywireendscreen set --winner=farmer
+# Preview with /haywireendscreen preview --winner=animals,
+# exit preview with /haywireendscreen exit.
+# Position is the camera eye point; yaw/pitch are look
+# direction in radians. Unset never blocks a match: the
+# recap shows text over the player's current view.
+# Default: 0 / false
+template_end_screen_animals_x: 0
+template_end_screen_animals_y: 0
+template_end_screen_animals_z: 0
+template_end_screen_animals_yaw: 0
+template_end_screen_animals_pitch: 0
+template_end_screen_animals_set: false
+template_end_screen_farmer_x: 0
+template_end_screen_farmer_y: 0
+template_end_screen_farmer_z: 0
+template_end_screen_farmer_yaw: 0
+template_end_screen_farmer_pitch: 0
+template_end_screen_farmer_set: false

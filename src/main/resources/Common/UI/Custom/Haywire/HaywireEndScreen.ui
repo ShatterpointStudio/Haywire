@@ -1,0 +1,81 @@
+// End screen recap (Alayna, 2026-12-16): headline, everyone's
+// total ranked most-first (up to 9 players), your own full
+// breakdown, and the skip hint — over the fixed farm shot.
+// Own group, hidden until the match ends. Every Label has an
+// Anchor (client crash fix, 2026-12-10/11).
+
+Group #HaywireEndGroup {
+  Anchor: (Top: 60, Width: 640, Height: 560);
+  LayoutMode: Top;
+  Visible: false;
+
+  Label #HaywireEndTitle {
+    Anchor: (Height: 54);
+    Style: (
+      FontSize: 44,
+      TextColor: #ffd75e,
+      RenderBold: true,
+      RenderUppercase: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+
+  Label #HaywireEndRank1 {
+    Anchor: (Height: 28);
+    Style: (FontSize: 21, TextColor: #ffffff, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+  }
+  Label #HaywireEndRank2 {
+    Anchor: (Height: 28);
+    Style: (FontSize: 21, TextColor: #ffffff, HorizontalAlignment: Center, VerticalAlignment: Center);
+  }
+  Label #HaywireEndRank3 {
+    Anchor: (Height: 28);
+    Style: (FontSize: 21, TextColor: #ffffff, HorizontalAlignment: Center, VerticalAlignment: Center);
+  }
+  Label #HaywireEndRank4 {
+    Anchor: (Height: 28);
+    Style: (FontSize: 21, TextColor: #ffffff, HorizontalAlignment: Center, VerticalAlignment: Center);
+  }
+  Label #HaywireEndRank5 {
+    Anchor: (Height: 28);
+    Style: (FontSize: 21, TextColor: #ffffff, HorizontalAlignment: Center, VerticalAlignment: Center);
+  }
+  Label #HaywireEndRank6 {
+    Anchor: (Height: 28);
+    Style: (FontSize: 21, TextColor: #ffffff, HorizontalAlignment: Center, VerticalAlignment: Center);
+  }
+  Label #HaywireEndRank7 {
+    Anchor: (Height: 28);
+    Style: (FontSize: 21, TextColor: #ffffff, HorizontalAlignment: Center, VerticalAlignment: Center);
+  }
+  Label #HaywireEndRank8 {
+    Anchor: (Height: 28);
+    Style: (FontSize: 21, TextColor: #ffffff, HorizontalAlignment: Center, VerticalAlignment: Center);
+  }
+  Label #HaywireEndRank9 {
+    Anchor: (Height: 28);
+    Style: (FontSize: 21, TextColor: #ffffff, HorizontalAlignment: Center, VerticalAlignment: Center);
+  }
+
+  Label #HaywireEndBreakdown {
+    Anchor: (Top: 18, Height: 30);
+    Style: (
+      FontSize: 19,
+      TextColor: #ffe9b8,
+      RenderBold: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+
+  Label #HaywireEndSkip {
+    Anchor: (Top: 10, Height: 26);
+    Style: (
+      FontSize: 16,
+      TextColor: #cccccc,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+}

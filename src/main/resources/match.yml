@@ -116,3 +116,26 @@ exit_gate_escape_depth: 2.5
 # The escape that reaches the threshold earns no bonus; later ones do.
 # Default: 25. Draft: points phase later.
 points_escape_bonus_beyond_threshold: 25
+
+# Points for the animal who completes a rescue (frees the
+# penned animals). Each holder who finished the hold earns it.
+# Default: 25. Draft: points phase later.
+points_per_rescue: 25
+
+# End screen recap (Alayna, 2026-12-16): after the match,
+# everyone stays in the farm copy watching the fixed farm
+# shot + ranked points for this many seconds, then returns
+# to the lobby. 0 = no recap, return straight away.
+# Default: 90 (clamped 0-600)
+end_screen_seconds: 90
+
+# Press F to skip the recap to the lobby after this many
+# seconds. Skipping is individual; the farm copy ends when
+# everyone skipped or the recap timer runs out.
+# Default: 5
+end_screen_skip_after_seconds: 5
+
+# End screen headline text per winner. Edit freely.
+# Defaults shown.
+end_screen_animals_win_text: "THE ANIMALS ESCAPED!"
+end_screen_farmer_win_text: "THE FARMER WINS!"

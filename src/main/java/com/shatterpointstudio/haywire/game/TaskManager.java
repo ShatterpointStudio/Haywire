@@ -196,7 +196,7 @@ public final class TaskManager {
     private int needed;
     private int completedCount;
     private boolean meterFull;
-    private final Map<String, Integer> points = new HashMap<>();
+    private final PointsLedger points = new PointsLedger();
     private long tickCount;
 
     public TaskManager(GameConfig config, Consumer<String> log) {
@@ -308,20 +308,24 @@ public final class TaskManager {
     }
 
     public synchronized int pointsFor(String playerId) {
-        return points.getOrDefault(playerId, 0);
+        return points.totalFor(playerId);
     }
 
     public synchronized Map<String, Integer> pointsSnapshot() {
-        return Map.copyOf(points);
+        return points.totalsSnapshot();
     }
 
-    // Bank points for something that is not a task (penning).
-    // Dummies must never get here: the caller checks first.
-    public synchronized void bankPoints(String playerId, int amount) {
-        if (playerId == null || amount <= 0) {
-            return;
+    public PointsLedger pointsLedger() {
+        return points;
+    }
+
+    // Bank points by category (pen, escape, rescue, ...).
+    // Dummies must never earn: caller checks, ledger refuses.
+    public synchronized void bankPoints(String playerId,
+                                        PointsLedger.Category category, int amount) {
+        if (amount > 0) {
+            points.bank(playerId, category, amount);
         }
-        points.merge(playerId, amount, Integer::sum);
     }
 
     // --- Working a station (right-click to start) ---
@@ -525,7 +529,7 @@ public final class TaskManager {
         at.workers.clear();
         completedCount++;
         int earned = config.pointsPerTask;
-        points.merge(playerId, earned, Integer::sum);
+        points.bank(playerId, PointsLedger.Category.TASK, earned);
         if (completedCount >= needed) {
             meterFull = true;
             return new PressResult(PressOutcome.METER_FULL, at.index, at.name,

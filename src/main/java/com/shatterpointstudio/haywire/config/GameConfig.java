@@ -118,6 +118,11 @@ public final class GameConfig {
             .append(new KeyedCodec<>("PenInteriorOffset", Codec.DOUBLE), (config, value) -> config.penInteriorOffset = value, config -> config.penInteriorOffset).add()
             .append(new KeyedCodec<>("PenWanderDepth", Codec.DOUBLE), (config, value) -> config.penWanderDepth = value, config -> config.penWanderDepth).add()
             .append(new KeyedCodec<>("PenWanderLateral", Codec.DOUBLE), (config, value) -> config.penWanderLateral = value, config -> config.penWanderLateral).add()
+            .append(new KeyedCodec<>("PointsPerRescue", Codec.INTEGER), (config, value) -> config.pointsPerRescue = value, config -> config.pointsPerRescue).add()
+            .append(new KeyedCodec<>("EndScreenSeconds", Codec.INTEGER), (config, value) -> config.endScreenSeconds = value, config -> config.endScreenSeconds).add()
+            .append(new KeyedCodec<>("EndScreenSkipAfterSeconds", Codec.INTEGER), (config, value) -> config.endScreenSkipAfterSeconds = value, config -> config.endScreenSkipAfterSeconds).add()
+            .append(new KeyedCodec<>("EndScreenAnimalsWinText", Codec.STRING), (config, value) -> config.endScreenAnimalsWinText = value, config -> config.endScreenAnimalsWinText).add()
+            .append(new KeyedCodec<>("EndScreenFarmerWinText", Codec.STRING), (config, value) -> config.endScreenFarmerWinText = value, config -> config.endScreenFarmerWinText).add()
             .build();
     public void copyMatchFrom(GameConfig other) {
         this.timerMinutes = other.timerMinutes;
@@ -143,6 +148,11 @@ public final class GameConfig {
         this.penInteriorOffset = other.penInteriorOffset;
         this.penWanderDepth = other.penWanderDepth;
         this.penWanderLateral = other.penWanderLateral;
+        this.pointsPerRescue = other.pointsPerRescue;
+        this.endScreenSeconds = other.endScreenSeconds;
+        this.endScreenSkipAfterSeconds = other.endScreenSkipAfterSeconds;
+        this.endScreenAnimalsWinText = other.endScreenAnimalsWinText;
+        this.endScreenFarmerWinText = other.endScreenFarmerWinText;
     }
     public static final BuilderCodec<GameConfig> TASKS_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("TaskStations3To4Animals", Codec.INTEGER), (config, value) -> config.taskStations3To4Animals = value, config -> config.taskStations3To4Animals).add()
@@ -261,6 +271,18 @@ public final class GameConfig {
             .append(new KeyedCodec<>("TemplateExitGate2PanelBY", Codec.INTEGER), (config, value) -> config.templateExitGate2PanelBY = value, config -> config.templateExitGate2PanelBY).add()
             .append(new KeyedCodec<>("TemplateExitGate2PanelBZ", Codec.INTEGER), (config, value) -> config.templateExitGate2PanelBZ = value, config -> config.templateExitGate2PanelBZ).add()
             .append(new KeyedCodec<>("TemplateExitGate2ExteriorSide", Codec.INTEGER), (config, value) -> config.templateExitGate2ExteriorSide = value, config -> config.templateExitGate2ExteriorSide).add()
+            .append(new KeyedCodec<>("TemplateEndScreenAnimalsX", Codec.DOUBLE), (config, value) -> config.templateEndScreenAnimalsX = value, config -> config.templateEndScreenAnimalsX).add()
+            .append(new KeyedCodec<>("TemplateEndScreenAnimalsY", Codec.DOUBLE), (config, value) -> config.templateEndScreenAnimalsY = value, config -> config.templateEndScreenAnimalsY).add()
+            .append(new KeyedCodec<>("TemplateEndScreenAnimalsZ", Codec.DOUBLE), (config, value) -> config.templateEndScreenAnimalsZ = value, config -> config.templateEndScreenAnimalsZ).add()
+            .append(new KeyedCodec<>("TemplateEndScreenAnimalsYaw", Codec.DOUBLE), (config, value) -> config.templateEndScreenAnimalsYaw = value, config -> config.templateEndScreenAnimalsYaw).add()
+            .append(new KeyedCodec<>("TemplateEndScreenAnimalsPitch", Codec.DOUBLE), (config, value) -> config.templateEndScreenAnimalsPitch = value, config -> config.templateEndScreenAnimalsPitch).add()
+            .append(new KeyedCodec<>("TemplateEndScreenAnimalsSet", Codec.BOOLEAN), (config, value) -> config.templateEndScreenAnimalsSet = value, config -> config.templateEndScreenAnimalsSet).add()
+            .append(new KeyedCodec<>("TemplateEndScreenFarmerX", Codec.DOUBLE), (config, value) -> config.templateEndScreenFarmerX = value, config -> config.templateEndScreenFarmerX).add()
+            .append(new KeyedCodec<>("TemplateEndScreenFarmerY", Codec.DOUBLE), (config, value) -> config.templateEndScreenFarmerY = value, config -> config.templateEndScreenFarmerY).add()
+            .append(new KeyedCodec<>("TemplateEndScreenFarmerZ", Codec.DOUBLE), (config, value) -> config.templateEndScreenFarmerZ = value, config -> config.templateEndScreenFarmerZ).add()
+            .append(new KeyedCodec<>("TemplateEndScreenFarmerYaw", Codec.DOUBLE), (config, value) -> config.templateEndScreenFarmerYaw = value, config -> config.templateEndScreenFarmerYaw).add()
+            .append(new KeyedCodec<>("TemplateEndScreenFarmerPitch", Codec.DOUBLE), (config, value) -> config.templateEndScreenFarmerPitch = value, config -> config.templateEndScreenFarmerPitch).add()
+            .append(new KeyedCodec<>("TemplateEndScreenFarmerSet", Codec.BOOLEAN), (config, value) -> config.templateEndScreenFarmerSet = value, config -> config.templateEndScreenFarmerSet).add()
             .build();
     public void copyInstanceFrom(GameConfig other) {
         this.farmTemplateName = other.farmTemplateName;
@@ -345,6 +367,18 @@ public final class GameConfig {
         this.templateExitGate2PanelBY = other.templateExitGate2PanelBY;
         this.templateExitGate2PanelBZ = other.templateExitGate2PanelBZ;
         this.templateExitGate2ExteriorSide = other.templateExitGate2ExteriorSide;
+        this.templateEndScreenAnimalsX = other.templateEndScreenAnimalsX;
+        this.templateEndScreenAnimalsY = other.templateEndScreenAnimalsY;
+        this.templateEndScreenAnimalsZ = other.templateEndScreenAnimalsZ;
+        this.templateEndScreenAnimalsYaw = other.templateEndScreenAnimalsYaw;
+        this.templateEndScreenAnimalsPitch = other.templateEndScreenAnimalsPitch;
+        this.templateEndScreenAnimalsSet = other.templateEndScreenAnimalsSet;
+        this.templateEndScreenFarmerX = other.templateEndScreenFarmerX;
+        this.templateEndScreenFarmerY = other.templateEndScreenFarmerY;
+        this.templateEndScreenFarmerZ = other.templateEndScreenFarmerZ;
+        this.templateEndScreenFarmerYaw = other.templateEndScreenFarmerYaw;
+        this.templateEndScreenFarmerPitch = other.templateEndScreenFarmerPitch;
+        this.templateEndScreenFarmerSet = other.templateEndScreenFarmerSet;
     }
     public static final BuilderCodec<GameConfig> TESTING_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("DummyModelAsset", Codec.STRING), (config, value) -> config.dummyModelAsset = value, config -> config.dummyModelAsset).add()
@@ -500,6 +534,21 @@ public final class GameConfig {
     // Default: 25. All point values revisited in points phase.
     public int pointsEscapeBonusBeyondThreshold = 25;
 
+    // Draft points for the animal who completes a rescue
+    // (frees the penned animals). From match.yml:
+    // points_per_rescue. Default: 25. Points phase revisits.
+    public int pointsPerRescue = 25;
+
+    // End screen recap (Alayna, 2026-12-16): players stay in
+    // the farm copy this long after the match, watching the
+    // fixed farm shot + points. F skips to the lobby after
+    // the skip delay. From match.yml. Defaults: 90 / 5.
+    public int endScreenSeconds = 90;
+    public int endScreenSkipAfterSeconds = 5;
+    // Headline text per winner, customisable in match.json.
+    public String endScreenAnimalsWinText = "THE ANIMALS ESCAPED!";
+    public String endScreenFarmerWinText = "THE FARMER WINS!";
+
     // How far from a task station's centre a player can stand and
     // still count as working on it, in blocks. From config.yml:
     // task_station_radius. Default: 2.0 (the same as a lobby pad,
@@ -611,6 +660,64 @@ public final class GameConfig {
             return null;
         }
         return new Vector3d(instanceArrivalX, instanceArrivalY, instanceArrivalZ);
+    }
+
+    // End screen camera shots (Alayna, 2026-12-16): TWO fixed
+    // shots in the farm template, one per winner, set standing
+    // in the template editor looking at the farm with
+    //   /haywireendscreen set --winner=animals
+    //   /haywireendscreen set --winner=farmer
+    // Position is the camera (eye) point; yaw/pitch are the
+    // look direction in radians, as captured. Unset shot =
+    // end screen keeps the player's current view (text only);
+    // it never blocks a match. Final version dresses the
+    // scene (cosmetics/animals, smoke/fire) around this shot.
+    public double templateEndScreenAnimalsX = 0.0;
+    public double templateEndScreenAnimalsY = 0.0;
+    public double templateEndScreenAnimalsZ = 0.0;
+    public double templateEndScreenAnimalsYaw = 0.0;
+    public double templateEndScreenAnimalsPitch = 0.0;
+    public boolean templateEndScreenAnimalsSet = false;
+    public double templateEndScreenFarmerX = 0.0;
+    public double templateEndScreenFarmerY = 0.0;
+    public double templateEndScreenFarmerZ = 0.0;
+    public double templateEndScreenFarmerYaw = 0.0;
+    public double templateEndScreenFarmerPitch = 0.0;
+    public boolean templateEndScreenFarmerSet = false;
+
+    // One saved end screen shot. Null when unset.
+    public record EndScreenShot(Vector3d position, double yawRadians, double pitchRadians) {}
+
+    public EndScreenShot endScreenShot(boolean animalsWon) {
+        if (animalsWon) {
+            if (!templateEndScreenAnimalsSet) return null;
+            return new EndScreenShot(new Vector3d(templateEndScreenAnimalsX,
+                    templateEndScreenAnimalsY, templateEndScreenAnimalsZ),
+                    templateEndScreenAnimalsYaw, templateEndScreenAnimalsPitch);
+        }
+        if (!templateEndScreenFarmerSet) return null;
+        return new EndScreenShot(new Vector3d(templateEndScreenFarmerX,
+                templateEndScreenFarmerY, templateEndScreenFarmerZ),
+                templateEndScreenFarmerYaw, templateEndScreenFarmerPitch);
+    }
+
+    public void setEndScreenShot(boolean animalsWon, Vector3d position,
+                                 double yawRadians, double pitchRadians) {
+        if (animalsWon) {
+            templateEndScreenAnimalsX = position.x();
+            templateEndScreenAnimalsY = position.y();
+            templateEndScreenAnimalsZ = position.z();
+            templateEndScreenAnimalsYaw = yawRadians;
+            templateEndScreenAnimalsPitch = pitchRadians;
+            templateEndScreenAnimalsSet = true;
+        } else {
+            templateEndScreenFarmerX = position.x();
+            templateEndScreenFarmerY = position.y();
+            templateEndScreenFarmerZ = position.z();
+            templateEndScreenFarmerYaw = yawRadians;
+            templateEndScreenFarmerPitch = pitchRadians;
+            templateEndScreenFarmerSet = true;
+        }
     }
 
     // The lobby world name (Slice 1): LobbyPadWorld in
@@ -1514,6 +1621,18 @@ public final class GameConfig {
         }
         if (pointsEscapeBonusBeyondThreshold < 0) {
             pointsEscapeBonusBeyondThreshold = 0;
+        }
+        if (pointsPerRescue < 0) {
+            pointsPerRescue = 0;
+        }
+        endScreenSeconds = Math.max(0, Math.min(600, endScreenSeconds));
+        endScreenSkipAfterSeconds = Math.max(0,
+                Math.min(Math.max(0, endScreenSeconds), endScreenSkipAfterSeconds));
+        if (endScreenAnimalsWinText == null || endScreenAnimalsWinText.isBlank()) {
+            endScreenAnimalsWinText = "THE ANIMALS ESCAPED!";
+        }
+        if (endScreenFarmerWinText == null || endScreenFarmerWinText.isBlank()) {
+            endScreenFarmerWinText = "THE FARMER WINS!";
         }
         if (lobbyPadRadius < 0.5) {
             lobbyPadRadius = 0.5;

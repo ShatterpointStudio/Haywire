@@ -56,6 +56,7 @@ public class HaywireExitCommand extends AbstractPlayerCommand {
             case "flip" -> flipGate(context, world, gate);
             case "clear" -> clearGates(context, world);
             case "filldamage" -> fillDamage(context);
+            case "testescape" -> testEscape(context);
             default -> sendUsage(context);
         }
     }
@@ -68,6 +69,7 @@ public class HaywireExitCommand extends AbstractPlayerCommand {
         CommandReplies.reply(context, "  /haywireexit flip --gate=1  — swap inside/outside for gate 1 if escape side is wrong");
         CommandReplies.reply(context, "  /haywireexit clear  — forget both gate registrations (placed doors stay)");
         CommandReplies.reply(context, "  /haywireexit filldamage  — TEST ONLY: fill the damage meter during a match so gates become ready");
+        CommandReplies.reply(context, "  /haywireexit testescape  — TEST ONLY: escape one free dummy animal (solo animals-win testing)");
         showGates(context);
     }
 
@@ -150,6 +152,14 @@ public class HaywireExitCommand extends AbstractPlayerCommand {
             CommandReplies.reply(context, "Haywire: damage meter filled (TEST) — exit gates are ready. Hold F at a gate to open it.");
         } else {
             CommandReplies.reply(context, "Haywire: damage meter already full (or no tasks needed).");
+        }
+    }
+
+    private void testEscape(CommandContext context) {
+        if (game.testEscapeDummy()) {
+            CommandReplies.reply(context, "Haywire: one dummy animal escaped (TEST).");
+        } else {
+            CommandReplies.reply(context, "Haywire: no free dummy animal to escape (need a match in PLAYING with a free dummy).");
         }
     }
 

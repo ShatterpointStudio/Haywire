@@ -49,6 +49,7 @@ import com.shatterpointstudio.haywire.game.MatchSession;
 import com.shatterpointstudio.haywire.game.MorphTracker;
 import com.shatterpointstudio.haywire.game.PadZone;
 import com.shatterpointstudio.haywire.game.PenManager;
+import com.shatterpointstudio.haywire.game.PointsLedger;
 import com.shatterpointstudio.haywire.game.PromptHints;
 import com.shatterpointstudio.haywire.game.RolePreference;
 import com.shatterpointstudio.haywire.game.TaskEvent;
@@ -381,6 +382,14 @@ public final class WorldBridge implements MatchListener {
     // Cleared when a match starts and ends.
     private final Map<String, HaywireHud> huds = new HashMap<>();
 
+    // End screen recap (Alayna, 2026-12-16): ranked rows as
+    // handed over at recap start, who already skipped back
+    // to the lobby, and which winner's shot is showing.
+    private boolean endScreenAnimalsWon = false;
+    private List<PointsLedger.Breakdown> endScreenRanked = List.of();
+    private final Set<String> endScreenReturned = new HashSet<>();
+    private final Map<String, String> knownPlayerNames = new HashMap<>();
+
     // How many Haywire_Press input-action events have been logged
     // for diagnosis (see onHaywirePress). Capped, so a busy
     // server cannot flood the log with one line per F press.
@@ -637,7 +646,7 @@ public final class WorldBridge implements MatchListener {
         }
         GameState state = game.getState();
         if (state != GameState.SCRAMBLE && state != GameState.PLAYING
-                && state != GameState.PREPARING) {
+                && state != GameState.PREPARING && state != GameState.END_SCREEN) {
             return false;
         }
         if (worldAlive(copy)) return false;
@@ -921,7 +930,8 @@ public final class WorldBridge implements MatchListener {
         MatchSession session = game.getSession();
         World copy = farmWorld();
         if (session == null || copy == null
-                || (game.getState() != GameState.SCRAMBLE && game.getState() != GameState.PLAYING)) {
+                || (game.getState() != GameState.SCRAMBLE && game.getState() != GameState.PLAYING
+                    && game.getState() != GameState.END_SCREEN)) {
             return;
         }
         Universe universe = Universe.get();
@@ -941,7 +951,7 @@ public final class WorldBridge implements MatchListener {
                 if (universe.getPlayer(UUID.fromString(playerId)) != null) realOnline++;
             } catch (IllegalArgumentException ignored) { }
         }
-        if (realRoster > 0 && realOnline == 0) {
+        if (realRoster > 0 && realOnline == 0 && game.getState() != GameState.END_SCREEN) {
             long now = System.currentTimeMillis();
             if (allDisconnectedSinceMs == 0) {
                 allDisconnectedSinceMs = now;
@@ -982,6 +992,27 @@ public final class WorldBridge implements MatchListener {
             if (!wasDisconnected && !(seenInFarmCopy.contains(playerId) && !inCopy)) continue;
             boolean isFarmer = playerId.equals(session.farmerId());
             log.accept("Haywire: " + ref.getUsername() + " reconnected mid-match — rejoining.");
+            if (game.getState() == GameState.END_SCREEN) {
+                if (game.hasSkippedEndScreen(playerId) || endScreenReturned.contains(playerId)) {
+                    returnPlayerToLobby(playerId);
+                    continue;
+                }
+                sendChat(ref, "Haywire: welcome back — the end screen recap is showing.");
+                if (playerWorld == null || !playerWorld.getName().equals(copy.getName())) {
+                    teleportPlayer(playerId, isFarmer);
+                }
+                showHud(ref);
+                long recapGen = session.generation();
+                java.util.concurrent.CompletableFuture.delayedExecutor(
+                        700, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                    if (game.getState() == GameState.END_SCREEN
+                            && game.getSession() != null
+                            && game.getSession().generation() == recapGen) {
+                        showEndScreenFor(playerId);
+                    }
+                });
+                continue;
+            }
             sendChat(ref, "Haywire: welcome back — rejoining your match.");
             if (playerWorld == null || !playerWorld.getName().equals(copy.getName())) {
                 teleportPlayer(playerId, isFarmer);
@@ -2900,6 +2931,10 @@ public final class WorldBridge implements MatchListener {
     }
 
     private void pressForPlayer(PlayerRef playerRef, boolean explicitCommand, int stationIndex) {
+        if (game.getState() == GameState.END_SCREEN && playerRef != null) {
+            handleEndScreenSkipPress(playerRef);
+            return;
+        }
         if (playerRef == null) {
             return;
         }
@@ -3511,13 +3546,14 @@ public final class WorldBridge implements MatchListener {
             try {
                 PlayerRef playerRef = universe.getPlayer(UUID.fromString(playerId));
                 if (playerRef != null) {
+                    knownPlayerNames.put(playerId, playerRef.getUsername());
                     return playerRef.getUsername();
                 }
             } catch (IllegalArgumentException notAUuid) {
                 // Not a UUID (a dummy id): fall through to the id.
             }
         }
-        return playerId;
+        return knownPlayerNames.getOrDefault(playerId, playerId);
     }
 
     // Which pad (if any) is the point (x, z) standing on? Animal is
@@ -6010,8 +6046,245 @@ public final class WorldBridge implements MatchListener {
     // behind a dummy id to teleport. Nobody is re-queued on return:
     // the return point must not be on a pad (see GameConfig), and
     // the lobby queue was already cleared by endMatch.
+    // =======================================================
+    // END SCREEN RECAP (Alayna, 2026-12-16)
+    // Fixed farm shot per winner + ranked points + own
+    // breakdown, 90s in the farm copy, F skips individually
+    // after 5s. V1 is text + shot only; final version dresses
+    // the scene (player cosmetics/animals, smoke/fire
+    // particles) around this same shot system, and the intro
+    // splash reuses it with a moving camera.
+    // =======================================================
+
+    @Override
+    public void onEndScreenStarted(String reason, String farmerId, List<String> animalIds,
+                                   List<String> dummyIds, boolean animalsWon,
+                                   List<PointsLedger.Breakdown> ranked) {
+        endScreenAnimalsWon = animalsWon;
+        endScreenRanked = ranked == null ? List.of() : List.copyOf(ranked);
+        endScreenReturned.clear();
+        // Land ghosts, drop any carry, restore clicks: the
+        // recap is watching, not playing. Morphs come off so
+        // nobody watches as a locked chicken; dummy bodies
+        // stay in the scene (penned chickens in the shot).
+        exitAllFreecam("end screen");
+        if (mountedAnimalId != null) unmountCarry(mountedAnimalId);
+        releaseAllCarryEffects();
+        // Freeze real bodies in the composed shot; removed
+        // on individual skip and by releaseAllCarryEffects
+        // at finish/shutdown.
+        if (farmerId != null && (dummyIds == null || !dummyIds.contains(farmerId))) {
+            applyEffect(farmerId, CARRY_FREEZE_EFFECT_ID);
+        }
+        if (animalIds != null) {
+            for (String animalId : animalIds) {
+                if (dummyIds == null || !dummyIds.contains(animalId)) {
+                    applyEffect(animalId, CARRY_FREEZE_EFFECT_ID);
+                }
+            }
+        }
+        restoreFarmerClicks();
+        restoreAnimalClicks();
+        holdingRescue.clear();
+        clearAimState();
+        vanillaHints.restoreAll();
+        for (String playerId : morphTracker.toUnmorph(farmerId, animalIds)) {
+            unmorphPlayer(playerId);
+        }
+        String title = animalsWon ? config.endScreenAnimalsWinText
+                : config.endScreenFarmerWinText;
+        GameConfig.EndScreenShot shot = config.endScreenShot(animalsWon);
+        if (shot == null) {
+            log.accept("Haywire: end screen " + (animalsWon ? "animals-win" : "farmer-win")
+                    + " shot is NOT SET — recap shows text over current view. Set it in the "
+                    + "template editor: /haywireendscreen set --winner="
+                    + (animalsWon ? "animals" : "farmer"));
+        }
+        Set<String> players = new LinkedHashSet<>();
+        if (farmerId != null) players.add(farmerId);
+        if (animalIds != null) players.addAll(animalIds);
+        for (String playerId : players) {
+            if (dummyIds != null && dummyIds.contains(playerId)) continue;
+            PlayerRef ref = playerRefOf(playerId);
+            if (ref == null) continue;
+            sendChat(ref, "Haywire: " + title);
+            for (String line : endScreenRankedLines()) {
+                sendChat(ref, "Haywire: " + line);
+            }
+            sendChat(ref, "Haywire: your points — " + endScreenBreakdownLine(playerId));
+            if (shot == null) {
+                sendChat(ref, "Haywire: (end screen camera shot not set yet — "
+                        + "operator can set it in the template editor)");
+            }
+            showEndScreenFor(playerId);
+        }
+    }
+
+    @Override
+    public void onEndScreenTick(int secondsRemaining, boolean skipAvailable) {
+        String hint = endScreenSkipHint(secondsRemaining, skipAvailable);
+        for (PlayerRef ref : matchPlayerRefs()) {
+            if (endScreenReturned.contains(ref.getUuid().toString())) continue;
+            withHud(ref, hud -> hud.updateEndScreenSkip(hint));
+        }
+    }
+
+    private String endScreenSkipHint(int secondsRemaining, boolean skipAvailable) {
+        if (skipAvailable) {
+            return "Press F to return to the lobby  (" + secondsRemaining + "s)";
+        }
+        int wait = Math.max(0, config.endScreenSkipAfterSeconds
+                - game.getEndScreenElapsedSeconds());
+        return "Returning to the lobby in " + secondsRemaining
+                + "s — F to skip in " + wait + "s";
+    }
+
+    private List<String> endScreenRankedLines() {
+        List<String> lines = new ArrayList<>();
+        int rank = 1;
+        for (PointsLedger.Breakdown row : endScreenRanked) {
+            String name = playerName(row.playerId());
+            if (row.playerId().startsWith("dummy-") || game.isDummy(row.playerId())) {
+                name = name + " (dummy)";
+            }
+            String role = row.playerId().equals(game.getFarmerId()) ? "farmer" : "animal";
+            lines.add(rank + ". " + name + " (" + role + ") — " + row.total() + " points");
+            rank++;
+        }
+        return lines;
+    }
+
+    private String endScreenBreakdownLine(String playerId) {
+        PointsLedger.Breakdown mine = null;
+        for (PointsLedger.Breakdown row : endScreenRanked) {
+            if (row.playerId().equals(playerId)) mine = row;
+        }
+        if (mine == null) return "0 points";
+        StringBuilder line = new StringBuilder();
+        for (PointsLedger.Category category : PointsLedger.Category.values()) {
+            int value = mine.of(category);
+            if (value != 0) {
+                if (line.length() > 0) line.append("  ·  ");
+                line.append(category.label).append(" +").append(value);
+            }
+        }
+        if (line.length() == 0) line.append("no points this match");
+        line.append("  =  ").append(mine.total()).append(" points");
+        return line.toString();
+    }
+
+    // Show shot + recap HUD to one player (start + reconnect).
+    private void showEndScreenFor(String playerId) {
+        PlayerRef ref = playerRefOf(playerId);
+        if (ref == null) return;
+        GameConfig.EndScreenShot shot = config.endScreenShot(endScreenAnimalsWon);
+        if (shot != null) {
+            applyEndScreenShot(ref, shot);
+        }
+        String title = endScreenAnimalsWon ? config.endScreenAnimalsWinText
+                : config.endScreenFarmerWinText;
+        List<String> lines = endScreenRankedLines();
+        String breakdown = "Your points: " + endScreenBreakdownLine(playerId);
+        String hint = endScreenSkipHint(game.getStageSecondsRemaining(),
+                game.isEndScreenSkipAvailable());
+        withHud(ref, hud -> {
+            hud.hideGameplayForEndScreen();
+            hud.showEndScreen(title, lines, breakdown, hint);
+        });
+    }
+
+    // Fixed camera: Custom view, locked, custom position +
+    // rotation, detached from the player, no reticle/cursor,
+    // movement frozen. Body stays where the match ended;
+    // chat still works. Unverified live until Alayna tests:
+    // exact framing/eye height is what preview is for.
+    public void applyEndScreenShot(PlayerRef playerRef, GameConfig.EndScreenShot shot) {
+        try {
+            com.hypixel.hytale.protocol.ServerCameraSettings settings =
+                    new com.hypixel.hytale.protocol.ServerCameraSettings();
+            settings.positionType = com.hypixel.hytale.protocol.PositionType.Custom;
+            settings.position = new com.hypixel.hytale.protocol.Position(
+                    shot.position().x(), shot.position().y(), shot.position().z());
+            settings.rotationType = com.hypixel.hytale.protocol.RotationType.Custom;
+            settings.rotation = new com.hypixel.hytale.protocol.Direction(
+                    (float) shot.yawRadians(), (float) shot.pitchRadians(), 0.0f);
+            settings.attachedToType = com.hypixel.hytale.protocol.AttachedToType.None;
+            settings.followAttachedEntity = false;
+            settings.eyeOffset = false;
+            settings.isFirstPerson = false;
+            settings.displayReticle = false;
+            settings.displayCursor = false;
+            settings.hideHeldItem = true;
+            settings.allowPitchControls = false;
+            settings.canMoveType = com.hypixel.hytale.protocol.CanMoveType.Always;
+            settings.applyMovementType = com.hypixel.hytale.protocol.ApplyMovementType.Position;
+            settings.movementMultiplier = new org.joml.Vector3f(0.0f, 0.0f, 0.0f);
+            settings.applyLookType = com.hypixel.hytale.protocol.ApplyLookType.Rotation;
+            settings.lookMultiplier = new org.joml.Vector2f(0.0f, 0.0f);
+            settings.positionDistanceOffsetType =
+                    com.hypixel.hytale.protocol.PositionDistanceOffsetType.None;
+            settings.distance = 0.0f;
+            settings.positionLerpSpeed = 1.0f;
+            settings.rotationLerpSpeed = 1.0f;
+            settings.mouseInputTargetType =
+                    com.hypixel.hytale.protocol.MouseInputTargetType.None;
+            playerRef.getPacketHandler().writeNoCache(
+                    new SetServerCamera(ClientCameraView.Custom, true, settings));
+            cameraTracker.markLocked(playerRef.getUuid().toString());
+            log.accept("Haywire: end screen shot camera applied for "
+                    + playerRef.getUsername() + ".");
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not apply end screen shot for "
+                    + playerRef.getUsername() + " — recap text still shows: " + error);
+        }
+    }
+
+    public void previewEndScreenShot(PlayerRef playerRef, GameConfig.EndScreenShot shot) {
+        applyEndScreenShot(playerRef, shot);
+    }
+
+    public void exitEndScreenPreview(PlayerRef playerRef) {
+        if (playerRef != null) {
+            applyLobbyReturnCamera(playerRef, playerRef.getUuid().toString());
+        }
+    }
+
+    // F on the end screen: individual skip to the lobby.
+    private void handleEndScreenSkipPress(PlayerRef playerRef) {
+        String playerId = playerRef.getUuid().toString();
+        HaywireGame.EndScreenSkip result = game.skipEndScreen(playerId);
+        switch (result) {
+            case TOO_EARLY -> {
+                int wait = Math.max(0, config.endScreenSkipAfterSeconds
+                        - game.getEndScreenElapsedSeconds());
+                sendChat(playerRef, "Haywire: enjoy the recap a moment — F skips in "
+                        + wait + "s.");
+            }
+            case SKIPPED -> {
+                if (game.getState() != GameState.END_SCREEN) {
+                    // Everyone skipped: finishEndScreen already
+                    // ran onMatchEnded, which returns everyone.
+                    return;
+                }
+                endScreenReturned.add(playerId);
+                removeEffect(playerId, CARRY_FREEZE_EFFECT_ID);
+                hideHud(playerId);
+                sendChat(playerRef, "Haywire: returning to the lobby — "
+                        + "the others are still watching the recap.");
+                returnPlayerToLobby(playerId);
+                java.util.concurrent.CompletableFuture.delayedExecutor(
+                        700, java.util.concurrent.TimeUnit.MILLISECONDS).execute(
+                        () -> spikeApplyReturnCamera(playerId));
+            }
+            default -> {
+                // Not in match / already skipped: silent.
+            }
+        }
+    }
+
     @Override
     public void onMatchEnded(String reason, String farmerId, List<String> animalIds) {
+        endScreenRanked = List.of();
         // Ghosts land first, before click restore / unmorph /
         // return teleport: nobody flies into the lobby, and
         // the exit (queued on their world) runs ahead of the
@@ -6083,10 +6356,12 @@ public final class WorldBridge implements MatchListener {
         // return runs, so a later guard misses them.
         Set<String> returning = new LinkedHashSet<>();
         for (String playerId : players) {
-            if (!game.isDummy(playerId) && !playerId.startsWith("dummy-")) {
+            if (!game.isDummy(playerId) && !playerId.startsWith("dummy-")
+                    && !endScreenReturned.contains(playerId)) {
                 returning.add(playerId);
             }
         }
+        endScreenReturned.clear();
         java.util.concurrent.CompletableFuture.delayedExecutor(
                 500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
             for (String playerId : returning) {
