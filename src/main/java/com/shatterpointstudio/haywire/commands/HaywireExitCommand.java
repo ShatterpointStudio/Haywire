@@ -156,11 +156,7 @@ public class HaywireExitCommand extends AbstractPlayerCommand {
     }
 
     private void testEscape(CommandContext context) {
-        if (game.testEscapeDummy()) {
-            CommandReplies.reply(context, "Haywire: one dummy animal escaped (TEST).");
-        } else {
-            CommandReplies.reply(context, "Haywire: no free dummy animal to escape (need a match in PLAYING with a free dummy).");
-        }
+        CommandReplies.reply(context, game.testEscapeDummy());
     }
 
     private void save(CommandContext context) {

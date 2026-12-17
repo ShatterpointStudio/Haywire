@@ -17,6 +17,12 @@ try to test around it.
 
 ## Retest: end screen recap (2026-12-16)
 
+Fix first: `/haywireexit testescape` hardcoded gate 1, so
+it refused whenever you had opened gate 2 — message
+wrongly said no free dummy. Now it escapes a free dummy
+regardless of which gate is open, reports the escaped
+count, and refusal lists each dummy animal's state.
+
 New: match end shows a recap in the farm copy for 90s —
 fixed farm shot (separate animals-win / farmer-win camera),
 headline, everyone's total points ranked most-first, your

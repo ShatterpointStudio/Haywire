@@ -841,21 +841,44 @@ public class HaywireGame {
     }
     // TEST ONLY — escape one FREE dummy animal (solo
     // animals-win testing: dummies never walk out alone).
-    public synchronized boolean testEscapeDummy() {
-        if (state != GameState.PLAYING) return false;
+    // Returns a chat-ready result naming exactly what
+    // happened. Live bug 2026-12-16: this called
+    // penManager.escape(dummy, 1), which refuses when gate
+    // 1 is closed — Alayna had opened gate 2, so it failed
+    // twice with a misleading "no free dummy" message even
+    // though both dummy animals were FREE. escapeForTest
+    // bypasses the gate-open check (test only); refusal
+    // now lists every dummy animal's state, like testpen.
+    public synchronized String testEscapeDummy() {
+        if (state != GameState.PLAYING) {
+            return "Haywire: testescape needs a match in PLAYING (now " + state
+                    + ") — start a match, /haywireskip past the scramble, then retry.";
+        }
+        StringBuilder states = new StringBuilder();
         for (String animalId : animalIds) {
-            if (isDummy(animalId)
-                    && penManager.stateOf(animalId) == PenManager.AnimalState.FREE) {
-                PenManager.PenEvent event = penManager.escape(animalId, 1);
-                if (event == null) return false;
-                log.accept("Haywire exit: dummy " + animalId
-                        + " escaped by operator test action (TEST).");
+            if (!isDummy(animalId)) continue;
+            PenManager.AnimalState animalState = penManager.stateOf(animalId);
+            if (states.length() > 0) states.append(", ");
+            states.append(animalId).append("=").append(animalState);
+            if (animalState == PenManager.AnimalState.FREE) {
+                PenManager.PenEvent event = penManager.escapeForTest(animalId);
+                if (event == null) continue;
+                taskManager.stopWork(animalId);
                 emitPenEvents(List.of(event));
+                String result = "Haywire: " + animalId + " escaped (TEST) — "
+                        + penManager.escapedCount() + "/" + penManager.animalCount()
+                        + " animals escaped"
+                        + (animalsWon() ? ", animals have won — /haywireskip to see the recap."
+                                        : ".");
                 checkNoFreeAnimalsEnd();
-                return true;
+                return result;
             }
         }
-        return false;
+        return "Haywire: no FREE dummy animal to escape. Dummy animals: "
+                + (states.length() == 0 ? "(none in this match — add /haywiredummy add --role=animal --count=2 before queueing)"
+                                         : states.toString())
+                + ". Escaped so far: " + penManager.escapedCount() + "/"
+                + penManager.animalCount() + ".";
     }
 
     // TEST ONLY fill damage meter.

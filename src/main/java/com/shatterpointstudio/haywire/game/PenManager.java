@@ -564,6 +564,25 @@ public final class PenManager {
                 pennedCount(), animalCount());
     }
 
+    // TEST ONLY — escape a FREE animal without requiring a
+    // particular gate to be open. The operator test command
+    // hardcoded gate 1, so it silently failed whenever the
+    // tester had opened gate 2 instead (live 2026-12-16).
+    // Slot is only for the event/chat wording: prefer an
+    // open gate, else report gate 1. Real escapes still go
+    // through escape() above and its open-gate check.
+    public synchronized PenEvent escapeForTest(String animalId) {
+        if (states.get(animalId) != AnimalState.FREE) return null;
+        int slot = isExitGateOpen(2) && !isExitGateOpen(1) ? 2 : 1;
+        exitProgress.remove(animalId); exitGateOf.remove(animalId);
+        states.put(animalId, AnimalState.ESCAPED);
+        log.accept("Haywire exit: " + animalId + " escaped by operator test action (TEST) ("
+                + escapedCount() + "/" + animalCount() + " escaped).");
+        return new PenEvent(PenEventKind.ESCAPED, animalId, farmerId,
+                List.of(), slot, config.exitGateHoldSeconds,
+                pennedCount(), animalCount());
+    }
+
     // Forget one animal's struggle progress (dropped, penned, or
     // broke free). The window is closed too, so a prompt never
     // lingers for an animal who is no longer carried.
