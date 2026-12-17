@@ -994,11 +994,19 @@ public final class WorldBridge implements MatchListener {
             log.accept("Haywire: " + ref.getUsername() + " reconnected mid-match — rejoining.");
             if (game.getState() == GameState.END_SCREEN) {
                 if (game.hasSkippedEndScreen(playerId) || endScreenReturned.contains(playerId)) {
-                    returnPlayerToLobby(playerId);
+                    returnFromEndScreen(playerId);
                     continue;
                 }
                 sendChat(ref, "Haywire: welcome back — the end screen recap is showing.");
                 if (playerWorld == null || !playerWorld.getName().equals(copy.getName())) {
+                    // Shot camera FIRST, before the transfer:
+                    // the body lands at farm spawn, but the
+                    // detached fixed shot is already what the
+                    // player sees, so there is no spawn flash
+                    // while the recap re-applies after settle.
+                    GameConfig.EndScreenShot shot =
+                            config.endScreenShot(endScreenAnimalsWon);
+                    if (shot != null) applyEndScreenShot(ref, shot);
                     teleportPlayer(playerId, isFarmer);
                 }
                 showHud(ref);
@@ -6290,10 +6298,12 @@ public final class WorldBridge implements MatchListener {
                 hideHud(playerId);
                 sendChat(playerRef, "Haywire: returning to the lobby — "
                         + "the others are still watching the recap.");
-                returnPlayerToLobby(playerId);
-                java.util.concurrent.CompletableFuture.delayedExecutor(
-                        700, java.util.concurrent.TimeUnit.MILLISECONDS).execute(
-                        () -> spikeApplyReturnCamera(playerId));
+                // Straight cutscene -> lobby: the fixed shot
+                // stays up through the transfer, lobby camera
+                // lands the moment they arrive (see
+                // returnFromEndScreen). No farm spawn /
+                // human third-person flash in between.
+                returnFromEndScreen(playerId);
             }
             default -> {
                 // Not in match / already skipped: silent.
@@ -6347,13 +6357,15 @@ public final class WorldBridge implements MatchListener {
         for (String playerId : morphTracker.toUnmorph(farmerId, animalIds)) {
             unmorphPlayer(playerId);
         }
-        // Safety net: reset every camera that is still locked,
-        // even for a player the unmorph list above missed (the
-        // morph and the camera are tracked separately, so one
-        // can outlive the other). unmorphPlayer already resets
-        // the camera for everyone it unmorphs, so this is
-        // normally a no-op.
-        resetAllCameras();
+        // NO camera reset here (Alayna 2026-12-16): resetting
+        // to unlocked third person while bodies are still in
+        // the farm showed a human at spawn before the lobby
+        // transfer — sloppy. The end-screen shot (or locked
+        // match camera on a crash path) stays up through the
+        // transfer; returnFromEndScreen applies the lobby
+        // camera the moment each player lands in the lobby.
+        // Unmorph/ghost/carry cleanup above runs while the
+        // camera is detached, so none of it is visible.
         // Farmer first, then animals — one set, so a player who
         // somehow appears in both lists (they cannot, but be safe)
         // is only teleported once.
@@ -6367,9 +6379,9 @@ public final class WorldBridge implements MatchListener {
         for (String playerId : players) {
             hideHud(playerId);
         }
-        // Return teleport 500ms after unmorph/camera reset —
-        // mirror of the scramble ordering, polished from 1s
-        // so the end of the match does not hang in the air.
+        // Return teleport immediately: cleanup above is queued
+        // on the farm world ahead of the teleport (same world
+        // queue), and the shot camera covers the transfer.
         // Filter dummies NOW, while isDummy still knows them:
         // endMatch clears the dummy list before the delayed
         // return runs, so a later guard misses them.
@@ -6381,20 +6393,9 @@ public final class WorldBridge implements MatchListener {
             }
         }
         endScreenReturned.clear();
-        java.util.concurrent.CompletableFuture.delayedExecutor(
-                500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
-            for (String playerId : returning) {
-                returnPlayerToLobby(playerId);
-            }
-            // Everyone returning (farmer included) gets the
-            // configured unlocked lobby view after landing.
-            java.util.concurrent.CompletableFuture.delayedExecutor(
-                    700, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
-                for (String playerId : returning) {
-                    if (!game.isDummy(playerId)) spikeApplyReturnCamera(playerId);
-                }
-            });
-        });
+        for (String playerId : returning) {
+            returnFromEndScreen(playerId);
+        }
         huds.clear();
         // Remove the farm copy once everyone is back in the
         // lobby (verified empty first; never yank a populated
@@ -6473,34 +6474,34 @@ public final class WorldBridge implements MatchListener {
     //     that does not exist falls back to the player's current
     //     world, with a log line, so a missing world never strands
     //     a player.
-    private void returnPlayerToLobby(String playerId) {
+    private boolean returnPlayerToLobby(String playerId) {
         // Dummies silently skipped: by match end the session/
         // queue may already be cleared, so isDummy can miss
         // them and the old code logged a UUID complaint per
         // dummy (live noise 2026-12-15).
         if (playerId == null || game.isDummy(playerId)
                 || playerId.startsWith("dummy-")) {
-            return;
+            return false;
         }
         UUID uuid;
         try {
             uuid = UUID.fromString(playerId);
         } catch (IllegalArgumentException notAUuid) {
-            return;
+            return false;
         }
         Universe universe = Universe.get();
         if (universe == null) {
-            return;
+            return false;
         }
         PlayerRef playerRef = universe.getPlayer(uuid);
         if (playerRef == null) {
             log.accept("Haywire: player " + playerId + " is not online — skipped their return to the lobby.");
-            return;
+            return false;
         }
         World currentWorld = universe.getWorld(playerRef.getWorldUuid());
         if (currentWorld == null) {
             log.accept("Haywire: player " + playerId + " has no world — skipped their return to the lobby.");
-            return;
+            return false;
         }
         // Unset return point: stay put, say so in chat and in the
         // log. This is the same refusal as the farm spawn (live
@@ -6513,7 +6514,7 @@ public final class WorldBridge implements MatchListener {
                     + "standing in the lobby, not on a pad).");
             sendChat(playerRef, "Haywire: the match is over! The lobby return point has not been set yet, "
                     + "so you were not teleported back. An operator can set it with /haywirelobby set.");
-            return;
+            return false;
         }
         World lobbyWorld = resolveLobbyWorld(config, log);
         if (lobbyWorld == null) {
@@ -6523,7 +6524,7 @@ public final class WorldBridge implements MatchListener {
                     + "' not found — " + playerRef.getUsername() + " was NOT returned.");
             sendChat(playerRef, "Haywire: the lobby world could not be found, so you were "
                     + "not teleported back. An operator should check LobbyPadWorld in lobby.json.");
-            return;
+            return false;
         }
         World targetWorld = lobbyWorld;
         Transform target = new Transform(returnPoint.x(), returnPoint.y(), returnPoint.z());
@@ -6550,6 +6551,56 @@ public final class WorldBridge implements MatchListener {
             }
         });
         log.accept("Haywire: returning " + playerRef.getUsername() + " to the lobby.");
+        return true;
+    }
+
+    // Straight cutscene -> lobby (Alayna 2026-12-16). The
+    // fixed end-screen shot stays on screen through the
+    // world transfer (JoinWorld carries the engine fade);
+    // the unlocked lobby camera is applied the moment the
+    // player is seen in the lobby world — polled every
+    // 50ms, so there is no window showing a human in third
+    // person at farm spawn, and no 700ms of shot-coordinates
+    // view inside the lobby either. If the teleport was
+    // refused (return point/lobby world unset), the lobby
+    // camera goes on immediately instead: they are staying
+    // in the farm and need normal control back. If arrival
+    // is never seen (transfer wedged), the camera is still
+    // handed back after ~3s as a safety net.
+    private void returnFromEndScreen(String playerId) {
+        if (!returnPlayerToLobby(playerId)) {
+            spikeApplyReturnCamera(playerId);
+            return;
+        }
+        applyLobbyCameraOnArrival(playerId, 0);
+    }
+
+    private void applyLobbyCameraOnArrival(String playerId, int attempt) {
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                50, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+            PlayerRef ref = playerRefOf(playerId);
+            if (ref == null) {
+                // Offline mid-transfer: tracker only, their
+                // camera starts default on rejoin.
+                cameraTracker.markUnlocked(playerId);
+                return;
+            }
+            Universe universe = Universe.get();
+            World world = universe == null ? null
+                    : universe.getWorld(ref.getWorldUuid());
+            boolean inLobby = world != null
+                    && world.getName().equals(config.lobbyWorldName());
+            if (inLobby || attempt >= 60) {
+                if (!inLobby) {
+                    log.accept("Haywire: " + ref.getUsername()
+                            + " not seen in the lobby after match-end "
+                            + "return — handing camera back anyway.");
+                }
+                applyLobbyReturnCamera(ref, playerId);
+                return;
+            }
+            applyLobbyCameraOnArrival(playerId, attempt + 1);
+        });
     }
 
     // Teleport one real player to their farm spawn and send them

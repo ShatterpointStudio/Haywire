@@ -15,6 +15,43 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: end screen exit transition (2026-12-16)
+
+Alayna: leaving the recap took her back to spawn as a
+human in third person before the lobby — sloppy. Cause:
+the lobby camera was reset while bodies were still in
+the farm, half a second before the return teleport (and
+individual F skip waited 700ms after landing). Now the
+fixed shot stays up through the transfer and the lobby
+camera lands the moment you arrive in the lobby world.
+Pull, `mvn package`, replace jar, restart, boot check.
+
+1. **F skip:** animals-win recap as below, wait 5s, press
+   F. Expect: recap shot, then straight to the lobby
+   return point in the configured view. No farm spawn,
+   no human third-person flash in the farm.
+   ```
+   /haywiredummy add --role=farmer --count=1
+   /haywiredummy add --role=animal --count=2
+   ```
+   Animal pad, then:
+   ```
+   /haywireskip
+   /haywireexit filldamage
+   ```
+   Hold F open a gate, walk through, then:
+   ```
+   /haywireexit testescape
+   /haywireskip
+   ```
+   Recap shows; after 5s press F and watch the transition.
+2. **Timeout/operator:** same recap, either wait out the
+   90s or run `/haywireskip` during the recap. Same
+   straight-to-lobby transition, V works on arrival.
+3. **Reconnect:** disconnect during the recap, reconnect.
+   Expect the recap shot, no farm-spawn flash. Then F
+   skip as in step 1.
+
 ## Retest: end screen camera effect config (2026-12-16)
 
 Alayna spotted a painterly wash / soft edges on the recap
