@@ -6228,6 +6228,25 @@ public final class WorldBridge implements MatchListener {
             settings.rotationLerpSpeed = 1.0f;
             settings.mouseInputTargetType =
                     com.hypixel.hytale.protocol.MouseInputTargetType.None;
+            // Subtle cinematic focus band (camera.json,
+            // Alayna 2026-12-16). Previously depthOfField and
+            // baseFov were left null, so the client chose
+            // the look; now the band is explicit and tunable,
+            // and preview uses this same path. Disabled =
+            // send null again (client default look).
+            if (config.endScreenDepthOfFieldEnabled) {
+                settings.depthOfField =
+                        new com.hypixel.hytale.protocol.DepthOfFieldSettings(
+                                (float) config.endScreenDepthOfFieldNearBlurryDistance,
+                                (float) config.endScreenDepthOfFieldNearSharpDistance,
+                                (float) config.endScreenDepthOfFieldFarSharpDistance,
+                                (float) config.endScreenDepthOfFieldFarBlurryDistance,
+                                (float) config.endScreenDepthOfFieldNearBlurMax,
+                                (float) config.endScreenDepthOfFieldFarBlurMax);
+            }
+            if (config.endScreenFov > 0.0) {
+                settings.baseFov = (float) config.endScreenFov;
+            }
             playerRef.getPacketHandler().writeNoCache(
                     new SetServerCamera(ClientCameraView.Custom, true, settings));
             cameraTracker.markLocked(playerRef.getUuid().toString());

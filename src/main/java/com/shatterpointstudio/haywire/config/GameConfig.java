@@ -184,9 +184,25 @@ public final class GameConfig {
     }
     public static final BuilderCodec<GameConfig> CAMERA_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("LobbyReturnCameraView", Codec.STRING), (config, value) -> config.lobbyReturnCameraView = value, config -> config.lobbyReturnCameraView).add()
+            .append(new KeyedCodec<>("EndScreenDepthOfFieldEnabled", Codec.BOOLEAN), (config, value) -> config.endScreenDepthOfFieldEnabled = value, config -> config.endScreenDepthOfFieldEnabled).add()
+            .append(new KeyedCodec<>("EndScreenDepthOfFieldNearBlurryDistance", Codec.DOUBLE), (config, value) -> config.endScreenDepthOfFieldNearBlurryDistance = value, config -> config.endScreenDepthOfFieldNearBlurryDistance).add()
+            .append(new KeyedCodec<>("EndScreenDepthOfFieldNearSharpDistance", Codec.DOUBLE), (config, value) -> config.endScreenDepthOfFieldNearSharpDistance = value, config -> config.endScreenDepthOfFieldNearSharpDistance).add()
+            .append(new KeyedCodec<>("EndScreenDepthOfFieldFarSharpDistance", Codec.DOUBLE), (config, value) -> config.endScreenDepthOfFieldFarSharpDistance = value, config -> config.endScreenDepthOfFieldFarSharpDistance).add()
+            .append(new KeyedCodec<>("EndScreenDepthOfFieldFarBlurryDistance", Codec.DOUBLE), (config, value) -> config.endScreenDepthOfFieldFarBlurryDistance = value, config -> config.endScreenDepthOfFieldFarBlurryDistance).add()
+            .append(new KeyedCodec<>("EndScreenDepthOfFieldNearBlurMax", Codec.DOUBLE), (config, value) -> config.endScreenDepthOfFieldNearBlurMax = value, config -> config.endScreenDepthOfFieldNearBlurMax).add()
+            .append(new KeyedCodec<>("EndScreenDepthOfFieldFarBlurMax", Codec.DOUBLE), (config, value) -> config.endScreenDepthOfFieldFarBlurMax = value, config -> config.endScreenDepthOfFieldFarBlurMax).add()
+            .append(new KeyedCodec<>("EndScreenFov", Codec.DOUBLE), (config, value) -> config.endScreenFov = value, config -> config.endScreenFov).add()
             .build();
     public void copyCameraFrom(GameConfig other) {
         this.lobbyReturnCameraView = other.lobbyReturnCameraView;
+        this.endScreenDepthOfFieldEnabled = other.endScreenDepthOfFieldEnabled;
+        this.endScreenDepthOfFieldNearBlurryDistance = other.endScreenDepthOfFieldNearBlurryDistance;
+        this.endScreenDepthOfFieldNearSharpDistance = other.endScreenDepthOfFieldNearSharpDistance;
+        this.endScreenDepthOfFieldFarSharpDistance = other.endScreenDepthOfFieldFarSharpDistance;
+        this.endScreenDepthOfFieldFarBlurryDistance = other.endScreenDepthOfFieldFarBlurryDistance;
+        this.endScreenDepthOfFieldNearBlurMax = other.endScreenDepthOfFieldNearBlurMax;
+        this.endScreenDepthOfFieldFarBlurMax = other.endScreenDepthOfFieldFarBlurMax;
+        this.endScreenFov = other.endScreenFov;
     }
     public static final BuilderCodec<GameConfig> INSTANCE_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("FarmTemplateName", Codec.STRING), (config, value) -> config.farmTemplateName = value, config -> config.farmTemplateName).add()
@@ -755,6 +771,35 @@ public final class GameConfig {
     public String lobbyReturnCameraViewName() {
         return lobbyReturnThirdPerson() ? "third" : "first";
     }
+
+    // End screen camera effect (Alayna, 2026-12-16): she
+    // noticed a painterly wash / soft edges on the fixed
+    // recap shot and asked to keep it subtle with options
+    // in config. Honest mechanism note: Haywire previously
+    // sent NO depth-of-field or FOV (both null in
+    // ServerCameraSettings defaults, verified in the 0.8.2
+    // JAR), so that look was the client's own custom-camera
+    // treatment (plus farm lighting), not a Haywire overlay
+    // and not the escaped ghost effect (ghosts exit before
+    // the recap). Sending an explicit subtle focus band now
+    // makes the effect ours to tune: things between the
+    // near-sharp and far-sharp distances stay sharp, nearer
+    // than near-blurry / farther than far-blurry blur up to
+    // the blur-max caps. Defaults keep the whole farm sharp
+    // with only very near foreground and distant background
+    // softening. Blur-max scale is not documented in 0.8.2;
+    // 0.3 is a deliberately small starting value to judge
+    // from a preview screenshot, clamped 0-4 for tuning.
+    public boolean endScreenDepthOfFieldEnabled = true;
+    public double endScreenDepthOfFieldNearBlurryDistance = 2.0;
+    public double endScreenDepthOfFieldNearSharpDistance = 6.0;
+    public double endScreenDepthOfFieldFarSharpDistance = 45.0;
+    public double endScreenDepthOfFieldFarBlurryDistance = 100.0;
+    public double endScreenDepthOfFieldNearBlurMax = 0.3;
+    public double endScreenDepthOfFieldFarBlurMax = 0.3;
+    // 0 = leave client FOV alone (previous behaviour).
+    // Set e.g. 55 for a tighter cinematic shot, 90 wider.
+    public double endScreenFov = 0.0;
 
     // TEMPLATE farm layout (Slice 1): written only by setup in
     // the template edit world. Same shapes and same "only
@@ -1522,6 +1567,18 @@ public final class GameConfig {
         // Normalise lobby return view: only exact "first"
         // means first; anything else (incl. typos) is third.
         lobbyReturnCameraView = lobbyReturnCameraViewName();
+        // End screen focus band must stay ordered
+        // near-blurry <= near-sharp <= far-sharp <=
+        // far-blurry or the client gets a nonsense band.
+        endScreenDepthOfFieldNearBlurryDistance = clampRange(endScreenDepthOfFieldNearBlurryDistance, 0.0, 200.0);
+        endScreenDepthOfFieldNearSharpDistance = clampRange(endScreenDepthOfFieldNearSharpDistance, endScreenDepthOfFieldNearBlurryDistance, 300.0);
+        endScreenDepthOfFieldFarSharpDistance = clampRange(endScreenDepthOfFieldFarSharpDistance, endScreenDepthOfFieldNearSharpDistance, 500.0);
+        endScreenDepthOfFieldFarBlurryDistance = clampRange(endScreenDepthOfFieldFarBlurryDistance, endScreenDepthOfFieldFarSharpDistance, 1000.0);
+        endScreenDepthOfFieldNearBlurMax = clampRange(endScreenDepthOfFieldNearBlurMax, 0.0, 4.0);
+        endScreenDepthOfFieldFarBlurMax = clampRange(endScreenDepthOfFieldFarBlurMax, 0.0, 4.0);
+        // FOV: 0 means unset; any positive value clamps to a
+        // sane lens range.
+        endScreenFov = endScreenFov <= 0.0 ? 0.0 : clampRange(endScreenFov, 30.0, 120.0);
         if (!templatePenSet && templatePenHasGateBlock && (templatePenX != 0.0 || templatePenY != 0.0 || templatePenZ != 0.0)) {
             templatePenSet = true;
         }

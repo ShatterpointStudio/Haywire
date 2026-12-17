@@ -15,6 +15,40 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: end screen camera effect config (2026-12-16)
+
+Alayna spotted a painterly wash / soft edges on the recap
+shot and asked to keep it subtle with config options.
+Haywire previously sent no depth-of-field/FOV (client chose
+the look; not a Haywire overlay, not the ghost effect).
+Now `camera.json` sends an explicit subtle focus band by
+default (sharp 6-45 blocks, blur caps 0.3, FOV untouched).
+Pull, `mvn package`, replace jar, restart, boot check.
+New keys appear in `camera.json` on save; old values kept.
+
+1. **Preview compare (template editor):**
+   ```
+   /haywireinstance edit
+   /haywireendscreen preview --winner=animals
+   ```
+   Screenshot: farm sharp, only very near foreground /
+   distant background soft. Then:
+   ```
+   /haywireendscreen exit
+   /haywireendscreen preview --winner=farmer
+   /haywireendscreen exit
+   ```
+2. **Tune/off check:** stop server, set
+   `"EndScreenDepthOfFieldEnabled": false` in `camera.json`,
+   restart, preview again — back to the old client look.
+   Restore `true` afterwards (and any FOV/blur you changed
+   for the test) so the subtle default is what ships.
+   Optional: `"EndScreenFov": 55` preview = tighter shot;
+   restore `0.0` after.
+3. **Recap still works:** one animals-win recap (below)
+   shows the same subtle shot, F skip returns to lobby
+   normal camera/V.
+
 ## Retest: end screen recap (2026-12-16)
 
 Fix first: `/haywireexit testescape` hardcoded gate 1, so

@@ -17,3 +17,60 @@
 # Live JSON key: "LobbyReturnCameraView"
 # Default: "third"
 lobby_return_camera_view: "third"
+
+# End screen camera effect (the fixed farm shot behind the
+# points recap). Alayna noticed a painterly wash / soft
+# edges there and asked to keep it subtle with options here.
+# Haywire used to send no depth-of-field at all, so that
+# look was the client's own custom-camera treatment. Now
+# Haywire sends an explicit, subtle focus band: everything
+# between the near-sharp and far-sharp distances stays
+# sharp; closer than near-blurry or farther than far-blurry
+# softens, up to the blur-max caps. Preview a shot with
+# /haywireendscreen preview --winner=animals to judge it.
+# Live JSON keys are the Capitalised names in comments.
+
+# Turn the focus band on/off. Off = client default look.
+# Live JSON key: "EndScreenDepthOfFieldEnabled"
+# Default: true
+end_screen_depth_of_field_enabled: true
+
+# Distance (blocks) at/under which foreground is fully soft.
+# Live JSON key: "EndScreenDepthOfFieldNearBlurryDistance"
+# Default: 2.0
+end_screen_depth_of_field_near_blurry_distance: 2.0
+
+# Distance from which the farm becomes fully sharp.
+# Live JSON key: "EndScreenDepthOfFieldNearSharpDistance"
+# Default: 6.0
+end_screen_depth_of_field_near_sharp_distance: 6.0
+
+# Distance out to which everything stays fully sharp.
+# Live JSON key: "EndScreenDepthOfFieldFarSharpDistance"
+# Default: 45.0
+end_screen_depth_of_field_far_sharp_distance: 45.0
+
+# Distance beyond which background is fully soft.
+# Live JSON key: "EndScreenDepthOfFieldFarBlurryDistance"
+# Default: 100.0
+end_screen_depth_of_field_far_blurry_distance: 100.0
+
+# How strong the foreground softening can get. Small =
+# subtle. Scale is undocumented in Hytale 0.8.2; judge from
+# a preview screenshot. Clamped 0-4.
+# Live JSON key: "EndScreenDepthOfFieldNearBlurMax"
+# Default: 0.3
+end_screen_depth_of_field_near_blur_max: 0.3
+
+# How strong the background softening can get. Small =
+# subtle. Clamped 0-4.
+# Live JSON key: "EndScreenDepthOfFieldFarBlurMax"
+# Default: 0.3
+end_screen_depth_of_field_far_blur_max: 0.3
+
+# End screen lens field of view in degrees. 0 = leave the
+# client's own FOV alone. Try 55 for a tighter cinematic
+# shot, 90 for wider. Positive values clamp to 30-120.
+# Live JSON key: "EndScreenFov"
+# Default: 0.0
+end_screen_fov: 0.0

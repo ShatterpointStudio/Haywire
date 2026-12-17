@@ -50,11 +50,28 @@ that topic from defaults.
 
 ## Camera
 
-`camera.json` has one setting:
+`camera.json` settings:
 
 | JSON key | YAML key | Default | What it does |
 |---|---|---|---|
 | `LobbyReturnCameraView` | `lobby_return_camera_view` | `"third"` | View every player is put into, unlocked, when returned to the lobby: `"third"` or `"first"`. Applies regardless of in-game camera; V works immediately after. A typo falls back to `"third"` and logs a warning. |
+
+| `EndScreenDepthOfFieldEnabled` | `end_screen_depth_of_field_enabled` | `true` | Subtle focus band on the end screen farm shot. Off = client's default custom-camera look. |
+| `EndScreenDepthOfFieldNearBlurryDistance` | `end_screen_depth_of_field_near_blurry_distance` | `2.0` | Foreground at/under this many blocks is fully soft. |
+| `EndScreenDepthOfFieldNearSharpDistance` | `end_screen_depth_of_field_near_sharp_distance` | `6.0` | Farm is fully sharp from this distance. |
+| `EndScreenDepthOfFieldFarSharpDistance` | `end_screen_depth_of_field_far_sharp_distance` | `45.0` | Everything stays sharp out to this distance. |
+| `EndScreenDepthOfFieldFarBlurryDistance` | `end_screen_depth_of_field_far_blurry_distance` | `100.0` | Background beyond this is fully soft. |
+| `EndScreenDepthOfFieldNearBlurMax` | `end_screen_depth_of_field_near_blur_max` | `0.3` | Foreground softening strength cap, clamped 0-4. Small = subtle. |
+| `EndScreenDepthOfFieldFarBlurMax` | `end_screen_depth_of_field_far_blur_max` | `0.3` | Background softening strength cap, clamped 0-4. |
+| `EndScreenFov` | `end_screen_fov` | `0.0` | End screen lens FOV degrees. `0` leaves client FOV alone; positive clamps 30-120 (55 tighter, 90 wider). |
+
+The painterly wash Alayna spotted on the recap shot was not a
+Haywire overlay: Haywire previously sent no depth-of-field/FOV,
+so the client chose the custom-camera look (ghosts also exit
+before the recap, so it was not the ghost effect). The explicit
+band above makes it subtle and tunable; judge it with
+`/haywireendscreen preview --winner=animals` and a screenshot.
+Blur-max scale is undocumented in 0.8.2, hence the small default.
 
 Match entry camera is fixed by design (proven live): transfer in
 your current view, morph, unlocked third person, settle, then lock
