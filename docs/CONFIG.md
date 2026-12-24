@@ -31,7 +31,7 @@ JSON, not YAML.
 
 ## Why comments are not in the live files
 
-We tested this against the real Hytale 0.8.2 config codec: a live
+We tested this against the real Hytale 0.8.3 config codec: a live
 JSON file containing a `// comment` failed to load
 (`Unexpected character: 2f, '/' expected '"'` — 2f is `/`).
 So live JSON cannot carry comments. Instead, every section and every
@@ -71,7 +71,7 @@ so the client chose the custom-camera look (ghosts also exit
 before the recap, so it was not the ghost effect). The explicit
 band above makes it subtle and tunable; judge it with
 `/haywireendscreen preview --winner=animals` and a screenshot.
-Blur-max scale is undocumented in 0.8.2, hence the small default.
+Blur-max scale is undocumented in 0.8.3, hence the small default.
 
 Match entry camera is fixed by design (proven live): transfer in
 your current view, morph, unlocked third person, settle, then lock

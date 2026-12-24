@@ -56,7 +56,7 @@ end_screen_depth_of_field_far_sharp_distance: 45.0
 end_screen_depth_of_field_far_blurry_distance: 100.0
 
 # How strong the foreground softening can get. Small =
-# subtle. Scale is undocumented in Hytale 0.8.2; judge from
+# subtle. Scale is undocumented in Hytale 0.8.3; judge from
 # a preview screenshot. Clamped 0-4.
 # Live JSON key: "EndScreenDepthOfFieldNearBlurMax"
 # Default: 0.3

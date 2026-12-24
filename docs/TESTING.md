@@ -15,6 +15,26 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: Hytale 0.8.3 (2026-12-23)
+
+Hytale updated to 0.8.3. The 0.8.3 Server JAR is
+byte-identical to 0.8.2 except its manifest and Sentry
+metadata, and every class Haywire uses diffed unchanged,
+so this is a version-pin bump only (pom.xml, manifest
+`ServerVersion >=0.8.3`, docs). No code or config changes.
+Your existing HaywireMaps pack (`>=0.8.2`) still loads on
+0.8.3 — no need to edit it. Pull, `mvn package`, replace
+jar, restart on Hytale 0.8.3.
+
+1. **Boot check first:** server stays up, Haywire loads,
+   `carry rotation: ECS in-phase sync registered`, no
+   `Failed to validate asset` / asset-pack shutdown.
+2. **Pending end-screen retest:** animals-win recap and
+   straight-to-lobby exit, exactly as in the next section
+   below (F skip, timeout/operator, reconnect).
+3. **Quick match sanity:** one farmer match — grab, carry,
+   pen a dummy; one task station works.
+
 ## Retest: end screen exit transition (2026-12-16)
 
 Alayna: leaving the recap took her back to spawn as a

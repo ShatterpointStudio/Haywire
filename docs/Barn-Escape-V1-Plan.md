@@ -2,7 +2,7 @@
 
 **Project name:** Haywire
 **Status:** Planning finalised 2026-12-09 — no code, no building yet. This is the final V1 plan from the Hytale planning chat. Next step is GitHub setup, then development.
-**Hytale version:** 0.8.2 (pinned; 0.7.7 → 0.8.0 2026-12-10 → 0.8.1 2026-12-11 → 0.8.2 2026-12-14)
+**Hytale version:** 0.8.3 (pinned; 0.7.7 → 0.8.0 2026-12-10 → 0.8.1 2026-12-11 → 0.8.2 2026-12-14 → 0.8.3 2026-12-23)
 **Project order:** Hytale first for now. Minecraft is parked. If Hytale takes longer than expected, you may park Hytale and go back to Minecraft first. This side chat is for Hytale; Minecraft will be a new side chat.
 **GitHub:** Not made yet. Repo name will probably be just `haywire`. You will make it after planning is complete and share the info then.
 **Test server:** Run locally, hosted by you, including port forwarding.

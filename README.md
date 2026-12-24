@@ -2,7 +2,7 @@
 
 **A Hytale chaotic minigame where farm animals try to escape while a farmer tries to keep them all in their pens.**
 
-Haywire is an asymmetrical, Dead by Daylight-style minigame for Hytale 0.8.2. Three to eight animals (in V1, chickens) cause chaos and damage around a farm to fill a damage meter and escape through one of two exit gates. One farmer grabs animals one at a time — left-click to pick up, right-click to set down — and walks them back to their pen. Penned animals are never out forever: a teammate can rescue them. Animals win if over half escape. The farmer wins if the timer runs out with under half escaped, or if all animals are penned at the same time.
+Haywire is an asymmetrical, Dead by Daylight-style minigame for Hytale 0.8.3. Three to eight animals (in V1, chickens) cause chaos and damage around a farm to fill a damage meter and escape through one of two exit gates. One farmer grabs animals one at a time — left-click to pick up, right-click to set down — and walks them back to their pen. Penned animals are never out forever: a teammate can rescue them. Animals win if over half escape. The farmer wins if the timer runs out with under half escaped, or if all animals are penned at the same time.
 
 This repository is the plugin that makes that game happen. It is a Hytale server plugin, written in Java.
 
@@ -315,7 +315,7 @@ haywire/
 - `Version`: `0.1.0` — our version.
 - `Description`: one sentence about the game.
 - `Main`: `com.shatterpointstudio.haywire.HaywirePlugin` — the main class, package name included. This must match `HaywirePlugin.java` exactly, or the plugin will not load.
-- `ServerVersion`: `>=0.8.2` — needs Hytale 0.8.2 or newer. This field is part of the documented Hytale manifest format.
+- `ServerVersion`: `>=0.8.3` — needs Hytale 0.8.3 or newer. This field is part of the documented Hytale manifest format.
 
 ## How to build and run (short version)
 

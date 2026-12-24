@@ -142,7 +142,7 @@ If the build succeeds, you will see `BUILD SUCCESS` at the end. If it fails, do 
 
 This is how you test the plugin the way the plan intends: a local Hytale server, hosted by you.
 
-1. Install Hytale and start a Hytale server once, following Hytale's own server instructions, so the server creates its folders. (The exact server setup is Hytale's documentation, not this plugin's — it changes between Hytale versions, so follow the version for 0.8.2.)
+1. Install Hytale and start a Hytale server once, following Hytale's own server instructions, so the server creates its folders. (The exact server setup is Hytale's documentation, not this plugin's — it changes between Hytale versions, so follow the version for 0.8.3.)
 2. Find the server's `Mods` folder. It is inside the server's folder — if you cannot find it, start the server once and look again, because Hytale creates it on first run.
 3. Copy `target/haywire-0.1.0-SNAPSHOT.jar` into that `Mods` folder. Do not unzip it — Hytale reads the JAR file as it is.
 4. Start (or restart) the server. In the server log you should see:
@@ -187,7 +187,7 @@ when using launcher assets"*. So the server needs a folder pack:
 1. Stop the server.
 2. In the server `mods` folder (the same folder the Haywire jar is in),
    create a folder `HaywireMaps` containing `manifest.json`:
-   `{"Group": "ShatterpointStudio", "Name": "HaywireMaps", "Version": "1.0.0", "ServerVersion": ">=0.8.2", "IncludesAssetPack": true}`
+   `{"Group": "ShatterpointStudio", "Name": "HaywireMaps", "Version": "1.0.0", "ServerVersion": ">=0.8.3", "IncludesAssetPack": true}`
    plus empty `Server/Instances/` and `Common/` folders. It must be a
    **folder**, not a zip — folder packs are writable, zip/jar packs are not.
 3. Start the server and run `/packs list`. You should see
@@ -286,6 +286,6 @@ restart the server, do not enter edit, then start from the lobby.
 
 - **"java is not recognized" / "mvn is not recognized":** the program is not on your PATH, or you are in an old terminal. Close the terminal, open a new one, and try again.
 - **"Unsupported class file major version" or a Java version error:** you are compiling with the wrong Java. Check `java -version` and `mvn -version` — both should say 25.
-- **"Could not resolve dependencies" / download errors:** check your internet, and check the version `0.8.2` in `pom.xml` is still the Hytale release version.
-- **The plugin does not appear in the server log:** check the JAR is in the `Mods` folder (not `mods` with different capitalisation, and not unzipped), check the server version is 0.8.2, and check `manifest.json` — its `Main` line must match `HaywirePlugin.java` exactly.
+- **"Could not resolve dependencies" / download errors:** check your internet, and check the version `0.8.3` in `pom.xml` is still the Hytale release version.
+- **The plugin does not appear in the server log:** check the JAR is in the `Mods` folder (not `mods` with different capitalisation, and not unzipped), check the server version is 0.8.3, and check `manifest.json` — its `Main` line must match `HaywirePlugin.java` exactly.
 - **"manifest.json is invalid":** that file must stay pure JSON — no `//` comments in it. The explanations live in `README.md`, not in the file.

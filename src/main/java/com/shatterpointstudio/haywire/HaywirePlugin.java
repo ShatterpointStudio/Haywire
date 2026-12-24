@@ -92,12 +92,15 @@ import java.util.logging.Level;
 // SEVERE lines are left alone: the formatter already colours those
 // red, and a red line should always mean "something went wrong".
 //
-// NOTE ON HYTALE VERSION: Haywire is pinned to Hytale 0.8.2
+// NOTE ON HYTALE VERSION: Haywire is pinned to Hytale 0.8.3
 // (pom.xml dependency + manifest.json ServerVersion). It was
-// bumped from 0.8.0 on 2026-12-11: every Hytale class Haywire
-// uses was diffed between the 0.8.0 and 0.8.1 JARs with javap
-// and no public/protected API changed, so no code changes were
-// needed. Comments below and in other files that say "verified
+// bumped from 0.8.2 on 2026-12-23: the 0.8.3 Server JAR is
+// byte-identical to 0.8.2 except its manifest and Sentry
+// metadata, and every class Haywire uses diffed unchanged, so
+// no code changes were needed. Earlier bump, 0.8.0 to 0.8.1 on
+// 2026-12-11: every Hytale class Haywire uses was diffed
+// between those JARs with javap and no public/protected API
+// changed. Comments below and in other files that say "verified
 // in the 0.8.0 JAR" are historical notes about when that check
 // was first done — they stay accurate as history.
 public class HaywirePlugin extends JavaPlugin {
