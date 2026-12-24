@@ -1,0 +1,51 @@
+{
+  "$Comment": "Haywire Corn: decorative, fully grown corn for dressing the farm (template editor / lobby building), same concept as Haywire Wheat. There is no burnt corn block in vanilla, so the parent is the mature corn crop asset itself (Plant_Crop_Corn_Block, verified in extracted vanilla JSON) and the base block is overridden to its StageFinal look: Corn_04 model, Corn_Texture, 0.9 scale, Plant_Tall_Full hitbox, WindFractal effect, mature particle colour. StageFinal is a block state inside Plant_Crop_Corn_Block, not an asset, so it cannot be the Parent (that mistake with wheat failed asset validation and shut the server down, 2026-12-24). Everything crop-like is off: Farming null, State null (no growth stages), BlockEntity null (no FarmingBlock), no Use interaction or hint, Gathering Harvest/Soft/Physics null and Breaking Unbreakable (cannot be harvested or broken for drops). Placement matches Haywire Wheat / burnt wheat: Support Down requires a Type=Soil block underneath (vanilla corn also allows planters via Template_Crop_Block; that is deliberately not inherited). Categories puts it in the creative library under Haywire > Decoration.",
+  "BlockType": {
+    "BlockEntity": null,
+    "BlockParticleSetId": "Grass",
+    "BlockSoundSetId": "Plant",
+    "CustomModel": "Resources/Ingredients/Corn_04.blockymodel",
+    "CustomModelScale": 0.9,
+    "CustomModelTexture": [
+      {
+        "Texture": "Resources/Ingredients/Corn_Texture.png",
+        "Weight": 1
+      }
+    ],
+    "Effect": [
+      "WindFractal"
+    ],
+    "Farming": null,
+    "Gathering": {
+      "Breaking": {
+        "GatherType": "Unbreakable"
+      },
+      "Harvest": null,
+      "Physics": null,
+      "Soft": null
+    },
+    "HitboxType": "Plant_Tall_Full",
+    "InteractionHint": "server.haywire.hint.none",
+    "Interactions": {
+      "Use": null
+    },
+    "ParticleColor": "#718a25",
+    "State": null,
+    "Support": {
+      "Down": [
+        {
+          "TagId": "Type=Soil"
+        }
+      ]
+    }
+  },
+  "Categories": [
+    "Haywire.Decoration"
+  ],
+  "Icon": "Icons/ItemsGenerated/Plant_Crop_Corn_Block.png",
+  "Parent": "Plant_Crop_Corn_Block",
+  "TranslationProperties": {
+    "Description": "server.items.Haywire_Corn.description",
+    "Name": "server.items.Haywire_Corn.name"
+  }
+}

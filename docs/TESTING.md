@@ -15,6 +15,23 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: Haywire Corn (2026-12-24)
+
+Pull, `mvn package`, replace jar, restart. Boot check
+first: server stays up, no `Failed to find parent` /
+`Asset validation FAILED` (Haywire Corn is a new asset;
+there is no burnt corn in vanilla, so it parents the
+mature corn crop `Plant_Crop_Corn_Block` directly).
+
+**Haywire Corn:** creative library, Haywire > Decoration >
+Haywire Corn. Place beside Haywire Wheat on grass/dirt/
+farmland: mature corn look (tall stalk with cobs), same
+soil-only placement as wheat, refused on stone/planks/
+slabs. F on it: no harvest, no prompt. It should not
+grow or change over time. Break support underneath: no
+drop. Place in template, run a match, confirm it persists
+and cannot be harvested in-match.
+
 ## Retest: Haywire Wheat parent fix (2026-12-24)
 
 Boot check first: server stays up, no `Failed to find

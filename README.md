@@ -28,7 +28,7 @@ server). This commit adds the lobby and game state on top of it:
 - **Lobby countdown:** 60 seconds once the minimum is queued, more
   players can still join, cancels if the lobby drops below the
   minimum, jumps to 10 seconds when the lobby fills.
-- **Concurrent matches:** up to `MaxConcurrentMatches` (default 5, match.json) matches run at once, each in its own farm copy with its own dummies, chat, points and end screen. The queue pads reopen as soon as a match launches; at cap the next countdown waits and queued players are told why. Commands are streamlined as `/haywire <area> <action> --named=args` (e.g. `/haywire dummy add --role=animal --count=3`); old forms like `/haywiredummy` still work. **Haywire Wheat** is a creative-only decorative mature-wheat block (Haywire > Decoration) that places anywhere burnt wheat can and cannot be harvested.
+- **Concurrent matches:** up to `MaxConcurrentMatches` (default 5, match.json) matches run at once, each in its own farm copy with its own dummies, chat, points and end screen. The queue pads reopen as soon as a match launches; at cap the next countdown waits and queued players are told why. Commands are streamlined as `/haywire <area> <action> --named=args` (e.g. `/haywire dummy add --role=animal --count=3`); old forms like `/haywiredummy` still work. **Haywire Wheat** and **Haywire Corn** are creative-only decorative mature-crop blocks (Haywire > Decoration) that place on soil-type blocks like burnt wheat and cannot be harvested.
 - **Game state machine:** LOBBY → SCRAMBLE (15 seconds, tasks locked,
   farmer held back) → PLAYING (10-minute timer) → ENDED, then the
   lobby reopens on its own for the next match, driven by a
