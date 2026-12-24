@@ -15,13 +15,39 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+
+## Block asset checklist (Alayna, 2026-12-24)
+
+Every block added so far has had an issue (sign model
+validation, exit-gate offset/hitbox, wheat parent naming
+a state not an asset, corn State null decode). Before
+shipping any new block:
+
+1. Parent id exists as an actual asset, not a block
+   state or member inside another asset.
+2. Null-clear only fields proven nullable in a working
+   Haywire asset (Farming, Harvest/Soft/Physics, Use).
+   Never null State or BlockEntity.
+3. State definitions complete: every state the parent
+   has is redeclared with animation, sound AND hitbox,
+   or inherit the parent's states untouched.
+4. Hitbox, interaction, model, texture and icon ids
+   exist in vanilla data; model/texture roots valid.
+5. Prefer parenting a proven working block and swapping
+   only the look over parenting the thematic crop.
+6. Boot validation is the first retest step, before any
+   placement or gameplay check.
+
 ## Retest: Haywire Corn (2026-12-24)
 
 Pull, `mvn package`, replace jar, restart. Boot check
 first: server stays up, no `Failed to find parent` /
 `Asset validation FAILED` (Haywire Corn is a new asset;
 there is no burnt corn in vanilla, so it parents the
-mature corn crop `Plant_Crop_Corn_Block` directly).
+corn parents burnt wheat like Haywire Wheat, mature
+corn look swapped in; the first attempt parented the
+corn crop and null-cleared State, which failed decode
+and shut the server down — State cannot be null).
 
 **Haywire Corn:** creative library, Haywire > Decoration >
 Haywire Corn. Place beside Haywire Wheat on grass/dirt/
