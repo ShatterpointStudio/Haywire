@@ -12,8 +12,6 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.shatterpointstudio.haywire.config.GameConfig;
-import com.shatterpointstudio.haywire.game.GameState;
-import com.shatterpointstudio.haywire.game.HaywireGame;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -70,7 +68,11 @@ import java.util.function.Consumer;
 // concurrent instances are Slice 4, after match sessions exist.
 public final class InstanceSpike {
 
-    private final HaywireGame game;
+    // Concurrent matches: the spike/setup gate is "no active
+    // match sessions" in the registry, and status lists every
+    // live match. worldBridge is the LOBBY bridge (spike morph/
+    // camera/return hooks) — spike players are never in a match.
+    private final MatchRegistry registry;
     private final GameConfig config;
     private final WorldBridge worldBridge;
     private final Consumer<String> log;
@@ -83,12 +85,23 @@ public final class InstanceSpike {
     private String spikePlayerId;
     private boolean spikeBusy;
 
-    public InstanceSpike(HaywireGame game, GameConfig config,
+    public InstanceSpike(MatchRegistry registry, GameConfig config,
                          WorldBridge worldBridge, Consumer<String> log) {
-        this.game = game;
+        this.registry = registry;
         this.config = config;
         this.worldBridge = worldBridge;
         this.log = log;
+    }
+
+    // A spike copy is live or being spawned. The registry holds
+    // the next match countdown while this is true, so a spike
+    // and a match launch never spawn template copies together.
+    public synchronized boolean isActive() {
+        return spikeBusy || spikeWorld != null;
+    }
+
+    public synchronized World spikeWorldForProtection() {
+        return spikeWorld;
     }
 
     private void chat(PlayerRef playerRef, String text) {
@@ -127,15 +140,10 @@ public final class InstanceSpike {
                 + ", pen " + (config.templatePenSet ? "set" : "NOT SET"));
         chat(playerRef, "  spike copy: " + (spikeWorld == null ? "none live"
                 : "'" + spikeWorld.getName() + "' (" + spikeWorld.getPlayerCount() + " player(s) inside)"));
-        World matchCopy = worldBridge.sessionWorldForStatus();
-        chat(playerRef, "  match: state " + game.getState()
-                + (game.getSession() == null ? ", no session"
-                        : ", session " + game.getSession().generation()
-                                + ", farmer " + game.getSession().farmerId()
-                                + ", animals " + game.getSession().animalIds().size())
-                + ", farm copy " + (matchCopy == null ? "none"
-                        : "'" + matchCopy.getName() + "' (" + matchCopy.getPlayerCount() + " player(s))")
-                + ", lobby world '" + config.lobbyWorldName() + "'");
+        for (String line : registry.statusLines()) {
+            chat(playerRef, line);
+        }
+        chat(playerRef, "  lobby world '" + config.lobbyWorldName() + "'");
     }
 
     // Human words for what kind of world this is, for status and
@@ -161,6 +169,11 @@ public final class InstanceSpike {
     // setup should touch the template; a live copy must never be
     // edited as if it were the template.
     public void edit(PlayerRef playerRef, World world) {
+        String setupRefusal = registry.setupRefusal();
+        if (setupRefusal != null) {
+            chat(playerRef, setupRefusal);
+            return;
+        }
         String refusal = WorldIdentity.requireLobby(world, config, "Going to the template editor");
         if (refusal != null) {
             chat(playerRef, refusal + " Return first with /haywireinstance return.");
@@ -221,6 +234,11 @@ public final class InstanceSpike {
     // coordinates into every future match (Slice 1 generalises
     // this wrong-world refusal to all setup commands).
     public void setArrival(PlayerRef playerRef, World world, Runnable saveConfig) {
+        String setupRefusal = registry.setupRefusal();
+        if (setupRefusal != null) {
+            chat(playerRef, setupRefusal);
+            return;
+        }
         if (WorldIdentity.of(world, config) != WorldIdentity.Kind.TEMPLATE_EDIT) {
             chat(playerRef, "Haywire: setarrival only works in "
                     + WorldIdentity.describe(WorldIdentity.Kind.TEMPLATE_EDIT, config)
@@ -262,9 +280,16 @@ public final class InstanceSpike {
 
     private void startChecked(PlayerRef playerRef, World world, String playerId) {
         String template = templateName();
-        if (game.getState() != GameState.LOBBY) {
-            failStart(playerRef, playerId, "a match is running (" + game.getState()
-                    + ") — the spike only runs from the lobby so it can never disturb a match.");
+        String setupRefusal = registry.setupRefusal();
+        if (setupRefusal != null) {
+            failStart(playerRef, playerId, setupRefusal
+                    + " The spike only runs with no match sessions live, "
+                    + "so it can never disturb a match.");
+            return;
+        }
+        if (registry.isInMatch(playerId)) {
+            failStart(playerRef, playerId, "you are in a running match — "
+                    + "the spike cannot pull you out of it.");
             return;
         }
         World lobbyWorld = WorldBridge.resolveLobbyWorld(config, log);
@@ -508,7 +533,8 @@ public final class InstanceSpike {
             chat(playerRef, "Haywire: you are not in a farm copy or template edit world — nothing to return from.");
             return;
         }
-        if (copy == null && inLiveCopy && game.getState() != GameState.LOBBY) {
+        if (copy == null && inLiveCopy
+                && (registry.isInMatch(playerId) || registry.isProtectedWorld(world))) {
             chat(playerRef, "Haywire: a match is running in this farm copy — "
                     + "/haywireinstance return will not pull you out mid-match. "
                     + "Disconnect/reconnect rejoins; match end returns everyone.");
@@ -685,7 +711,10 @@ public final class InstanceSpike {
                 if (instance != null && !instance.isEditMode()
                         && template.equals(instance.getInstanceName())
                         && candidate.getPlayerCount() == 0
-                        && candidate != spikeWorld) {
+                        && candidate != spikeWorld
+                        && !registry.isProtectedWorld(candidate)) {
+                    // Scoped: never remove a concurrent match's
+                    // live (momentarily empty) farm copy.
                     InstancesPlugin.safeRemoveInstance(candidate);
                     log.accept("Haywire spike: marked partial copy '" + candidate.getName()
                             + "' for removal after failed spawn.");

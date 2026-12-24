@@ -15,6 +15,7 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.PenManager;
+import com.shatterpointstudio.haywire.world.MatchRegistry;
 import com.shatterpointstudio.haywire.world.SetupItems;
 import com.shatterpointstudio.haywire.world.WorldIdentity;
 
@@ -78,20 +79,60 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 // and execute() checks it again before doing anything.
 public class HaywirePenCommand extends AbstractPlayerCommand {
 
+    // How this command is written in usage and reply text:
+    // "/haywirepen" for the old top-level command, "/haywire pen"
+    // for the subcommand under /haywire (HaywireRootCommand).
+    // The name given to super(...) is the matching registered
+    // name ("haywirepen" or "pen").
+    private final String displayPrefix;
+
     private final HaywireGame game;
     private final GameConfigStore gameConfigFile;
+    // Concurrent matches: setup writes (gate/set/flip) lock
+    // while any match is live; testpen resolves the sender's /
+    // sole match. game is the lobby game (config reads).
+    // Null in old wiring.
+    private final MatchRegistry registry;
 
     private final RequiredArg<String> actionArg =
             withRequiredArg("action", "gate, set, where, flip or testpen", ArgTypes.STRING);
     private final DefaultArg<String> dummyArg =
             withDefaultArg("dummy", "dummy animal id to pen (for testpen)", ArgTypes.STRING, "", "");
 
-    public HaywirePenCommand(HaywireGame game, GameConfigStore gameConfigFile) {
-        // The command name is "haywirepen" and the second string
-        // is its description, shown in Hytale's help.
-        super("haywirepen", "Haywire setup: set the coop (pen) or show where it is, plus a test pen action (operator only).");
+    // name/displayPrefix let this same class run in two places:
+    // as the old top-level /haywirepen and as /haywire pen
+    // (HaywireRootCommand builds the second instance). Only the
+    // registered name and the wording of usage/replies differ.
+    public HaywirePenCommand(String name, String displayPrefix, HaywireGame game,
+                             GameConfigStore gameConfigFile, MatchRegistry registry) {
+        super(name, "Haywire setup: set the coop (pen) or show where it is, plus a test pen action (operator only).");
+        this.displayPrefix = displayPrefix;
         this.game = game;
         this.gameConfigFile = gameConfigFile;
+        this.registry = registry;
+    }
+
+    public HaywirePenCommand(String name, String displayPrefix, HaywireGame game, GameConfigStore gameConfigFile) {
+        this(name, displayPrefix, game, gameConfigFile, null);
+    }
+
+    public HaywirePenCommand(HaywireGame game, GameConfigStore gameConfigFile, MatchRegistry registry) {
+        this("haywirepen", "/haywirepen", game, gameConfigFile, registry);
+    }
+
+    // Old constructor: the original top-level /haywirepen command,
+    // kept so existing registration and tests do not change.
+    public HaywirePenCommand(HaywireGame game, GameConfigStore gameConfigFile) {
+        this("haywirepen", "/haywirepen", game, gameConfigFile);
+    }
+
+    private boolean refuseSetup(CommandContext context) {
+        String refusal = registry == null ? null : registry.setupRefusal();
+        if (refusal != null) {
+            CommandReplies.reply(context, refusal);
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -103,7 +144,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         // again here so the rule is explicit in our own code too.
         String permission = getPermission();
         if (permission != null && !context.sender().hasPermission(permission)) {
-            CommandReplies.reply(context, "Haywire: you do not have permission to use /haywirepen (operator only).");
+            CommandReplies.reply(context, "Haywire: you do not have permission to use " + displayPrefix + " (operator only).");
             return;
         }
 
@@ -117,19 +158,19 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
             case "set" -> setPen(context, playerRef, world);
             case "where" -> showPen(context, world);
             case "flip" -> flipPen(context, world);
-            case "testpen" -> testPen(context);
+            case "testpen" -> testPen(context, playerRef);
             default -> sendUsage(context);
         }
     }
 
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire coop (pen) — usage (stand where the coop should be, on open ground):");
-        CommandReplies.reply(context, "  /haywirepen gate  — get the DOUBLE pen gate in hand; stand outside the coop facing in, with two blocks of clear fence line, and place it (second panel auto-places to your right; placing sets the coop)");
-        CommandReplies.reply(context, "  /haywirepen set  — put the coop where you stand");
-        CommandReplies.reply(context, "  /haywirepen where  — show where the coop is now, and whether it is set");
-        CommandReplies.reply(context, "  /haywirepen flip  — swap which side of the placed gate is the coop interior (if penned animals end up on the wrong side)");
-        CommandReplies.reply(context, "  /haywirepen testpen  — pen one free dummy animal (TEST ONLY, during a match)");
-        CommandReplies.reply(context, "  /haywirepen testpen --dummy=<id>  — pen that dummy animal instead (see /haywiredummy list)");
+        CommandReplies.reply(context, "  " + displayPrefix + " gate  — get the DOUBLE pen gate in hand; stand outside the coop facing in, with two blocks of clear fence line, and place it (second panel auto-places to your right; placing sets the coop)");
+        CommandReplies.reply(context, "  " + displayPrefix + " set  — put the coop where you stand");
+        CommandReplies.reply(context, "  " + displayPrefix + " where  — show where the coop is now, and whether it is set");
+        CommandReplies.reply(context, "  " + displayPrefix + " flip  — swap which side of the placed gate is the coop interior (if penned animals end up on the wrong side)");
+        CommandReplies.reply(context, "  " + displayPrefix + " testpen  — pen one free dummy animal (TEST ONLY, during a match)");
+        CommandReplies.reply(context, "  " + displayPrefix + " testpen --dummy=<id>  — pen that dummy animal instead (see " + CommandReplies.siblingPrefix(displayPrefix, "dummy") + " list)");
         // Status-aware footer: the old static "until the coop
         // is set..." line read as a live failure even after
         // Alayna had placed the gate and got confirmation
@@ -137,7 +178,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         GameConfig config = game.getGameConfig();
         CommandReplies.reply(context, "Farm coop (template '" + config.farmTemplateName() + "'): "
                 + (config.templatePenSet ? "SET at " + formatPosition(config.templatePenX, config.templatePenY, config.templatePenZ)
-                        : "NOT SET — place the gate in the template editor (/haywireinstance edit)."));
+                        : "NOT SET — place the gate in the template editor (" + CommandReplies.siblingPrefix(displayPrefix, "instance") + " edit)."));
     }
 
     // Give the pen gate (Alayna, 2026-12-11: "make a command
@@ -148,14 +189,10 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
                           Store<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> store,
                           Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> ref,
                           World world) {
+        if (refuseSetup(context)) return;
         if (WorldIdentity.farmLayout(world, game.getGameConfig()) == WorldIdentity.Layout.NONE) {
             CommandReplies.reply(context, WorldIdentity.refusalForFarmSetup(
                     world, game.getGameConfig(), "Getting the pen gate"));
-            return;
-        }
-        if (game.getState() != GameState.LOBBY) {
-            CommandReplies.reply(context, "Haywire: the pen gate is setup only — "
-                    + "wait for the match to end, then place it in the template editor.");
             return;
         }
         String given = SetupItems.give(ref, store,
@@ -172,6 +209,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
     }
 
     private void setPen(CommandContext context, PlayerRef playerRef, World world) {
+        if (refuseSetup(context)) return;
         WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, game.getGameConfig());
         if (layout == WorldIdentity.Layout.NONE) {
             CommandReplies.reply(context, WorldIdentity.refusalForFarmSetup(
@@ -225,22 +263,22 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
                 + (config.templatePenSet ? " — SET" : " — NOT SET (the farmer can grab but cannot pen)")
                 + " (pen-arrival radius " + config.penRadius + " blocks, rescue aim range " + config.rescueRange + " blocks).");
         CommandReplies.reply(context, "  lobby state: " + game.getState()
-                + ". Set the coop with /haywirepen set, standing on open ground where the coop should be.");
+                + ". Set the coop with " + displayPrefix + " set, standing on open ground where the coop should be.");
         if (config.hasPenGateDirection()) {
             org.joml.Vector3d interior = config.penInteriorPosition(0);
             CommandReplies.reply(context, "  pen gate: " + (config.templatePenGateDouble
                     ? "DOUBLE gate" + (config.templatePenGateMirrored
                             ? " (mirrored panels, vanilla pairing)"
-                            : " (legacy identical panels — re-place with /haywirepen gate for the mirrored double gate)")
+                            : " (legacy identical panels — re-place with " + displayPrefix + " gate for the mirrored double gate)")
                             + ", panels (" + config.templatePenGatePanelAX + "," + config.templatePenGatePanelAY + "," + config.templatePenGatePanelAZ
                             + ") + (" + config.templatePenGatePanelBX + "," + config.templatePenGatePanelBY + "," + config.templatePenGatePanelBZ + ")"
-                    : "single gate (legacy — re-place with /haywirepen gate for the double gate)")
+                    : "single gate (legacy — re-place with " + displayPrefix + " gate for the double gate)")
                     + ", yaw " + config.templatePenGateYawDegrees
                     + " — penned animals sit inside at " + formatPosition(interior)
-                    + ", and the gate stays open (walk-through) on rescue until a new chicken is penned. Wrong side? /haywirepen flip.");
+                    + ", and the gate stays open (walk-through) on rescue until a new chicken is penned. Wrong side? " + displayPrefix + " flip.");
         } else if (config.templatePenSet) {
             CommandReplies.reply(context, "  pen gate: no placed gate known — penned animals go to the coop point "
-                    + "itself and no gate opens. Place one with /haywirepen gate in the lobby.");
+                    + "itself and no gate opens. Place one with " + displayPrefix + " gate in the lobby.");
         }
         CommandReplies.reply(context, "Haywire coop — TEMPLATE layout ('" + config.farmTemplateName()
                 + "' template): " + formatPosition(config.templatePenX, config.templatePenY, config.templatePenZ)
@@ -259,6 +297,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
     // would sit on the wrong side — this fixes it without
     // re-placing the gate.
     private void flipPen(CommandContext context, World world) {
+        if (refuseSetup(context)) return;
         GameConfig config = game.getGameConfig();
         WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, config);
         if (layout == WorldIdentity.Layout.NONE) {
@@ -269,7 +308,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         if (layout == WorldIdentity.Layout.TEMPLATE) {
             if (!config.templatePenHasGateBlock || config.templatePenInteriorSide == 0) {
                 CommandReplies.reply(context, "Haywire: no placed TEMPLATE pen gate to flip — "
-                        + "place one first with /haywirepen gate in the template edit world.");
+                        + "place one first with " + displayPrefix + " gate in the template edit world.");
                 return;
             }
             config.templatePenInteriorSide = -config.templatePenInteriorSide;
@@ -279,7 +318,7 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         }
         if (!config.templatePenHasGateBlock || config.templatePenInteriorSide == 0) {
             CommandReplies.reply(context, "Haywire: no placed pen gate to flip — "
-                    + "place one first with /haywirepen gate in the lobby.");
+                    + "place one first with " + displayPrefix + " gate in the lobby.");
             return;
         }
         config.templatePenInteriorSide = -config.templatePenInteriorSide;
@@ -289,15 +328,32 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
                 + (interior == null ? "the coop point" : formatPosition(interior)) + ", saved.");
     }
 
-    private void testPen(CommandContext context) {
-        if (!game.getGameConfig().isPenSet()) {
+    private void testPen(CommandContext context, PlayerRef playerRef) {
+        // Concurrent matches: testpen acts on ONE match — the
+        // sender's own, else the sole running match, else an
+        // ambiguous refusal naming every match. It must never
+        // pen a dummy in a farm the sender did not mean.
+        HaywireGame matchGame = game;
+        String matchLabel = "";
+        if (registry != null) {
+            MatchRegistry.Resolution resolution =
+                    registry.resolveMatchForCommand(playerRef.getUuid().toString());
+            if (!resolution.resolved()) {
+                CommandReplies.reply(context, resolution.error());
+                return;
+            }
+            matchGame = resolution.context().game();
+            matchLabel = " in match #" + resolution.context().id();
+        }
+        if (!matchGame.getGameConfig().isPenSet()) {
             CommandReplies.reply(context, "Haywire: the coop is not set yet — set it first with "
-                    + "/haywirepen set (standing where the coop should be). Without a coop there is "
+                    + displayPrefix + " set (standing where the coop should be). Without a coop there is "
                     + "nowhere to stand to rescue the penned dummy.");
             return;
         }
-        if (game.getState() != GameState.PLAYING) {
-            CommandReplies.reply(context, "Haywire: testpen only works during a match — "
+        if (matchGame.getState() != GameState.PLAYING) {
+            CommandReplies.reply(context, "Haywire: testpen only works during a match"
+                    + matchLabel + " (state " + matchGame.getState() + ") — "
                     + "start a match first (queue dummies and yourself), then run it.");
             return;
         }
@@ -308,16 +364,16 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
         String wanted = context.get(dummyArg);
         String target = null;
         if (wanted != null && !wanted.isBlank()) {
-            if (!game.isDummy(wanted) || !game.getAnimalIds().contains(wanted)) {
-                CommandReplies.reply(context, "Haywire: '" + wanted + "' is not a dummy animal in this match "
-                        + "(see /haywiredummy list for the ids).");
+            if (!matchGame.isDummy(wanted) || !matchGame.getAnimalIds().contains(wanted)) {
+                CommandReplies.reply(context, "Haywire: '" + wanted + "' is not a dummy animal in this match"
+                        + matchLabel + " (see " + CommandReplies.siblingPrefix(displayPrefix, "dummy") + " list for the ids).");
                 return;
             }
             target = wanted;
         } else {
-            for (String animalId : game.getAnimalIds()) {
-                if (game.isDummy(animalId)
-                        && game.getPenManager().stateOf(animalId) == PenManager.AnimalState.FREE) {
+            for (String animalId : matchGame.getAnimalIds()) {
+                if (matchGame.isDummy(animalId)
+                        && matchGame.getPenManager().stateOf(animalId) == PenManager.AnimalState.FREE) {
                     target = animalId;
                     break;
                 }
@@ -328,31 +384,32 @@ public class HaywirePenCommand extends AbstractPlayerCommand {
                 // instead of a mystery (2026-12-11: 4 chickens
                 // free-roaming, testpen said none free).
                 StringBuilder states = new StringBuilder();
-                for (String animalId : game.getAnimalIds()) {
+                for (String animalId : matchGame.getAnimalIds()) {
                     if (states.length() > 0) {
                         states.append(", ");
                     }
                     states.append(animalId).append("=")
-                            .append(game.isDummy(animalId) ? "dummy/" : "real/")
-                            .append(game.getPenManager().stateOf(animalId));
+                            .append(matchGame.isDummy(animalId) ? "dummy/" : "real/")
+                            .append(matchGame.getPenManager().stateOf(animalId));
                 }
-                CommandReplies.reply(context, "Haywire: no free dummy animal to pen — "
-                        + "match animals: [" + states + "]. Add dummy animals first "
-                        + "(/haywiredummy add --role=animal --count=3) in the lobby, "
+                CommandReplies.reply(context, "Haywire: no free dummy animal to pen"
+                        + matchLabel + " — match animals: [" + states + "]. Add dummy animals first "
+                        + "(" + CommandReplies.siblingPrefix(displayPrefix, "dummy") + " add --role=animal --count=3) in the lobby, "
                         + "or wait for a carried/penned dummy to be freed.");
                 return;
             }
         }
-        if (game.getPenManager().stateOf(target) != PenManager.AnimalState.FREE) {
+        if (matchGame.getPenManager().stateOf(target) != PenManager.AnimalState.FREE) {
             CommandReplies.reply(context, "Haywire: dummy '" + target + "' is not free right now "
                     + "(it is carried or already penned) — pick another one.");
             return;
         }
-        if (game.testPenAnimal(target)) {
-            CommandReplies.reply(context, "Haywire: dummy '" + target + "' was penned (TEST). "
-                    + game.getPenManager().pennedCount() + "/" + game.getPenManager().animalCount()
+        if (matchGame.testPenAnimal(target)) {
+            CommandReplies.reply(context, "Haywire: dummy '" + target + "' was penned (TEST)"
+                    + matchLabel + ". "
+                    + matchGame.getPenManager().pennedCount() + "/" + matchGame.getPenManager().animalCount()
                     + " animals penned. Now aim at the gate and hold F for "
-                    + game.getGameConfig().rescueHoldSeconds + " seconds to rescue them!");
+                    + matchGame.getGameConfig().rescueHoldSeconds + " seconds to rescue them!");
         } else {
             CommandReplies.reply(context, "Haywire: could not pen dummy '" + target + "' — try again.");
         }

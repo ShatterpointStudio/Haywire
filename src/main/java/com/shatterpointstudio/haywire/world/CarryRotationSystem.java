@@ -56,10 +56,13 @@ import java.util.Set;
 // behaviour, slight lag and all, never a broken plugin.
 public final class CarryRotationSystem extends EntityTickingSystem<EntityStore> {
 
-    private final WorldBridge worldBridge;
+    // Concurrent matches: the registry offers each mounted pair
+    // to every live match bridge; only the owning match's bridge
+    // recognises its own farmer+animal and syncs.
+    private final MatchRegistry registry;
 
-    public CarryRotationSystem(WorldBridge worldBridge) {
-        this.worldBridge = worldBridge;
+    public CarryRotationSystem(MatchRegistry registry) {
+        this.registry = registry;
     }
 
     // Only mounted entities: in practice the carried animal
@@ -87,7 +90,7 @@ public final class CarryRotationSystem extends EntityTickingSystem<EntityStore> 
                 return;
             }
             Ref<EntityStore> animalEntity = chunk.getReferenceTo(index);
-            worldBridge.ecsSyncCarryRotation(store, mounted.getMountedToEntity(), animalEntity);
+            registry.ecsSyncCarryRotation(store, mounted.getMountedToEntity(), animalEntity);
         } catch (RuntimeException ignored) {
             // Next tick tries again; rotation must never break
             // the world tick.

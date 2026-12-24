@@ -13,6 +13,13 @@
 # Default: 10
 timer_minutes: 10
 
+# How many matches can run at the same time (each in its own
+# farm copy). The queue pads reopen as soon as a match launches;
+# when this many matches are running, the next countdown waits
+# and queued players are told why. Live key: MaxConcurrentMatches
+# in match.json. Default: 5 (clamped 1-20)
+max_concurrent_matches: 5
+
 # How many animals are needed to start a game.
 # Default: 3
 min_animals: 3

@@ -75,9 +75,13 @@ public final class StationMarkers {
     private final Consumer<String> log;
     private int sectionFailuresLogged = 0;
 
-    // Stations of the current match, for mapping a sign block
-    // interaction back to its station (HaywireTaskInteraction).
-    private static volatile List<TaskManager.StationView> knownStations = List.of();
+    // Stations of THIS bridge's match, for mapping a sign block
+    // interaction back to its station (HaywireTaskInteraction,
+    // routed by MatchRegistry to the clicker's own match).
+    // Per-instance, never static: with concurrent matches a
+    // shared list would let one match's scramble/cleanup rewrite
+    // another match's sign mapping mid-game.
+    private volatile List<TaskManager.StationView> knownStations = List.of();
 
     // station slot -> temporary sign block we placed/adopted.
     private final Map<Integer, SignBlockPos> signs = new HashMap<>();
@@ -121,7 +125,7 @@ public final class StationMarkers {
 
     // Which station a sign block belongs to: nearest known
     // station to the block centre within 2 blocks, else -1.
-    public static int stationIndexNearBlock(int blockX, int blockY, int blockZ) {
+    public int stationIndexNearBlock(int blockX, int blockY, int blockZ) {
         double centreX = blockX + 0.5;
         double centreZ = blockZ + 0.5;
         int best = -1;

@@ -138,6 +138,80 @@ public class HaywireGame {
         this.matchListener = listener;
     }
 
+    // ---- CONCURRENT MATCHES (MatchRegistry) ----
+    // One HaywireGame is the permanent LOBBY game: it owns the
+    // shared queue and never leaves LOBBY. Every running match
+    // gets its OWN HaywireGame (a "match context"), created when
+    // the lobby countdown finishes and thrown away when the match
+    // ends. The two hooks below are how the registry plugs in
+    // without this class importing any world/registry code:
+    //
+    // LaunchHandler — set on the LOBBY game only. When its
+    // countdown finishes (tick or skip), launchMatch() runs
+    // INSTEAD of this game turning itself into the match: the
+    // registry assigns roles from the shared queue, builds a
+    // fresh match game + bridge + dummy spawner, and the queue
+    // reopens immediately for the next match.
+    public interface LaunchHandler {
+        void launchMatch();
+    }
+
+    // LifecycleHandler — set on each MATCH game only. The
+    // registry hears about the moments where ownership changes:
+    // the farm copy is ready (forget lobby pads/dummy bodies),
+    // preparation failed (requeue-or-unqueue the cohort into the
+    // SHARED queue, free the slot), and the match finished
+    // (free the slot and the players). A match game never touches
+    // the shared queue itself.
+    public interface LifecycleHandler {
+        default void onInstanceReady(HaywireGame game) { }
+        default void onPrepareFailed(HaywireGame game,
+                                     List<LobbyManager.LobbyEntry> pendingEntries,
+                                     boolean requeued, String reason,
+                                     List<String> realPlayerIds) { }
+        default void onMatchFinished(HaywireGame game) { }
+    }
+
+    private volatile LaunchHandler launchHandler = null;
+    private volatile LifecycleHandler lifecycleHandler = null;
+
+    // True for a per-match game created by MatchRegistry. Such a
+    // game has no lobby of its own (its private LobbyManager is
+    // never opened), never reopens a lobby when it ends, and
+    // reports its ending through the lifecycle handler instead.
+    private volatile boolean matchContext = false;
+
+    public void setLaunchHandler(LaunchHandler handler) {
+        this.launchHandler = handler;
+    }
+
+    public void setLifecycleHandler(LifecycleHandler handler) {
+        this.lifecycleHandler = handler;
+    }
+
+    public void markAsMatchContext() {
+        this.matchContext = true;
+    }
+
+    public boolean isMatchContext() {
+        return matchContext;
+    }
+
+    // Seed the consecutive-spawn-failure count. The registry owns
+    // the running total across match contexts (first failure
+    // requeues, second unqueues — MatchSession policy), so each
+    // fresh match game starts from the registry's number instead
+    // of forgetting a failure just because it is a new object.
+    public synchronized void setConsecutiveSpawnFailures(int failures) {
+        this.consecutiveSpawnFailures = Math.max(0, failures);
+    }
+
+    // The cohort waiting on farm-copy preparation (empty outside
+    // PREPARING). The registry reads it for ownership/status.
+    public synchronized List<LobbyManager.LobbyEntry> getPendingEntries() {
+        return List.copyOf(pendingEntries);
+    }
+
     // Seconds left in the current stage's timer. Only meaningful in
     // SCRAMBLE (the 15-second head start) and PLAYING (the match
     // timer). Set when the stage starts, counted down by tickOneSecond().
@@ -288,6 +362,12 @@ public class HaywireGame {
     // past the lobby (a match is running), this does nothing —
     // opening a second lobby on top of a running match would be a bug.
     public synchronized void startLobby() {
+        if (matchContext) {
+            // A per-match game must never open a lobby: the one
+            // shared queue lives on the permanent lobby game.
+            log.accept("HaywireGame: match-context game refused to open a lobby.");
+            return;
+        }
         if (state != GameState.LOBBY && state != GameState.ENDED) {
             log.accept("HaywireGame: cannot open the lobby while the match is in " + state + ".");
             return;
@@ -337,9 +417,18 @@ public class HaywireGame {
     public synchronized void tickOneSecond() {
         switch (state) {
             case LOBBY -> {
+                if (matchContext) {
+                    // Match games never rest in LOBBY (a failed
+                    // preparation ends them); nothing to tick.
+                    break;
+                }
                 LobbyManager.TickResult result = lobby.tickOneSecond();
                 if (result == LobbyManager.TickResult.COUNTDOWN_FINISHED) {
-                    beginPreparing();
+                    if (launchHandler != null) {
+                        launchHandler.launchMatch();
+                    } else {
+                        beginPreparing();
+                    }
                 }
             }
             case PREPARING -> {
@@ -437,17 +526,28 @@ public class HaywireGame {
     public synchronized SkipResult skipCurrentStage() {
         switch (state) {
             case LOBBY -> {
-                if (!lobby.isCountdownRunning()) {
+                if (matchContext || !lobby.isCountdownRunning()) {
                     return SkipResult.NOTHING_TO_SKIP;
                 }
                 // finishCountdownNow() fires the FINISHED event
                 // (the "match starting!" chat message) while the
                 // players are still queued, then startScramble()
                 // assigns roles and clears the queue — the same
-                // order as a natural countdown finish.
-                lobby.finishCountdownNow();
+                // order as a natural countdown finish. It refuses
+                // (false) while the countdown is HELD by the
+                // concurrent-match gate: skipping must never
+                // launch over the cap.
+                if (!lobby.finishCountdownNow()) {
+                    log.accept("HaywireGame: skip refused — the countdown is held "
+                            + "waiting for a free farm slot.");
+                    return SkipResult.NOTHING_TO_SKIP;
+                }
                 log.accept("HaywireGame: lobby countdown skipped by operator (TEST) — preparing the farm copy.");
-                beginPreparing();
+                if (launchHandler != null) {
+                    launchHandler.launchMatch();
+                } else {
+                    beginPreparing();
+                }
                 return SkipResult.SKIPPED_COUNTDOWN;
             }
             case PREPARING -> {
@@ -1050,6 +1150,28 @@ public class HaywireGame {
         dummyIds = List.of();
         consecutiveSpawnFailures = 0;
         taskManager.reset();
+        penManager.reset();
+        // The session is over either way: clearing it makes any
+        // late async farm-copy callback stale, so a copy that
+        // finishes spawning after a crash-end is discarded and
+        // removed instead of teleporting anyone.
+        session = null;
+        pendingEntries = List.of();
+        if (matchContext) {
+            // Concurrent matches: this game is thrown away now.
+            // The shared queue was never closed and may already
+            // hold the next match's players — touching it here
+            // (the old lobby.clear() + startLobby()) would wipe
+            // them. Just tell the registry the slot is free.
+            if (lifecycleHandler != null) {
+                try {
+                    lifecycleHandler.onMatchFinished(this);
+                } catch (RuntimeException error) {
+                    log.accept("HaywireGame: match-finished lifecycle hook failed: " + error);
+                }
+            }
+            return;
+        }
         lobby.clear();
         startLobby();
     }
@@ -1059,9 +1181,29 @@ public class HaywireGame {
     // Nobody teleports until instanceReady() — a spawn failure
     // requeues once, then unqueues (MatchSession policy).
     private void beginPreparing() {
+        // Single-game path (no registry — harness): this game
+        // turns itself into the match and closes its lobby until
+        // the match ends, exactly as before concurrent matches.
         lobby.setOpen(false);
-        pendingEntries = lobby.queuedEntries();
+        List<LobbyManager.LobbyEntry> pending = lobby.queuedEntries();
         LobbyManager.RoleAssignment assignment = lobby.assignRoles();
+        beginAssignedMatch(pending, assignment, nextGeneration++);
+    }
+
+    // Concurrent-match entry point: MatchRegistry assigned roles
+    // from the SHARED lobby queue and built this fresh match
+    // game for the cohort. Snapshot the layout and ask the world
+    // side (this match's own WorldBridge) to spawn a fresh farm
+    // copy. Nobody teleports until instanceReady() — a spawn
+    // failure requeues once, then unqueues (MatchSession policy,
+    // applied by the registry into the shared queue). The
+    // generation is the registry's, unique across all matches,
+    // so logs and stale-callback guards can never confuse two
+    // matches' copies.
+    public synchronized void beginAssignedMatch(List<LobbyManager.LobbyEntry> pending,
+                                                LobbyManager.RoleAssignment assignment,
+                                                long generation) {
+        pendingEntries = pending == null ? List.of() : List.copyOf(pending);
         farmerId = assignment.farmerId();
         animalIds = assignment.animalIds();
         testMatch = assignment.isTestMatch();
@@ -1071,7 +1213,7 @@ public class HaywireGame {
                 gameConfig.definedTemplateTaskStationCount(),
                 gameConfig.taskStationsForAnimalCount(animalIds.size()),
                 gameConfig.isPenSet(), gameConfig.lobbyReturnSpawnSet, gameConfig.definedExitGateCount());
-        session = new MatchSession(nextGeneration++, farmerId, animalIds, dummyIds, testMatch, layout);
+        session = new MatchSession(generation, farmerId, animalIds, dummyIds, testMatch, layout);
         state = GameState.PREPARING;
         preparingSeconds = 0;
         log.accept("HaywireGame: preparing match session " + session.generation()
@@ -1101,6 +1243,13 @@ public class HaywireGame {
             return;
         }
         consecutiveSpawnFailures = 0;
+        if (lifecycleHandler != null) {
+            try {
+                lifecycleHandler.onInstanceReady(this);
+            } catch (RuntimeException error) {
+                log.accept("HaywireGame: instance-ready lifecycle hook failed: " + error);
+            }
+        }
         startScramble();
     }
 
@@ -1124,15 +1273,41 @@ public class HaywireGame {
         animalIds = List.of();
         testMatch = false;
         dummyIds = List.of();
+        List<LobbyManager.LobbyEntry> pending = pendingEntries;
+        pendingEntries = List.of();
+        if (matchContext) {
+            // This match game ends here. The cohort goes back
+            // into the SHARED queue (or not) through the
+            // registry — never through this game's private,
+            // never-opened lobby. Chat first (the bridge explains
+            // the failure), then the lifecycle hook restores the
+            // queue, so a restarted countdown's STARTED message
+            // lands after the explanation, not before it.
+            state = GameState.ENDED;
+            if (matchListener != null) {
+                try {
+                    matchListener.onPrepareFailed(reason, requeue, realIds);
+                } catch (RuntimeException error) {
+                    log.accept("HaywireGame: prepare-failed hook failed: " + error);
+                }
+            }
+            if (lifecycleHandler != null) {
+                try {
+                    lifecycleHandler.onPrepareFailed(this, pending, requeue, reason, realIds);
+                } catch (RuntimeException error) {
+                    log.accept("HaywireGame: prepare-failed lifecycle hook failed: " + error);
+                }
+            }
+            return;
+        }
         state = GameState.LOBBY;
         if (requeue) {
-            lobby.restoreQueue(pendingEntries);
+            lobby.restoreQueue(pending);
         } else {
             lobby.clear();
             lobby.setOpen(true);
             consecutiveSpawnFailures = 0;
         }
-        pendingEntries = List.of();
         if (matchListener != null) {
             try {
                 matchListener.onPrepareFailed(reason, requeue, realIds);

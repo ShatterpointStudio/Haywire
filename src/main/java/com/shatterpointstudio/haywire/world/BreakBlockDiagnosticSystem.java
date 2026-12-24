@@ -13,7 +13,6 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.AimMath;
 import com.shatterpointstudio.haywire.game.GameState;
-import com.shatterpointstudio.haywire.game.HaywireGame;
 import org.joml.Vector3d;
 import org.joml.Vector3i;
 
@@ -56,13 +55,16 @@ public final class BreakBlockDiagnosticSystem
     private static final int MAX_LOGGED = 30;
     private static final double NEAR_PAD_BLOCKS = 12.0;
 
-    private final HaywireGame game;
+    // Concurrent matches: guards apply only to a player inside
+    // their OWN match; lobby/setup edits are untouched even
+    // while matches run elsewhere.
+    private final MatchRegistry registry;
     private final Consumer<String> log;
     private int logged;
 
-    public BreakBlockDiagnosticSystem(HaywireGame game, Consumer<String> log) {
+    public BreakBlockDiagnosticSystem(MatchRegistry registry, Consumer<String> log) {
         super(BreakBlockEvent.class);
-        this.game = game;
+        this.registry = registry;
         this.log = log;
     }
 
@@ -82,9 +84,12 @@ public final class BreakBlockDiagnosticSystem
             if (target == null || player == null) {
                 return;
             }
-            GameConfig config = game.getGameConfig();
-            GameState state = game.getState();
-            boolean inMatch = state == GameState.SCRAMBLE || state == GameState.PLAYING;
+            GameConfig config = registry.config();
+            MatchRegistry.MatchContext context =
+                    registry.contextForPlayer(player.getUuid().toString());
+            GameState state = context == null ? GameState.LOBBY : context.game().getState();
+            boolean inMatch = context != null
+                    && (state == GameState.SCRAMBLE || state == GameState.PLAYING);
             TransformComponent transform = chunk.getComponent(index,
                     TransformComponent.getComponentType());
             HeadRotation head = chunk.getComponent(index, HeadRotation.getComponentType());
@@ -99,7 +104,7 @@ public final class BreakBlockDiagnosticSystem
             // does not reach it. Setup in the lobby/template
             // is untouched (not in a match, not escaped).
             boolean escapedGhost = inMatch
-                    && game.getPenManager().isEscaped(player.getUuid().toString());
+                    && context.game().getPenManager().isEscaped(player.getUuid().toString());
             if (escapedGhost) {
                 event.setCancelled(true);
             }
@@ -119,8 +124,8 @@ public final class BreakBlockDiagnosticSystem
             logged++;
             Vector3d look = head == null ? null : head.getDirection();
             String playerId = player.getUuid().toString();
-            String role = playerId.equals(game.getFarmerId())
-                    ? "farmer" : (game.getAnimalIds().contains(playerId)
+            String role = context != null && playerId.equals(context.game().getFarmerId())
+                    ? "farmer" : (context != null && context.game().getAnimalIds().contains(playerId)
                     ? "animal" : "not-in-match");
             log.accept("Haywire block-break diagnostic #" + logged + ": "
                     + player.getUsername() + " (" + role + ") broke '"

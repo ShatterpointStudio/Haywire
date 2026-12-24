@@ -15,6 +15,42 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: concurrent matches + commands + Haywire Wheat (2026-12-23)
+
+Pull, `mvn package`, replace jar, restart. Boot check first
+(no asset validation failure — Haywire Wheat is a new asset).
+
+**Two concurrent dummy matches (solo):** queue match 1 with
+yourself as farmer:
+```
+/haywire dummy add --role=animal --count=3
+```
+Farmer pad, then:
+```
+/haywire skip
+```
+Once in the farm, return to lobby is NOT needed: from the
+match, queue match 2 dummies (console or chat):
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=3
+```
+That cohort queues on the pads and its countdown runs while
+match 1 plays; skip it with `/haywire skip` (it should skip
+the lobby countdown, not your match). Expect a second farm
+copy with wandering dummy chickens, match 1 unaffected:
+grab/carry/pen in match 1, chat stays in your match, end
+match 1 with `/haywire skip` twice (timer, then recap) and
+confirm match 2 keeps running. Old forms (`/haywiredummy`,
+`/haywireskip`) still work. `/haywire` alone lists areas.
+
+**Haywire Wheat:** creative library, Haywire > Decoration >
+Haywire Wheat. Place beside burnt wheat on grass, dirt,
+stone, planks, slab top: placement should match burnt wheat,
+look should match mature wheat. F on it: no harvest. Break
+support underneath: no drop. Place in template, run a match,
+confirm it persists and cannot be harvested in-match.
+
 ## Retest: Hytale 0.8.3 (2026-12-23)
 
 Hytale updated to 0.8.3. The 0.8.3 Server JAR is

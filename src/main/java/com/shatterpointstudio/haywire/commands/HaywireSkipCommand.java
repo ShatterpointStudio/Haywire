@@ -3,6 +3,7 @@ package com.shatterpointstudio.haywire.commands;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.basecommands.CommandBase;
 import com.shatterpointstudio.haywire.game.HaywireGame;
+import com.shatterpointstudio.haywire.world.MatchRegistry;
 
 // HaywireSkipCommand — the operator-only TEST command for skipping time.
 // ========================================================================
@@ -73,15 +74,45 @@ import com.shatterpointstudio.haywire.game.HaywireGame;
 // used by a player mid-match to change anything.
 public class HaywireSkipCommand extends CommandBase {
 
+    // How this command is written in usage and reply text:
+    // "/haywireskip" for the old top-level command, "/haywire skip"
+    // for the subcommand under /haywire (HaywireRootCommand).
+    // The name given to super(...) is the matching registered
+    // name ("haywireskip" or "skip").
+    private final String displayPrefix;
+
     private final HaywireGame game;
 
-    public HaywireSkipCommand(HaywireGame game) {
-        // The command name is "haywireskip" and the second string
-        // is its description, shown in Hytale's help. It says TEST
-        // right in the description, so nobody mistakes it for a
-        // gameplay command.
-        super("haywireskip", "Haywire TEST: skip the current timed stage — countdown, scramble, or match timer (operator only).");
+    // Concurrent matches: skip resolves through the registry
+    // (sender's match, else lobby countdown, else sole match,
+    // else an ambiguous refusal naming every match). game is
+    // the lobby game. Null in old wiring.
+    private final MatchRegistry registry;
+
+    // name/displayPrefix let this same class run in two places:
+    // as the old top-level /haywireskip and as /haywire skip
+    // (HaywireRootCommand builds the second instance). Only the
+    // registered name and the wording of usage/replies differ.
+    public HaywireSkipCommand(String name, String displayPrefix, HaywireGame game,
+                              MatchRegistry registry) {
+        super(name, "Haywire TEST: skip the current timed stage — countdown, scramble, or match timer (operator only).");
+        this.displayPrefix = displayPrefix;
         this.game = game;
+        this.registry = registry;
+    }
+
+    public HaywireSkipCommand(String name, String displayPrefix, HaywireGame game) {
+        this(name, displayPrefix, game, null);
+    }
+
+    public HaywireSkipCommand(HaywireGame game, MatchRegistry registry) {
+        this("haywireskip", "/haywireskip", game, registry);
+    }
+
+    // Old constructor: the original top-level /haywireskip command,
+    // kept so existing registration and tests do not change.
+    public HaywireSkipCommand(HaywireGame game) {
+        this("haywireskip", "/haywireskip", game);
     }
 
     @Override
@@ -94,28 +125,52 @@ public class HaywireSkipCommand extends CommandBase {
         String permission = getPermission();
         if (permission != null && context.isPlayer()
                 && !context.sender().hasPermission(permission)) {
-            CommandReplies.reply(context, "Haywire: you do not have permission to use /haywireskip (operator only, test only).");
+            CommandReplies.reply(context, "Haywire: you do not have permission to use " + displayPrefix + " (operator only, test only).");
             return;
+        }
+
+        // Concurrent matches: resolve WHICH timed stage this
+        // skip means — the sender's own match first, then a
+        // running lobby countdown, then the sole running match.
+        // A held countdown or several matches with the sender in
+        // none of them refuses with every match named, so a skip
+        // can never silently hit the wrong farm. Console senders
+        // have no match of their own (senderId null).
+        HaywireGame target = game;
+        String targetLabel = "";
+        if (registry != null) {
+            String senderId = context.isPlayer()
+                    ? context.sender().getUuid().toString() : null;
+            MatchRegistry.Resolution resolution = registry.resolveSkipTarget(senderId);
+            if (!resolution.resolved()) {
+                CommandReplies.reply(context, resolution.error());
+                return;
+            }
+            if (resolution.context() != null) {
+                target = resolution.context().game();
+                targetLabel = " in match #" + resolution.context().id();
+            }
+            // lobbyCountdown: target stays the lobby game.
         }
 
         // The game does the skipping and says what it skipped.
         // The reply tells the operator exactly which stage moved,
         // so a skip is never silent — and if there was nothing to
         // skip, that is said too, instead of pretending it worked.
-        HaywireGame.SkipResult result = game.skipCurrentStage();
+        HaywireGame.SkipResult result = target.skipCurrentStage();
         switch (result) {
             case SKIPPED_COUNTDOWN -> CommandReplies.reply(context,
                     "Haywire: skipped the lobby countdown (TEST) — the match is starting now.");
             case SKIPPED_SCRAMBLE -> CommandReplies.reply(context,
-                    "Haywire: skipped the scramble (TEST) — the farmer is released, the match timer is running.");
+                    "Haywire: skipped the scramble" + targetLabel + " (TEST) — the farmer is released, the match timer is running.");
             case SKIPPED_TIMER -> CommandReplies.reply(context,
-                    "Haywire: skipped the match timer (TEST) — end screen recap is showing. F skips it after a few seconds, or /haywireskip again to return everyone.");
+                    "Haywire: skipped the match timer" + targetLabel + " (TEST) — end screen recap is showing. F skips it after a few seconds, or " + displayPrefix + " again to return everyone.");
             case SKIPPED_END_SCREEN -> CommandReplies.reply(context,
-                    "Haywire: skipped the end screen (TEST) — everyone returns to the lobby.");
+                    "Haywire: skipped the end screen" + targetLabel + " (TEST) — everyone returns to the lobby.");
             case NOTHING_TO_SKIP -> CommandReplies.reply(context,
-                    "Haywire: nothing to skip right now (state " + game.getState()
-                            + (game.getLobby().isCountdownRunning()
-                                    ? ", countdown " + game.getLobby().countdownSecondsRemaining() + "s"
+                    "Haywire: nothing to skip right now" + targetLabel + " (state " + target.getState()
+                            + (target.getLobby().isCountdownRunning()
+                                    ? ", countdown " + target.getLobby().countdownSecondsRemaining() + "s"
                                     : ", no countdown running")
                             + "). Queue enough players to start a countdown, or start a match first.");
         }

@@ -154,3 +154,5 @@ the `.yml` file for each topic. Summary table:
   `Haywire_Farmer_Speed.json` (1.15) = `farmer.json` `Speed`;
   `Haywire_Carry_Slow.json` (0.75) = `CarrySpeedMultiplier`;
   `Haywire_Struggle_Slow.json` (0.8) has no config entry yet.
+
+| `MaxConcurrentMatches` | 5 | Matches running at once (match.json, clamped 1-20). Queue pads reopen after launch; at cap the next countdown waits. |

@@ -351,6 +351,94 @@ public final class WorldBridge implements MatchListener {
         this.ecsRotationActive = active;
     }
 
+    // CONCURRENT MATCHES ownership guards, supplied by
+    // MatchRegistry. ownedElsewhere: this player belongs to a
+    // DIFFERENT match (for the lobby bridge: to any match), so
+    // this bridge must never queue them, clear their stale
+    // freecam/clicks, or otherwise touch them. protectedWorld:
+    // this world is another match's (or the spike's) live farm
+    // copy, so partial-copy cleanup must never remove it.
+    // Defaults (no registry — harness) touch nobody / protect
+    // nothing beyond this bridge's own copy, as before.
+    private volatile java.util.function.Predicate<String> ownedElsewhere = id -> false;
+    private volatile java.util.function.Predicate<World> protectedWorld = world -> false;
+
+    public void setOwnedElsewhereGuard(java.util.function.Predicate<String> guard) {
+        this.ownedElsewhere = guard == null ? id -> false : guard;
+    }
+
+    public void setProtectedWorldGuard(java.util.function.Predicate<World> guard) {
+        this.protectedWorld = guard == null ? world -> false : guard;
+    }
+
+    public HaywireGame game() {
+        return game;
+    }
+
+    public DummySpawner dummySpawner() {
+        return dummySpawner;
+    }
+
+    // Forget these players' pad entries (lobby bridge, called by
+    // the registry when their farm copy is ready and they are
+    // about to teleport in). Without this, returning players
+    // would look like they "stepped off the pad" and get a
+    // spurious left-the-queue message. During PREPARING the
+    // entries stay, so a spawn failure requeues them exactly
+    // where they stand with no pad churn.
+    public void forgetPadEntries(java.util.Collection<String> playerIds) {
+        if (playerIds != null) {
+            playerIds.forEach(lastPad::remove);
+        }
+    }
+
+    // Forget the once-per-lobby-session stale click/freecam
+    // checks for these players (lobby bridge, called when their
+    // match finishes). Their next appearance on the pads then
+    // re-runs the stale sweeps, so a farmer-click override or
+    // escaped-ghost type that survived a crash/offline match end
+    // is cleared on return — every match, not just the first.
+    public void forgetStaleChecks(java.util.Collection<String> playerIds) {
+        if (playerIds != null) {
+            playerIds.forEach(staleClicksChecked::remove);
+            playerIds.forEach(staleFreecamChecked::remove);
+        }
+    }
+
+    // Send one chat line to each online real player in the list
+    // (registry messages: match-cap held queue, overflow, ...).
+    public void messagePlayers(java.util.Collection<String> playerIds, String text) {
+        if (playerIds == null) return;
+        for (String playerId : playerIds) {
+            PlayerRef ref = playerRefOf(playerId);
+            if (ref != null) {
+                sendChat(ref, text);
+            }
+        }
+    }
+
+    // Which of THIS match's stations a sign block belongs to
+    // (-1 = none). Per-bridge StationMarkers, never shared.
+    public int stationIndexNearBlock(int blockX, int blockY, int blockZ) {
+        return stationMarkers.stationIndexNearBlock(blockX, blockY, blockZ);
+    }
+
+    // Task-sign Use routed by block position (see
+    // HaywireTaskInteraction): resolve against this match's own
+    // stations, then the existing press path. No target block
+    // keeps the old -1 fallback (working station decides).
+    public void pressFromStationUseAtBlock(UUID playerId, boolean hasTargetBlock,
+                                           int blockX, int blockY, int blockZ) {
+        pressFromStationUse(playerId, hasTargetBlock
+                ? stationIndexNearBlock(blockX, blockY, blockZ) : -1);
+    }
+
+    public void activateFromStationRightClickAtBlock(UUID playerId, boolean hasTargetBlock,
+                                                     int blockX, int blockY, int blockZ) {
+        activateFromStationRightClick(playerId, hasTargetBlock
+                ? stationIndexNearBlock(blockX, blockY, blockZ) : -1);
+    }
+
     // Task-press dedupe: F is both vanilla Use (on a sign)
     // and the Haywire_Press input action, so one physical
     // press can arrive twice. A second task press from the
@@ -888,7 +976,14 @@ public final class WorldBridge implements MatchListener {
                 InstanceWorldConfig instance = InstanceWorldConfig.get(candidate.getWorldConfig());
                 if (instance != null && !instance.isEditMode()
                         && template.equals(instance.getInstanceName())
-                        && candidate.getPlayerCount() == 0 && candidate != sessionWorld) {
+                        && candidate.getPlayerCount() == 0 && candidate != sessionWorld
+                        && !protectedWorld.test(candidate)) {
+                    // Scoped cleanup: a live copy belonging to
+                    // another concurrent match (or the spike) is
+                    // empty only because its players have not
+                    // teleported in yet / just left — removing it
+                    // here would kill that match. Only unowned
+                    // partial copies are marked.
                     InstancesPlugin.safeRemoveInstance(candidate);
                     log.accept("Haywire: marked partial farm copy '" + candidate.getName() + "' for removal.");
                 }
@@ -1089,6 +1184,14 @@ public final class WorldBridge implements MatchListener {
             }
             String playerId = playerRef.getUuid().toString();
             seenOnline.add(playerId);
+            if (ownedElsewhere.test(playerId)) {
+                // In a running match (or preparing for one): pads
+                // must never queue/unqueue them, and the stale
+                // click/freecam sweeps below must never strip a
+                // live match's state. Their own match bridge
+                // owns them until it returns them to the lobby.
+                continue;
+            }
             // A farmer-click override must never leak into the
             // lobby: it replaces Primary (block breaking), so a
             // stale one left by a crash/relog would stop normal
@@ -1168,9 +1271,22 @@ public final class WorldBridge implements MatchListener {
         // They are not online any more, so leave them from the queue
         // and forget their pad, or their seat would stay taken.
         for (String playerId : new HashSet<>(lastPad.keySet())) {
-            if (!seenOnline.contains(playerId)) {
+            if (!seenOnline.contains(playerId) && !ownedElsewhere.test(playerId)) {
                 game.getLobby().leave(playerId);
                 lastPad.remove(playerId);
+            }
+        }
+        // Same sweep by queue entry, not just pad memory: a
+        // cohort requeued after a farm-copy spawn failure can
+        // hold queue seats for players who disconnected while
+        // preparing (their pad entry is already gone). An
+        // offline real player's seat frees exactly as if they
+        // had logged out standing on the pad. Dummies exempt.
+        for (LobbyManager.LobbyEntry entry : game.getLobby().queuedEntries()) {
+            if (!entry.isDummy() && !seenOnline.contains(entry.playerId())
+                    && !ownedElsewhere.test(entry.playerId())) {
+                game.getLobby().leave(entry.playerId());
+                lastPad.remove(entry.playerId());
             }
         }
     }
@@ -5986,6 +6102,9 @@ public final class WorldBridge implements MatchListener {
             return;
         }
         String playerId = playerRef.getUuid().toString();
+        if (ownedElsewhere.test(playerId)) {
+            return; // another match's live ghost — never stale to us
+        }
         if (freecamTracker.isInFreecam(playerId)
                 && game.getState() == GameState.PLAYING
                 && game.getPenManager().isEscaped(playerId)) {

@@ -20,8 +20,6 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.shatterpointstudio.haywire.config.GameConfig;
-import com.shatterpointstudio.haywire.game.GameState;
-import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.TaskManager;
 import org.joml.Vector3i;
 
@@ -53,14 +51,17 @@ import java.util.function.Consumer;
 // never registers anything, and never sends a message.
 public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, PlaceBlockEvent> {
 
-    private final HaywireGame game;
+    // Concurrent matches: setup placement is refused while ANY
+    // match session is live (registry gate), not just while one
+    // particular game is out of LOBBY.
+    private final MatchRegistry registry;
     private final GameConfigStore gameConfigFile;
     private final Consumer<String> log;
 
-    public SetupPlacementSystem(HaywireGame game, GameConfigStore gameConfigFile,
+    public SetupPlacementSystem(MatchRegistry registry, GameConfigStore gameConfigFile,
                                 Consumer<String> log) {
         super(PlaceBlockEvent.class);
-        this.game = game;
+        this.registry = registry;
         this.gameConfigFile = gameConfigFile;
         this.log = log;
     }
@@ -93,16 +94,16 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
             if (target == null) {
                 return;
             }
-            if (game.getState() != GameState.LOBBY) {
+            String setupRefusal = registry.setupRefusal();
+            if (setupRefusal != null) {
                 event.setCancelled(true);
-                tell(player, "Haywire: setup pieces can only be placed while no match is running — "
-                        + "that placement was refused.");
+                tell(player, setupRefusal);
                 return;
             }
             // Slice 1 layout routing: lobby writes the LEGACY
             // layout, template edit writes the TEMPLATE layout,
             // a live copy / other world registers NOTHING.
-            GameConfig config = game.getGameConfig();
+            GameConfig config = registry.config();
             WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, config);
             if (layout == WorldIdentity.Layout.NONE) {
                 event.setCancelled(true);

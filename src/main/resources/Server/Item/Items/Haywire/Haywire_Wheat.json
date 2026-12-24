@@ -1,0 +1,38 @@
+{
+  "$Comment": "Haywire Wheat: decorative, fully grown wheat for dressing the farm (template editor / lobby building). Parent Plant_Crop_Wheat_StageFinal gives the final-stage wheat look; everything that would make it a crop is switched off below — Farming null (it never grows or needs soil care), no Use interaction and no interaction hint (looking at it prompts nothing), and Gathering Breaking Unbreakable with Harvest/Soft/Physics null (it cannot be harvested, broken for drops, or knocked loose). Support Down Full+Branch Required means it still needs a solid or branch face underneath, like the crop it copies, so it cannot float. Categories puts it in the creative library under Haywire > Decoration (see Server/Item/Category/CreativeLibrary/Haywire.json) so it can be found and placed while building.",
+  "Parent": "Plant_Crop_Wheat_StageFinal",
+  "TranslationProperties": {
+    "Name": "server.items.Haywire_Wheat.name",
+    "Description": "server.items.Haywire_Wheat.description"
+  },
+  "Categories": [
+    "Haywire.Decoration"
+  ],
+  "BlockType": {
+    "InteractionHint": "server.haywire.hint.none",
+    "Interactions": {
+      "Use": null
+    },
+    "Farming": null,
+    "Support": {
+      "Down": [
+        {
+          "FaceType": "Full",
+          "Support": "Required"
+        },
+        {
+          "FaceType": "Branch",
+          "Support": "Required"
+        }
+      ]
+    },
+    "Gathering": {
+      "Breaking": {
+        "GatherType": "Unbreakable"
+      },
+      "Harvest": null,
+      "Soft": null,
+      "Physics": null
+    }
+  }
+}

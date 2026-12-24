@@ -51,6 +51,20 @@ public final class CommandReplies {
         // No instances — this class is just one static helper.
     }
 
+    // How to write a DIFFERENT Haywire command in a reply, matching
+    // the form the sender just used. Every command now exists in
+    // two forms: the old top-level one (/haywirepen, which points
+    // at /haywireinstance) and the subcommand under /haywire
+    // (/haywire pen, which points at /haywire instance). Given the
+    // current command's display prefix and the other command's
+    // area ("instance", "dummy", ...), this returns the matching
+    // form, so a usage line never mixes the two spellings.
+    public static String siblingPrefix(String displayPrefix, String area) {
+        return displayPrefix.startsWith("/haywire ")
+                ? "/haywire " + area
+                : "/haywire" + area;
+    }
+
     // Send one reply line to whoever ran the command.
     public static void reply(CommandContext context, String text) {
         if (context.isPlayer()) {

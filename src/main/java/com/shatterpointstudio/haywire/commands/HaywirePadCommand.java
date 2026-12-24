@@ -14,6 +14,7 @@ import com.hypixel.hytale.component.Store;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.RolePreference;
+import com.shatterpointstudio.haywire.world.MatchRegistry;
 import com.shatterpointstudio.haywire.world.WorldBridge;
 import com.shatterpointstudio.haywire.world.WorldIdentity;
 
@@ -69,20 +70,61 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 // beat, and a pad position is not worth that.
 public class HaywirePadCommand extends AbstractPlayerCommand {
 
+    // How this command is written in usage and reply text:
+    // "/haywirepad" for the old top-level command, "/haywire pad"
+    // for the subcommand under /haywire (HaywireRootCommand).
+    // The name given to super(...) is the matching registered
+    // name ("haywirepad" or "pad").
+    private final String displayPrefix;
+
     private final HaywireGame game;
     private final GameConfigStore gameConfigFile;
+    // Concurrent matches: setup writes are locked while any
+    // match is live (registry.setupRefusal). Null in old wiring.
+    private final MatchRegistry registry;
 
     private final RequiredArg<String> actionArg =
             withRequiredArg("action", "set or where", ArgTypes.STRING);
     private final DefaultArg<String> roleArg =
             withDefaultArg("role", "animal or farmer (for set)", ArgTypes.STRING, "animal", "animal");
 
-    public HaywirePadCommand(HaywireGame game, GameConfigStore gameConfigFile) {
-        // The command name is "haywirepad" and the second string
-        // is its description, shown in Hytale's help.
-        super("haywirepad", "Haywire setup: set the lobby pad positions or show where they are (operator only).");
+    // name/displayPrefix let this same class run in two places:
+    // as the old top-level /haywirepad and as /haywire pad
+    // (HaywireRootCommand builds the second instance). Only the
+    // registered name and the wording of usage/replies differ.
+    public HaywirePadCommand(String name, String displayPrefix, HaywireGame game,
+                             GameConfigStore gameConfigFile, MatchRegistry registry) {
+        super(name, "Haywire setup: set the lobby pad positions or show where they are (operator only).");
+        this.displayPrefix = displayPrefix;
         this.game = game;
         this.gameConfigFile = gameConfigFile;
+        this.registry = registry;
+    }
+
+    public HaywirePadCommand(String name, String displayPrefix, HaywireGame game, GameConfigStore gameConfigFile) {
+        this(name, displayPrefix, game, gameConfigFile, null);
+    }
+
+    public HaywirePadCommand(HaywireGame game, GameConfigStore gameConfigFile, MatchRegistry registry) {
+        this("haywirepad", "/haywirepad", game, gameConfigFile, registry);
+    }
+
+    // Old constructor: the original top-level /haywirepad command,
+    // kept so existing registration and tests do not change.
+    public HaywirePadCommand(HaywireGame game, GameConfigStore gameConfigFile) {
+        this("haywirepad", "/haywirepad", game, gameConfigFile);
+    }
+
+    // Setup lock: refuse (and say which matches are running)
+    // while any match session is live. Looking (where) is
+    // never gated.
+    private boolean refuseSetup(CommandContext context) {
+        String refusal = registry == null ? null : registry.setupRefusal();
+        if (refusal != null) {
+            CommandReplies.reply(context, refusal);
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -94,7 +136,7 @@ public class HaywirePadCommand extends AbstractPlayerCommand {
         // again here so the rule is explicit in our own code too.
         String permission = getPermission();
         if (permission != null && !context.sender().hasPermission(permission)) {
-            CommandReplies.reply(context, "Haywire: you do not have permission to use /haywirepad (operator only).");
+            CommandReplies.reply(context, "Haywire: you do not have permission to use " + displayPrefix + " (operator only).");
             return;
         }
 
@@ -112,13 +154,14 @@ public class HaywirePadCommand extends AbstractPlayerCommand {
 
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire pads — usage (stand where the pad should be):");
-        CommandReplies.reply(context, "  /haywirepad set --role=animal  — put the animal pad where you stand");
-        CommandReplies.reply(context, "  /haywirepad set --role=farmer  — put the farmer pad where you stand");
-        CommandReplies.reply(context, "  /haywirepad where  — show where the pads are now");
+        CommandReplies.reply(context, "  " + displayPrefix + " set --role=animal  — put the animal pad where you stand");
+        CommandReplies.reply(context, "  " + displayPrefix + " set --role=farmer  — put the farmer pad where you stand");
+        CommandReplies.reply(context, "  " + displayPrefix + " where  — show where the pads are now");
         CommandReplies.reply(context, "Pads are setup only — players queue by standing on them, never by command.");
     }
 
     private void setPad(CommandContext context, PlayerRef playerRef, World world) {
+        if (refuseSetup(context)) return;
         // Slice 1 wrong-world guard: pads live in the lobby.
         // Refuse elsewhere instead of redefining the lobby
         // world from wherever the operator stands.
@@ -170,7 +213,7 @@ public class HaywirePadCommand extends AbstractPlayerCommand {
         CommandReplies.reply(context, "  farmer pad: " + formatPosition(config.lobbyFarmerPadX, config.lobbyFarmerPadY, config.lobbyFarmerPadZ));
         CommandReplies.reply(context, "  radius: " + config.lobbyPadRadius + " blocks — lobby state: " + game.getState()
                 + ", queued: " + game.getLobby().queuedCount() + ".");
-        CommandReplies.reply(context, "Stand on a pad to queue. Set a pad with /haywirepad set --role=animal (or --role=farmer).");
+        CommandReplies.reply(context, "Stand on a pad to queue. Set a pad with " + displayPrefix + " set --role=animal (or --role=farmer).");
     }
 
     private static String formatPosition(org.joml.Vector3d position) {

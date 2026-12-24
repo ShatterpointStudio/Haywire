@@ -64,3 +64,7 @@ haywire.hint.exit.blocked = Exit blocked — rescue your friends!
 haywire.hint.exit.open = Exit gate open — run through!
 haywire.hint.exit.farmer = Exit gate — guard it!
 haywire.hint.exit.escaped = You escaped!
+items.Haywire_Wheat.name = Haywire Wheat
+items.Haywire_Wheat.description = Decorative fully grown wheat for dressing the Haywire farm. Place it while building; it does not grow and cannot be harvested.
+haywire.category.name = Haywire
+haywire.category.decoration = Decoration

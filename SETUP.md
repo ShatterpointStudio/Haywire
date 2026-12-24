@@ -159,11 +159,11 @@ This is how you test the plugin the way the plan intends: a local Hytale server,
 A match needs at least 4 players (3 animals + 1 farmer), and you are probably testing alone. Use test dummies to fill the empty seats (operator only — see docs/TESTING.md for the full walkthrough):
 
 ```
-/haywiredummy add --role=animal --count=3
-/haywiredummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=3
+/haywire dummy add --role=farmer --count=1
 ```
 
-That queues 4 dummies (3 animals + 1 farmer), which is exactly the minimum to start a match. You can also queue yourself now: stand on the animal pad or the farmer pad in the lobby barn (set the pads first with `/haywirepad set --role=animal` / `--role=farmer` — see docs/TESTING.md). **Before any match, set the farm spawns and the coop too** — stand on open, flat ground where the animals should appear and run `/haywirespawn set --role=animal`, then where the farmer should appear and run `/haywirespawn set --role=farmer`, then where the coop should be and run `/haywirepen set`. Until a spawn is set, that role is not teleported at match start (they stay where they are), so nobody is ever sent to the 0, 0, 0 default by mistake — and until the coop is set, the farmer can grab animals but cannot pen them. The countdown should start at 60 seconds in the log, then role assignment, then "scramble started — 15 seconds", then "the farmer is released" and the 10-minute timer. When the timer ends, the match ends, the dummies are cleared, and the lobby reopens on its own — walk back to the barn and the pads work again for the next match, with no server restart. Dummies do nothing in-game and earn no points — they only test the lobby flow.
+That queues 4 dummies (3 animals + 1 farmer), which is exactly the minimum to start a match. You can also queue yourself now: stand on the animal pad or the farmer pad in the lobby barn (set the pads first with `/haywire pad set --role=animal` / `--role=farmer` — see docs/TESTING.md). **Before any match, set the farm spawns and the coop too** — stand on open, flat ground where the animals should appear and run `/haywire spawn set --role=animal`, then where the farmer should appear and run `/haywire spawn set --role=farmer`, then where the coop should be and run `/haywire pen set`. Until a spawn is set, that role is not teleported at match start (they stay where they are), so nobody is ever sent to the 0, 0, 0 default by mistake — and until the coop is set, the farmer can grab animals but cannot pen them. The countdown should start at 60 seconds in the log, then role assignment, then "scramble started — 15 seconds", then "the farmer is released" and the 10-minute timer. When the timer ends, the match ends, the dummies are cleared, and the lobby reopens on its own — walk back to the barn and the pads work again for the next match, with no server restart. Dummies do nothing in-game and earn no points — they only test the lobby flow.
 
 To make the test quicker, you can temporarily set `LobbyCountdownSeconds` to 10 in `lobby.json` and `ScrambleSeconds` to 5 in `match.json` before restarting the server — and put them back afterwards.
 
@@ -217,10 +217,10 @@ and replace the `WorldGen` block so a new farm is **flat grass**
 For an empty void instead, use `"WorldGen": { "Type": "Void" }`.
 (`Default_Void` is a template *name*, not a generator config — putting it
 in `Config` fails to load. Generator types are `Flat`, `Void`,
-`HytaleAssets`.) Save, restart the server, then `/haywireinstance edit`
+`HytaleAssets`.) Save, restart the server, then `/haywire instance edit`
 takes you into the template to build. Stand where animals should arrive
-and run `/haywireinstance setarrival`; return with
-`/haywireinstance return`.
+and run `/haywire instance setarrival`; return with
+`/haywire instance return`.
 
 Haywire also defaults a brand-new farm instance to Flat itself: if the
 template has **no saved chunks**, a fresh copy generates the same flat
@@ -230,28 +230,28 @@ flat world file you swapped in) is never overridden.
 **Which world setup belongs where (wrong-world guards):**
 
 - Lobby world (`LobbyPadWorld`, default `lobby`): pads
-  (`/haywirepad set --role=animal|farmer`), lobby return
-  (`/haywirelobby set`, not on a pad), test dummies
-  (`/haywiredummy add --role=animal --count=3`).
-- Farm setup — spawns (`/haywirespawn set --role=animal|farmer`), task
-  signs (`/haywiretask sign`, then place; or
-  `/haywiretask add --name=rusty_barn_latch`, underscores, no spaces),
-  pen gate (`/haywirepen gate`, then place), exit gates
-  (`/haywireexit gate --gate=1`, place; `/haywireexit gate --gate=2`,
+  (`/haywire pad set --role=animal|farmer`), lobby return
+  (`/haywire lobby set`, not on a pad), test dummies
+  (`/haywire dummy add --role=animal --count=3`).
+- Farm setup — spawns (`/haywire spawn set --role=animal|farmer`), task
+  signs (`/haywire task sign`, then place; or
+  `/haywire task add --name=rusty_barn_latch`, underscores, no spaces),
+  pen gate (`/haywire pen gate`, then place), exit gates
+  (`/haywire exit gate --gate=1`, place; `/haywire exit gate --gate=2`,
   place — stand INSIDE the farm facing OUT, 4 blocks wide x 4 tall
   clear each, mirrored partner auto-places beside it, pair 4 wide;
-  `/haywireexit where` checks both, `/haywireexit flip --gate=1`
+  `/haywire exit where` checks both, `/haywire exit flip --gate=1`
   swaps inside/outside if wrong), end screen shots
-  (`/haywireendscreen set --winner=animals` and
+  (`/haywire endscreen set --winner=animals` and
   `--winner=farmer`: stand/fly where the camera should be,
   look at the farm; `preview --winner=animals` checks framing,
   `exit` restores camera, `where` shows both; unset never
   blocks a match) — works **only** in the
-  template edit world (`/haywireinstance edit`). The legacy
+  template edit world (`/haywire instance edit`). The legacy
   same-world farm is deleted: every match spawns a fresh copy of
   the template and uses this layout. In the lobby, a live copy, or
   any other world, farm setup refuses and says where you are.
-- `/haywireinstance edit` only from the lobby; `setarrival` only in the
+- `/haywire instance edit` only from the lobby; `setarrival` only in the
   template edit world; `start` only from the lobby.
 - Camera is final (no modes): transfer in queued view, morph,
   unlocked third, settle, lock. Lobby return view is
@@ -260,7 +260,7 @@ flat world file you swapped in) is never overridden.
 
 **The edit-world lock:** while the template edit world is loaded it holds
 the template database lock (`db/LOCK`), and copying the template fails
-on Windows. Match start (and `/haywireinstance start`) unloads the empty edit world
+on Windows. Match start (and `/haywire instance start`) unloads the empty edit world
 itself first; if someone is inside it, start refuses with a clear
 message instead of a stack trace. If you ever see the LOCK error anyway:
 restart the server, do not enter edit, then start from the lobby.

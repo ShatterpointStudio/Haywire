@@ -14,6 +14,7 @@ import com.hypixel.hytale.component.Store;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.RolePreference;
+import com.shatterpointstudio.haywire.world.MatchRegistry;
 import com.shatterpointstudio.haywire.world.WorldIdentity;
 
 // HaywireSpawnCommand — the operator-only setup command for farm spawns.
@@ -81,20 +82,58 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 // for a beat, and a spawn position is not worth that.
 public class HaywireSpawnCommand extends AbstractPlayerCommand {
 
+    // How this command is written in usage and reply text:
+    // "/haywirespawn" for the old top-level command, "/haywire spawn"
+    // for the subcommand under /haywire (HaywireRootCommand).
+    // The name given to super(...) is the matching registered
+    // name ("haywirespawn" or "spawn").
+    private final String displayPrefix;
+
     private final HaywireGame game;
     private final GameConfigStore gameConfigFile;
+    // Concurrent matches: setup writes are locked while any
+    // match is live (registry.setupRefusal). Null in old wiring.
+    private final MatchRegistry registry;
 
     private final RequiredArg<String> actionArg =
             withRequiredArg("action", "set or where", ArgTypes.STRING);
     private final DefaultArg<String> roleArg =
             withDefaultArg("role", "animal or farmer (for set)", ArgTypes.STRING, "animal", "animal");
 
-    public HaywireSpawnCommand(HaywireGame game, GameConfigStore gameConfigFile) {
-        // The command name is "haywirespawn" and the second string
-        // is its description, shown in Hytale's help.
-        super("haywirespawn", "Haywire setup: set the farm spawn positions or show where they are (operator only).");
+    // name/displayPrefix let this same class run in two places:
+    // as the old top-level /haywirespawn and as /haywire spawn
+    // (HaywireRootCommand builds the second instance). Only the
+    // registered name and the wording of usage/replies differ.
+    public HaywireSpawnCommand(String name, String displayPrefix, HaywireGame game,
+                               GameConfigStore gameConfigFile, MatchRegistry registry) {
+        super(name, "Haywire setup: set the farm spawn positions or show where they are (operator only).");
+        this.displayPrefix = displayPrefix;
         this.game = game;
         this.gameConfigFile = gameConfigFile;
+        this.registry = registry;
+    }
+
+    public HaywireSpawnCommand(String name, String displayPrefix, HaywireGame game, GameConfigStore gameConfigFile) {
+        this(name, displayPrefix, game, gameConfigFile, null);
+    }
+
+    public HaywireSpawnCommand(HaywireGame game, GameConfigStore gameConfigFile, MatchRegistry registry) {
+        this("haywirespawn", "/haywirespawn", game, gameConfigFile, registry);
+    }
+
+    // Old constructor: the original top-level /haywirespawn command,
+    // kept so existing registration and tests do not change.
+    public HaywireSpawnCommand(HaywireGame game, GameConfigStore gameConfigFile) {
+        this("haywirespawn", "/haywirespawn", game, gameConfigFile);
+    }
+
+    private boolean refuseSetup(CommandContext context) {
+        String refusal = registry == null ? null : registry.setupRefusal();
+        if (refusal != null) {
+            CommandReplies.reply(context, refusal);
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -106,7 +145,7 @@ public class HaywireSpawnCommand extends AbstractPlayerCommand {
         // again here so the rule is explicit in our own code too.
         String permission = getPermission();
         if (permission != null && !context.sender().hasPermission(permission)) {
-            CommandReplies.reply(context, "Haywire: you do not have permission to use /haywirespawn (operator only).");
+            CommandReplies.reply(context, "Haywire: you do not have permission to use " + displayPrefix + " (operator only).");
             return;
         }
 
@@ -124,14 +163,15 @@ public class HaywireSpawnCommand extends AbstractPlayerCommand {
 
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire farm spawns — usage (stand where the spawn should be, on open ground):");
-        CommandReplies.reply(context, "  /haywirespawn set --role=animal  — put the animal spawn where you stand");
-        CommandReplies.reply(context, "  /haywirespawn set --role=farmer  — put the farmer spawn where you stand");
-        CommandReplies.reply(context, "  /haywirespawn where  — show where the spawns are now, and whether they are set");
+        CommandReplies.reply(context, "  " + displayPrefix + " set --role=animal  — put the animal spawn where you stand");
+        CommandReplies.reply(context, "  " + displayPrefix + " set --role=farmer  — put the farmer spawn where you stand");
+        CommandReplies.reply(context, "  " + displayPrefix + " where  — show where the spawns are now, and whether they are set");
         CommandReplies.reply(context, "Spawns are setup only. Until a spawn is set, players for that role are NOT teleported "
                 + "at match start — they stay where they are, so nobody is ever teleported to 0, 0, 0 by mistake.");
     }
 
     private void setSpawn(CommandContext context, PlayerRef playerRef, World world) {
+        if (refuseSetup(context)) return;
         RolePreference preference = parseRole(context.get(roleArg));
         if (preference == null) {
             CommandReplies.reply(context, "Haywire: role must be 'animal' or 'farmer' (--role=animal or --role=farmer).");
@@ -173,8 +213,8 @@ public class HaywireSpawnCommand extends AbstractPlayerCommand {
         CommandReplies.reply(context, "  farmer spawn: " + formatPosition(config.templateFarmerSpawnX, config.templateFarmerSpawnY, config.templateFarmerSpawnZ)
                 + (config.templateFarmerSpawnSet ? " — SET" : " — NOT SET"));
         CommandReplies.reply(context, "  state: " + game.getState()
-                + ". Set spawns in the template editor (/haywireinstance edit): "
-                + "/haywirespawn set --role=animal / --role=farmer.");
+                + ". Set spawns in the template editor (" + CommandReplies.siblingPrefix(displayPrefix, "instance") + " edit): "
+                + displayPrefix + " set --role=animal / --role=farmer.");
     }
 
     private static String formatPosition(org.joml.Vector3d position) {

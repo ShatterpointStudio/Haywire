@@ -5,11 +5,11 @@ import com.hypixel.hytale.server.core.command.system.arguments.system.DefaultArg
 import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
 import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.command.system.basecommands.CommandBase;
-import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
 import com.shatterpointstudio.haywire.game.RolePreference;
 import com.shatterpointstudio.haywire.world.DummySpawner;
+import com.shatterpointstudio.haywire.world.MatchRegistry;
 import com.shatterpointstudio.haywire.world.WorldIdentity;
 
 import java.util.List;
@@ -81,6 +81,13 @@ import java.util.List;
 //     getCommandRegistry().registerCommand(...).
 public class HaywireDummyCommand extends CommandBase {
 
+    // How this command is written in usage and reply text:
+    // "/haywiredummy" for the old top-level command, "/haywire dummy"
+    // for the subcommand under /haywire (HaywireRootCommand).
+    // The name given to super(...) is the matching registered
+    // name ("haywiredummy" or "dummy").
+    private final String displayPrefix;
+
     private final HaywireGame game;
 
     // Spawns / despawns the visible bodies for dummies, if bodies
@@ -90,6 +97,13 @@ public class HaywireDummyCommand extends CommandBase {
     // no bodies, never a crash.
     private final DummySpawner dummySpawner;
 
+    // Concurrent matches registry (null in old/test wiring):
+    // game/dummySpawner above are the LOBBY trio — the shared
+    // queue and pad bodies — so add/remove/clear always act on
+    // the queue for the NEXT match, never on a running match's
+    // farm dummies. The registry is only read for list status.
+    private final MatchRegistry registry;
+
     private final RequiredArg<String> actionArg =
             withRequiredArg("action", "add, remove, clear, or list", ArgTypes.STRING);
     private final DefaultArg<String> roleArg =
@@ -97,12 +111,32 @@ public class HaywireDummyCommand extends CommandBase {
     private final DefaultArg<Integer> countArg =
             withDefaultArg("count", "how many dummies (for add / remove)", ArgTypes.INTEGER, 1, "1");
 
-    public HaywireDummyCommand(HaywireGame game, DummySpawner dummySpawner) {
-        // The command name is "haywiredummy" and the second string
-        // is its description, shown in Hytale's help.
-        super("haywiredummy", "Haywire test command: add, remove, clear, or list lobby test dummies (operator only).");
+    // name/displayPrefix let this same class run in two places:
+    // as the old top-level /haywiredummy and as /haywire dummy
+    // (HaywireRootCommand builds the second instance). Only the
+    // registered name and the wording of usage/replies differ.
+    public HaywireDummyCommand(String name, String displayPrefix, HaywireGame game,
+                               DummySpawner dummySpawner, MatchRegistry registry) {
+        super(name, "Haywire test command: add, remove, clear, or list lobby test dummies (operator only).");
+        this.displayPrefix = displayPrefix;
         this.game = game;
         this.dummySpawner = dummySpawner;
+        this.registry = registry;
+    }
+
+    public HaywireDummyCommand(String name, String displayPrefix, HaywireGame game, DummySpawner dummySpawner) {
+        this(name, displayPrefix, game, dummySpawner, null);
+    }
+
+    // Top-level /haywiredummy with the concurrent-matches registry.
+    public HaywireDummyCommand(HaywireGame game, DummySpawner dummySpawner, MatchRegistry registry) {
+        this("haywiredummy", "/haywiredummy", game, dummySpawner, registry);
+    }
+
+    // Old constructor: the original top-level /haywiredummy command,
+    // kept so existing registration and tests do not change.
+    public HaywireDummyCommand(HaywireGame game, DummySpawner dummySpawner) {
+        this("haywiredummy", "/haywiredummy", game, dummySpawner);
     }
 
     // Old constructor, kept so existing tests / callers that build
@@ -122,7 +156,7 @@ public class HaywireDummyCommand extends CommandBase {
         String permission = getPermission();
         if (permission != null && context.isPlayer()
                 && !context.sender().hasPermission(permission)) {
-            CommandReplies.reply(context, "Haywire: you do not have permission to use /haywiredummy (operator only).");
+            CommandReplies.reply(context, "Haywire: you do not have permission to use " + displayPrefix + " (operator only).");
             return;
         }
 
@@ -142,31 +176,28 @@ public class HaywireDummyCommand extends CommandBase {
 
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire test dummies — usage:");
-        CommandReplies.reply(context, "  /haywiredummy add --role=animal --count=3  — add dummy animals");
-        CommandReplies.reply(context, "  /haywiredummy add --role=farmer --count=1  — add dummy farmers");
-        CommandReplies.reply(context, "  /haywiredummy remove --role=animal --count=1  — remove dummy animals");
-        CommandReplies.reply(context, "  /haywiredummy clear  — remove all dummies");
-        CommandReplies.reply(context, "  /haywiredummy list  — show the lobby queue");
+        CommandReplies.reply(context, "  " + displayPrefix + " add --role=animal --count=3  — add dummy animals");
+        CommandReplies.reply(context, "  " + displayPrefix + " add --role=farmer --count=1  — add dummy farmers");
+        CommandReplies.reply(context, "  " + displayPrefix + " remove --role=animal --count=1  — remove dummy animals");
+        CommandReplies.reply(context, "  " + displayPrefix + " clear  — remove all dummies");
+        CommandReplies.reply(context, "  " + displayPrefix + " list  — show the lobby queue");
         CommandReplies.reply(context, "Dummies are test-only: they count toward the minimum, trigger the countdown, "
                 + "and get a role — then do nothing in-game and earn no points.");
     }
 
     private void addDummies(CommandContext context) {
-        // Bug 4 fix (live test, 2026-12-10): dummies used to queue
-        // mid-match, because nothing here checked the game state —
-        // a second lobby started on top of a running match, while
-        // the pads correctly refused. Dummies may only be added
-        // while the lobby is open (state LOBBY). Anything else gets
-        // a clear refusal instead of a silent queue. (The lobby
-        // itself is the backstop: LobbyManager refuses joins while
-        // closed, so even a caller that forgets this check cannot
-        // queue mid-match.) Remove / clear / list are NOT gated:
-        // cleaning up and looking must always be possible.
-        if (game.getState() != GameState.LOBBY) {
-            CommandReplies.reply(context, "Haywire: a match is already running (state " + game.getState()
-                    + ") — wait for it to end, then add dummies. The lobby reopens on its own when a match ends.");
-            return;
-        }
+        // Concurrent matches: NO state gate here any more. The
+        // queue belongs to the permanent lobby game and reopens
+        // the moment a match launches, so dummies for the NEXT
+        // match may be added while earlier matches are running
+        // (the old LOBBY-state gate was the single-match rule —
+        // bug 4, 2026-12-10 — and the lobby game now never
+        // leaves LOBBY anyway). The countdown gate in
+        // MatchRegistry still holds the launch while every farm
+        // slot is busy, and LobbyManager's join blocker refuses
+        // anyone already in a match. Remove / clear / list are
+        // likewise ungated: cleaning up and looking must always
+        // be possible.
         // Slice 1 wrong-world guard: dummies queue on the
         // lobby pads, so adding them from the template editor
         // or a live copy refuses. The server console has no
@@ -249,13 +280,21 @@ public class HaywireDummyCommand extends CommandBase {
     }
 
     private void clearDummies(CommandContext context) {
+        // Scoped clear: capture exactly the QUEUED dummy ids
+        // first, then despawn only those pad bodies. Never
+        // clearAll() here — with concurrent matches that could
+        // wipe bodies belonging to a running match (each match
+        // has its own spawner, but the lobby spawner's queued
+        // spawns must also not be invalidated for dummies that
+        // were not removed).
+        List<String> queuedDummyIds = game.getLobby().dummyIds();
         int removed = game.getLobby().clearDummies();
-        // Despawn every body too, so no test body is left standing
-        // on a pad after the queue is cleared.
         if (dummySpawner != null) {
-            dummySpawner.clearAll();
+            for (String dummyId : queuedDummyIds) {
+                dummySpawner.removeDummy(dummyId);
+            }
         }
-        CommandReplies.reply(context, "Haywire: removed " + removed + " test dummy/dummies.");
+        CommandReplies.reply(context, "Haywire: removed " + removed + " test dummy/dummies from the lobby queue.");
     }
 
     private void listQueue(CommandContext context) {
@@ -263,14 +302,22 @@ public class HaywireDummyCommand extends CommandBase {
         List<LobbyManager.LobbyEntry> entries = lobby.queuedEntries();
         CommandReplies.reply(context, "Haywire lobby: " + entries.size() + " queued, state " + game.getState()
                 + (lobby.isCountdownRunning() ? ", countdown " + lobby.countdownSecondsRemaining() + "s" : ", no countdown")
-                + (game.isTestMatch() ? ", TEST MATCH in progress" : "") + ".");
+                + ".");
         if (entries.isEmpty()) {
             CommandReplies.reply(context, "  (queue is empty)");
-            return;
+        } else {
+            for (LobbyManager.LobbyEntry entry : entries) {
+                CommandReplies.reply(context, "  - " + entry.playerId() + " (" + entry.preference()
+                        + (entry.isDummy() ? ", TEST DUMMY" : ", real player") + ")");
+            }
         }
-        for (LobbyManager.LobbyEntry entry : entries) {
-            CommandReplies.reply(context, "  - " + entry.playerId() + " (" + entry.preference()
-                    + (entry.isDummy() ? ", TEST DUMMY" : ", real player") + ")");
+        // Concurrent matches: every running match + held
+        // countdown reason, so list answers "what is running?"
+        // as well as "who is queued?".
+        if (registry != null) {
+            for (String line : registry.statusLines()) {
+                CommandReplies.reply(context, line);
+            }
         }
     }
 

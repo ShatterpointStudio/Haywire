@@ -95,6 +95,7 @@ public final class GameConfig {
         this.lobbyReturnSpawnSet = other.lobbyReturnSpawnSet;
     }
     public static final BuilderCodec<GameConfig> MATCH_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
+            .append(new KeyedCodec<>("MaxConcurrentMatches", Codec.INTEGER), (config, value) -> config.maxConcurrentMatches = value, config -> config.maxConcurrentMatches).add()
             .append(new KeyedCodec<>("TimerMinutes", Codec.INTEGER), (config, value) -> config.timerMinutes = value, config -> config.timerMinutes).add()
             .append(new KeyedCodec<>("MinAnimals", Codec.INTEGER), (config, value) -> config.minAnimals = value, config -> config.minAnimals).add()
             .append(new KeyedCodec<>("MaxAnimals", Codec.INTEGER), (config, value) -> config.maxAnimals = value, config -> config.maxAnimals).add()
@@ -125,6 +126,7 @@ public final class GameConfig {
             .append(new KeyedCodec<>("EndScreenFarmerWinText", Codec.STRING), (config, value) -> config.endScreenFarmerWinText = value, config -> config.endScreenFarmerWinText).add()
             .build();
     public void copyMatchFrom(GameConfig other) {
+        this.maxConcurrentMatches = other.maxConcurrentMatches;
         this.timerMinutes = other.timerMinutes;
         this.minAnimals = other.minAnimals;
         this.maxAnimals = other.maxAnimals;
@@ -408,6 +410,15 @@ public final class GameConfig {
         this.dummyFarmerModelAsset = other.dummyFarmerModelAsset;
         this.dummyWanderRadius = other.dummyWanderRadius;
     }
+
+    // How many Barn Escape matches may run at the same time
+    // (concurrent matches, each in its own farm-template copy).
+    // The shared lobby queue reopens as soon as a match launches;
+    // its countdown only runs while a match slot is free and no
+    // farm copy is being prepared. match.json key:
+    // MaxConcurrentMatches. Default: 5, clamped 1-20. Set 1 for
+    // the old one-match-at-a-time behaviour.
+    public int maxConcurrentMatches = 5;
 
     // How long a match lasts, in minutes.
     // From config.yml: timer_minutes. Default: 10. Locked in the plan.
@@ -1581,6 +1592,12 @@ public final class GameConfig {
         endScreenFov = endScreenFov <= 0.0 ? 0.0 : clampRange(endScreenFov, 30.0, 120.0);
         if (!templatePenSet && templatePenHasGateBlock && (templatePenX != 0.0 || templatePenY != 0.0 || templatePenZ != 0.0)) {
             templatePenSet = true;
+        }
+        if (maxConcurrentMatches < 1) {
+            maxConcurrentMatches = 1;
+        }
+        if (maxConcurrentMatches > 20) {
+            maxConcurrentMatches = 20;
         }
         if (timerMinutes < 1) {
             timerMinutes = 1;

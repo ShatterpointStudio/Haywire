@@ -28,23 +28,24 @@ server). This commit adds the lobby and game state on top of it:
 - **Lobby countdown:** 60 seconds once the minimum is queued, more
   players can still join, cancels if the lobby drops below the
   minimum, jumps to 10 seconds when the lobby fills.
+- **Concurrent matches:** up to `MaxConcurrentMatches` (default 5, match.json) matches run at once, each in its own farm copy with its own dummies, chat, points and end screen. The queue pads reopen as soon as a match launches; at cap the next countdown waits and queued players are told why. Commands are streamlined as `/haywire <area> <action> --named=args` (e.g. `/haywire dummy add --role=animal --count=3`); old forms like `/haywiredummy` still work. **Haywire Wheat** is a creative-only decorative mature-wheat block (Haywire > Decoration) that places anywhere burnt wheat can and cannot be harvested.
 - **Game state machine:** LOBBY → SCRAMBLE (15 seconds, tasks locked,
   farmer held back) → PLAYING (10-minute timer) → ENDED, then the
   lobby reopens on its own for the next match, driven by a
   once-a-second tick, with every transition logged.
 - **Test dummies (solo testing):** an operator-only command,
-  `/haywiredummy add --role=animal --count=3` and `/haywiredummy add --role=farmer --count=1`, adds clearly-marked dummy queue
+  `/haywire dummy add --role=animal --count=3` and `/haywire dummy add --role=farmer --count=1`, adds clearly-marked dummy queue
   entries so one person alone can test the lobby, countdown, roles
   and timers. Dummies do nothing in-game, earn no points, and are
   cleared when a match ends. See [docs/TESTING.md](docs/TESTING.md).
 - **Physical lobby pads:** stand on the animal pad or the farmer
   pad in the lobby barn to queue (polled once a second); step off
   to leave the queue. Set the pad positions in-game with
-  `/haywirepad set --role=animal` / `--role=farmer` (operator only).
+  `/haywire pad set --role=animal` / `--role=farmer` (operator only).
 - **Teleporting:** when the countdown finishes, real players are
   teleported to their farm spawn (animal / farmer) and sent their
   role card in chat. Dummies are skipped. Farm spawns are set in-game
-  with `/haywirespawn set --role=animal` / `--role=farmer` (operator
+  with `/haywire spawn set --role=animal` / `--role=farmer` (operator
   only) — a spawn only counts once it has been set, and until then
   that role is not teleported at all, so a default config can never
   teleport a player to the 0, 0, 0 placeholder and kill them.
@@ -76,7 +77,7 @@ server). This commit adds the lobby and game state on top of it:
   nothing. The 10-seconds message fires exactly once, even when
   the lobby fills and the countdown jumps to 10. The big on-screen
   countdown is a final-version piece; chat is the V1 version.
-- **Skip time while testing:** `/haywireskip` (operator only, test
+- **Skip time while testing:** `/haywire skip` (operator only, test
   only, no arguments) skips the timed stage that is running — the
   lobby countdown, the scramble, or the match timer — so a match
   can be tested end-to-end without waiting out the full 10-minute
@@ -85,14 +86,14 @@ server). This commit adds the lobby and game state on top of it:
 - **Return to the lobby:** when a match ends, every real player is
   teleported back to the lobby return point and told so in chat
   ("the match is over — welcome back to the lobby!"). Set the
-  point in-game with `/haywirelobby set` (operator only, standing
+  point in-game with `/haywire lobby set` (operator only, standing
   in the lobby — NOT on a pad, or players are instantly re-queued
   when they land). Until it is set, players stay where they are
   when a match ends, exactly like an unset farm spawn — never
   teleported to 0, 0, 0.
 - **Task stations and the damage meter:** up to 6 stations on the
-  farm, set in-game with `/haywiretask add --name=<name>`
-  (operator only; `/haywiretask sign` gives the next station's
+  farm, set in-game with `/haywire task add --name=<name>`
+  (operator only; `/haywire task sign` gives the next station's
   sign to place). Approaching a station shows a HUD hint
   ("Right-click the crank feed winch to start"), hovering its
   sign shows just its name in the vanilla crosshair prompt, and
@@ -106,7 +107,7 @@ server). This commit adds the lobby and game state on top of it:
   animal who finished it. How many stations are live and how many
   fill the meter scales with lobby size (4/need 3, 5/need 4, 6/need
   5). The F key is a server input action ("Haywire Press",
-  rebindable in Settings → Controls); `/haywirepress` stays as the
+  rebindable in Settings → Controls); `/haywire press` stays as the
   test harness fallback (see [docs/TESTING.md](docs/TESTING.md)).
 
 - **Pens, rescue and struggle:** the farmer grabs one animal at a
@@ -115,7 +116,7 @@ server). This commit adds the lobby and game state on top of it:
   as a passenger, like a boat/minecart seat, so it moves smoothly
   with the farmer; the farmer's arms play the hold pose with no
   visible block) to the coop (penning is automatic on arrival;
-  the coop is set in-game with `/haywirepen set`, operator only)
+  the coop is set in-game with `/haywire pen set`, operator only)
   or sets them down with right-click (or G, "Haywire Drop"). A carried
   animal is frozen and struggles with a skill-check: 4 good F
   presses in a row break them free, a press at the wrong moment
@@ -124,13 +125,13 @@ server). This commit adds the lobby and game state on top of it:
   animal at once. The farmer banks +100 points per pen, and wins
   on the spot if all animals are penned at once. Dummies can be
   grabbed, carried and penned (so pens can be tested solo), and a
-  carried dummy struggles a little on its own; `/haywirepen
+  carried dummy struggles a little on its own; `/haywire pen
   testpen` pens one free dummy directly so the rescue hold can be
   tested solo. See [docs/TESTING.md](docs/TESTING.md).
 
 - **Exit gates (simple version, 2026-12-15):** two mirrored
   Lost Civilization door pairs (4 wide x 4 tall, each panel 2
-  wide), placed in the template editor with `/haywireexit gate
+  wide), placed in the template editor with `/haywire exit gate
   --gate=1` and `--gate=2` (stand inside facing out). Damage
   meter full makes them ready; hold F 5 seconds to open one —
   it stays open for every animal for the rest of the match, the
@@ -147,13 +148,13 @@ server). This commit adds the lobby and game state on top of it:
   Match end, shutdown and lobby cleanup exit the ghost type, so
   nobody ghosts into the lobby or the next match. Match ends when
   no free/carried animals remain, timer ends, or all are penned;
-  winner is announced. TEST ONLY: `/haywireexit filldamage`
-  fills the meter mid-match, `/haywireexit testescape` escapes
+  winner is announced. TEST ONLY: `/haywire exit filldamage`
+  fills the meter mid-match, `/haywire exit testescape` escapes
   one free dummy. A dramatic group-play gate rework and a
   different door asset come later.
 - End screen recap: 90s in the farm copy over a fixed farm
   shot (separate animals-win / farmer-win cameras set in the
-  template editor with `/haywireendscreen set --winner=animals`
+  template editor with `/haywire endscreen set --winner=animals`
   / `--winner=farmer`, preview/exit/where), headline from
   match.json, everyone's points ranked, your breakdown
   (tasks/pens/escape/bonus/rescue/consolation), F skips you
@@ -231,7 +232,7 @@ haywire/
 │   ├── Barn-Escape-V1-Plan.md The full finalised V1 plan.
 │   ├── CONFIG.md              How config files work (YAML master list
 │   │                          vs the live JSON files Hytale reads).
-│   └── TESTING.md             Solo testing with dummies (/haywiredummy).
+│   └── TESTING.md             Solo testing with dummies (/haywire dummy).
 └── src/main/
     ├── java/com/shatterpointstudio/haywire/
     │   ├── HaywirePlugin.java  The front door. Hytale runs this first.
@@ -239,29 +240,29 @@ haywire/
     │   │                       the lobby, runs the once-a-second tick.
     │   ├── commands/
     │   │   ├── HaywireDummyCommand.java  Operator-only test command:
-    │   │   │                   /haywiredummy add/remove/clear/list.
+    │   │   │                   /haywire dummy add/remove/clear/list.
     │   │   ├── HaywirePadCommand.java    Operator-only setup command:
-    │   │   │                       /haywirepad set/where (pad positions).
+    │   │   │                       /haywire pad set/where (pad positions).
     │   │   ├── HaywireSpawnCommand.java  Operator-only setup command:
-    │   │   │                       /haywirespawn set/where (farm spawns).
+    │   │   │                       /haywire spawn set/where (farm spawns).
     │   │   ├── HaywireLobbyCommand.java  Operator-only setup command:
-    │   │   │                       /haywirelobby set/where (lobby return
+    │   │   │                       /haywire lobby set/where (lobby return
     │   │   │                       point — where players land when a
     │   │   │                       match ends).
     │   │   ├── HaywireTaskCommand.java   Operator-only setup command:
-    │   │   │                       /haywiretask add/list/clear (task
+    │   │   │                       /haywire task add/list/clear (task
     │   │   │                       stations on the farm).
     │   │   ├── HaywirePenCommand.java    Operator-only setup command:
-    │   │   │                       /haywirepen set/where (the coop) and
-    │   │   │                       /haywirepen testpen (TEST ONLY: pen
+    │   │   │                       /haywire pen set/where (the coop) and
+    │   │   │                       /haywire pen testpen (TEST ONLY: pen
     │   │   │                       one free dummy animal, so the rescue
     │   │   │                       hold can be tested solo).
     │   │   └── HaywirePressCommand.java  TEST harness, any player:
-    │   │                           /haywirepress (press the skill-check
+    │   │                           /haywire press (press the skill-check
     │   │                           at the station you stand at — a
     │   │                           stand-in for the interact key).
     │   │   └── HaywireSkipCommand.java   Operator-only TEST command:
-    │   │                           /haywireskip (skip the timed stage
+    │   │                           /haywire skip (skip the timed stage
     │   │                           that is running right now).
     │   ├── world/              The Hytale side of the match.
     │   │   ├── WorldBridge.java   Pads, teleports, role cards, task
@@ -351,8 +352,8 @@ Testing alone? The lobby needs 4 players to start, but you can fill
 the empty seats with test dummies (operator only):
 
 ```
-/haywiredummy add --role=animal --count=3
-/haywiredummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=3
+/haywire dummy add --role=farmer --count=1
 ```
 
 Dummies count toward the minimum, trigger the countdown, and get a

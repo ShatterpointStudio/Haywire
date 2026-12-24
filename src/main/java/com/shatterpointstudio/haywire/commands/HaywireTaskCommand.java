@@ -15,6 +15,7 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.TaskManager;
+import com.shatterpointstudio.haywire.world.MatchRegistry;
 import com.shatterpointstudio.haywire.world.SetupItems;
 import com.shatterpointstudio.haywire.world.WorldIdentity;
 
@@ -26,7 +27,7 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 // But the plugin has to know WHERE those places are. This command
 // is how you tell it, by standing in the right spot in-game:
 //
-//   /haywiretask add --name=rusty barn latch   — put a station where you stand
+//   /haywiretask add --name="rusty barn latch" — put a station where you stand
 //   /haywiretask sign                          — get a construction sign, place it
 //   /haywiretask add                           — same, with an automatic name
 //   /haywiretask list                          — show all six station slots
@@ -71,15 +72,11 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 // The action ("add" / "list" / "clear") is a RequiredArg, so it
 // stays positional: /haywiretask add ... The name is a DefaultArg
 // (it has a default value), and Hytale parses those as NAMED
-// arguments — that is why the form is --name=rusty barn latch,
-// not "rusty barn latch" on its own.
-// HONESTY NOTE: whether a name WITH SPACES survives the parser
-// whole is UNVERIFIED — Hytale's named-argument parser may split
-// the value at the first space, leaving just the first word as
-// the name (the station still gets created, just with a shorter
-// name). If that happens live, use a single word or underscores
-// for the name instead (for example --name=rusty_latch). The
-// live test will tell us; docs/TESTING.md says the same.
+// arguments — that is why the form is --name="rusty barn latch",
+// not "rusty barn latch" on its own. The quotes keep a name with
+// spaces together as one value; without them the parser splits
+// at the first space. A single word or underscores also work
+// (for example --name=rusty_barn_latch).
 //
 // OPERATOR-ONLY — HOW:
 // Same as the other setup commands: Hytale gives the command its
@@ -97,20 +94,60 @@ import com.shatterpointstudio.haywire.world.WorldIdentity;
 // worth that.
 public class HaywireTaskCommand extends AbstractPlayerCommand {
 
+    // How this command is written in usage and reply text:
+    // "/haywiretask" for the old top-level command, "/haywire task"
+    // for the subcommand under /haywire (HaywireRootCommand).
+    // The name given to super(...) is the matching registered
+    // name ("haywiretask" or "task").
+    private final String displayPrefix;
+
     private final HaywireGame game;
     private final GameConfigStore gameConfigFile;
+    // Concurrent matches: setup writes (sign/add/clear) lock
+    // while any match is live; the list meter/live station
+    // state resolves the sender's / sole match. game is the
+    // lobby game. Null in old wiring.
+    private final MatchRegistry registry;
 
     private final RequiredArg<String> actionArg =
             withRequiredArg("action", "sign, add, list, or clear", ArgTypes.STRING);
     private final DefaultArg<String> nameArg =
             withDefaultArg("name", "station name (for add)", ArgTypes.STRING, "", "");
 
-    public HaywireTaskCommand(HaywireGame game, GameConfigStore gameConfigFile) {
-        // The command name is "haywiretask" and the second string
-        // is its description, shown in Hytale's help.
-        super("haywiretask", "Haywire setup: add, list, or clear task stations (operator only).");
+    // name/displayPrefix let this same class run in two places:
+    // as the old top-level /haywiretask and as /haywire task
+    // (HaywireRootCommand builds the second instance). Only the
+    // registered name and the wording of usage/replies differ.
+    public HaywireTaskCommand(String name, String displayPrefix, HaywireGame game,
+                              GameConfigStore gameConfigFile, MatchRegistry registry) {
+        super(name, "Haywire setup: add, list, or clear task stations (operator only).");
+        this.displayPrefix = displayPrefix;
         this.game = game;
         this.gameConfigFile = gameConfigFile;
+        this.registry = registry;
+    }
+
+    public HaywireTaskCommand(String name, String displayPrefix, HaywireGame game, GameConfigStore gameConfigFile) {
+        this(name, displayPrefix, game, gameConfigFile, null);
+    }
+
+    public HaywireTaskCommand(HaywireGame game, GameConfigStore gameConfigFile, MatchRegistry registry) {
+        this("haywiretask", "/haywiretask", game, gameConfigFile, registry);
+    }
+
+    // Old constructor: the original top-level /haywiretask command,
+    // kept so existing registration and tests do not change.
+    public HaywireTaskCommand(HaywireGame game, GameConfigStore gameConfigFile) {
+        this("haywiretask", "/haywiretask", game, gameConfigFile);
+    }
+
+    private boolean refuseSetup(CommandContext context) {
+        String refusal = registry == null ? null : registry.setupRefusal();
+        if (refusal != null) {
+            CommandReplies.reply(context, refusal);
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -122,7 +159,7 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
         // again here so the rule is explicit in our own code too.
         String permission = getPermission();
         if (permission != null && !context.sender().hasPermission(permission)) {
-            CommandReplies.reply(context, "Haywire: you do not have permission to use /haywiretask (operator only).");
+            CommandReplies.reply(context, "Haywire: you do not have permission to use " + displayPrefix + " (operator only).");
             return;
         }
 
@@ -134,7 +171,7 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
         switch (action.toLowerCase()) {
             case "sign" -> giveSign(context, store, ref, world);
             case "add" -> addStation(context, playerRef, world);
-            case "list" -> listStations(context, world);
+            case "list" -> listStations(context, playerRef, world);
             case "clear" -> clearStations(context, world);
             default -> sendUsage(context);
         }
@@ -142,11 +179,11 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
 
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire task stations — usage (stand where the station should be, on the farm):");
-        CommandReplies.reply(context, "  /haywiretask sign  — get an under-construction sign in hand, then place it where the station belongs (placing it registers the station; repeat for each sign)");
-        CommandReplies.reply(context, "  /haywiretask add --name=rusty_barn_latch  — put a station where you stand (no spaces in the name)");
-        CommandReplies.reply(context, "  /haywiretask add  — same, with an automatic name");
-        CommandReplies.reply(context, "  /haywiretask list  — show all six station slots");
-        CommandReplies.reply(context, "  /haywiretask clear  — remove all stations");
+        CommandReplies.reply(context, "  " + displayPrefix + " sign  — get an under-construction sign in hand, then place it where the station belongs (placing it registers the station; repeat for each sign)");
+        CommandReplies.reply(context, "  " + displayPrefix + " add --name=\"rusty barn latch\"  — put a station where you stand (quotes keep the spaces; underscores like rusty_barn_latch also work)");
+        CommandReplies.reply(context, "  " + displayPrefix + " add  — same, with an automatic name");
+        CommandReplies.reply(context, "  " + displayPrefix + " list  — show all six station slots");
+        CommandReplies.reply(context, "  " + displayPrefix + " clear  — remove all stations");
         CommandReplies.reply(context, "Stations are setup only. Add / clear are refused while a match is running — "
                 + "define up to 6 stations before the match, spread across the farm.");
     }
@@ -161,6 +198,7 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
                           Store<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> store,
                           Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore> ref,
                           World world) {
+        if (refuseSetup(context)) return;
         // Slice 1: the sign's slot comes from the layout of
         // the world you are standing in.
         WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, game.getGameConfig());
@@ -170,16 +208,11 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
             return;
         }
         boolean template = layout == WorldIdentity.Layout.TEMPLATE;
-        if (game.getState() != GameState.LOBBY) {
-            CommandReplies.reply(context, "Haywire: task signs are setup only — "
-                    + "wait for the match to end, then place signs in the lobby.");
-            return;
-        }
         int slot = template ? game.getGameConfig().firstEmptyTemplateTaskStationSlot()
                 : game.getGameConfig().firstEmptyTemplateTaskStationSlot();
         if (slot < 0) {
             CommandReplies.reply(context, "Haywire: all 6 " + "FARM"
-                    + " station slots are full — use /haywiretask clear in this world to start over.");
+                    + " station slots are full — use " + displayPrefix + " clear in this world to start over.");
             return;
         }
         // Per-station variant for the next free slot, so the
@@ -195,21 +228,17 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
                 + ", station " + slot + "). "
                 + "Place it where the task station belongs — placing it registers station "
                 + slot + " and saves it. "
-                + "Run /haywiretask sign again for the next sign ("
+                + "Run " + displayPrefix + " sign again for the next sign ("
                 + (template ? game.getGameConfig().definedTemplateTaskStationCount()
                         : game.getGameConfig().definedTemplateTaskStationCount())
                 + " defined in the " + "FARM" + " layout so far).");
     }
 
     private void addStation(CommandContext context, PlayerRef playerRef, World world) {
-        // Stations are part of the live match once it starts:
+        // Stations are part of every live match once it starts:
         // adding one mid-match would change the game under the
-        // animals' feet. Only the lobby may change the map.
-        if (game.getState() != GameState.LOBBY) {
-            CommandReplies.reply(context, "Haywire: a match is already running (state " + game.getState()
-                    + ") — wait for it to end, then add stations. The lobby reopens on its own when a match ends.");
-            return;
-        }
+        // animals' feet. Setup locks while ANY match is live.
+        if (refuseSetup(context)) return;
         GameConfig config = game.getGameConfig();
         WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, config);
         if (layout == WorldIdentity.Layout.NONE) {
@@ -222,7 +251,7 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
                 : config.firstEmptyTemplateTaskStationSlot();
         if (slot < 0) {
             CommandReplies.reply(context, "Haywire: all 6 " + "FARM"
-                    + " station slots are full — use /haywiretask clear in this world to start over.");
+                    + " station slots are full — use " + displayPrefix + " clear in this world to start over.");
             return;
         }
         // The name: what the operator typed, or the automatic
@@ -271,15 +300,35 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
                 + " station(s) defined there (need 4 for 3-4 animals, 5 for 5-6, 6 for 7-8).");
     }
 
-    private void listStations(CommandContext context, World world) {
+    private void listStations(CommandContext context, PlayerRef playerRef, World world) {
         GameConfig config = game.getGameConfig();
         CommandReplies.reply(context, "You are in '" + world.getName() + "' — "
                 + WorldIdentity.describe(WorldIdentity.of(world, config), config) + ".");
-        listLayout(context, config, false);
-        listLayout(context, config, true);
+        // Concurrent matches: live station state + the damage
+        // meter belong to ONE match — the sender's own, else
+        // the sole running match. No match running is fine
+        // (setup listing, no meter); several matches with the
+        // sender in none refuses the meter part, naming every
+        // match, instead of showing the wrong farm's meter.
+        HaywireGame matchGame = registry == null ? game : null;
+        String matchLabel = "";
+        String meterRefusal = null;
+        if (registry != null && registry.hasActiveSessions()) {
+            MatchRegistry.Resolution resolution =
+                    registry.resolveMatchForCommand(playerRef.getUuid().toString());
+            if (resolution.resolved()) {
+                matchGame = resolution.context().game();
+                matchLabel = " (match #" + resolution.context().id() + ")";
+            } else {
+                meterRefusal = resolution.error();
+            }
+        }
+        listLayout(context, config, false, matchGame, matchLabel, meterRefusal);
+        listLayout(context, config, true, matchGame, matchLabel, meterRefusal);
     }
 
-    private void listLayout(CommandContext context, GameConfig config, boolean template) {
+    private void listLayout(CommandContext context, GameConfig config, boolean template,
+                            HaywireGame matchGame, String matchLabel, String meterRefusal) {
         CommandReplies.reply(context, "Haywire task stations — " + "FARM"
                 + " layout (" + (template ? config.definedTemplateTaskStationCount()
                         : config.definedTemplateTaskStationCount()) + " defined"
@@ -293,11 +342,13 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
             }
             org.joml.Vector3d at = template ? config.templateTaskStationPosition(slot)
                     : config.templateTaskStationPosition(slot);
-            // If a match is running, add the live state: is this
-            // station active this match, finished, or waiting?
+            // If the resolved match is running, add its live
+            // state: is this station active, finished, waiting?
             String live = "";
-            if (!template && (game.getState() == GameState.PLAYING || game.getState() == GameState.SCRAMBLE)) {
-                TaskManager.StationView view = game.getTaskManager().stationByIndex(slot);
+            if (!template && matchGame != null
+                    && (matchGame.getState() == GameState.PLAYING
+                        || matchGame.getState() == GameState.SCRAMBLE)) {
+                TaskManager.StationView view = matchGame.getTaskManager().stationByIndex(slot);
                 if (view != null) {
                     live = view.completed() ? " — COMPLETED"
                             : view.active() ? " — active (" + view.hits() + "/" + view.hitsNeeded() + " hits)"
@@ -311,19 +362,22 @@ public class HaywireTaskCommand extends AbstractPlayerCommand {
                             : config.templateTaskStationHasSign(slot)) ? " (placed sign)" : "") + live);
         }
         if (!template) {
-            CommandReplies.reply(context, "  damage meter: " + game.getTaskManager().completedCount()
-                    + "/" + game.getTaskManager().neededCount()
-                    + (game.getTaskManager().isMeterFull() ? " — FULL" : "") + ".");
+            if (meterRefusal != null) {
+                CommandReplies.reply(context, "  damage meter: not shown — " + meterRefusal);
+            } else if (matchGame == null) {
+                CommandReplies.reply(context, "  damage meter: no match is running.");
+            } else {
+                CommandReplies.reply(context, "  damage meter" + matchLabel + ": "
+                        + matchGame.getTaskManager().completedCount()
+                        + "/" + matchGame.getTaskManager().neededCount()
+                        + (matchGame.getTaskManager().isMeterFull() ? " — FULL" : "") + ".");
+            }
         }
     }
 
     private void clearStations(CommandContext context, World world) {
-        // Same rule as add: the map may only change in the lobby.
-        if (game.getState() != GameState.LOBBY) {
-            CommandReplies.reply(context, "Haywire: a match is already running (state " + game.getState()
-                    + ") — wait for it to end, then clear stations.");
-            return;
-        }
+        // Same rule as add: setup locks while any match is live.
+        if (refuseSetup(context)) return;
         GameConfig config = game.getGameConfig();
         WorldIdentity.Layout layout = WorldIdentity.farmLayout(world, config);
         if (layout == WorldIdentity.Layout.NONE) {

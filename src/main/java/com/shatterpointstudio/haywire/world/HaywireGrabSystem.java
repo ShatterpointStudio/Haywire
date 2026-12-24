@@ -104,12 +104,17 @@ import java.util.function.Consumer;
 // HaywireGame fires after grabAnimal() lands.
 public final class HaywireGrabSystem extends DamageEventSystem {
 
-    private final com.shatterpointstudio.haywire.game.HaywireGame game;
+    // Concurrent matches: the registry resolves the ATTACKER's
+    // own match. Damage is cancelled only for attackers inside
+    // a PLAYING match — lobby/setup punching stays vanilla even
+    // while matches run elsewhere, and a grab can only ever
+    // land in the farmer's own farm.
+    private final MatchRegistry registry;
     private final Consumer<String> log;
 
-    public HaywireGrabSystem(com.shatterpointstudio.haywire.game.HaywireGame game,
+    public HaywireGrabSystem(MatchRegistry registry,
                              Consumer<String> log) {
-        this.game = game;
+        this.registry = registry;
         this.log = log;
     }
 
@@ -145,27 +150,12 @@ public final class HaywireGrabSystem extends DamageEventSystem {
 
     private void handleDamage(int index, ArchetypeChunk<EntityStore> chunk, Store<EntityStore> store,
                               Damage damage) {
-        // No match running: leave the damage alone. Normal
-        // survival punching in the lobby world still works.
-        if (game.getState() != GameState.PLAYING) {
-            return;
-        }
-        // A match IS running: nobody takes damage in Haywire —
-        // cancel the hurt first, then ask whether it was a grab.
-        damage.setCancelled(true);
-        // Who was hit? The target is the entity this event row is
-        // about: the same chunk row, read as a PlayerRef. If the
-        // target is not a player (a block, a mob, a dummy body —
-        // dummies are props, not players), this is not an animal
-        // grab. See the class comment for why Q exists.
-        PlayerRef target = chunk.getComponent(index, PlayerRef.getComponentType());
-        if (target == null) {
-            return;
-        }
-        String targetId = target.getUuid().toString();
         // Who attacked? Only an EntitySource (a living thing) can
         // be the farmer — a falling block or a fire cannot grab.
-        // getRef() is the attacker's entity ref.
+        // getRef() is the attacker's entity ref. The attacker is
+        // resolved FIRST now: with concurrent matches, only an
+        // attacker inside a PLAYING match has their damage
+        // cancelled / turned into a grab.
         if (!(damage.getSource() instanceof Damage.EntitySource entitySource)) {
             return;
         }
@@ -183,10 +173,32 @@ public final class HaywireGrabSystem extends DamageEventSystem {
             return;
         }
         String attackerId = attacker.getUuid().toString();
-        // Only the farmer can grab, and only while PLAYING (the
-        // game checks that too — this is a belt-and-braces check
-        // so a stray event can never grab during the scramble).
-        if (!attackerId.equals(game.getFarmerId())) {
+        MatchRegistry.MatchContext context = registry.contextForPlayer(attackerId);
+        if (context == null || context.game().getState() != GameState.PLAYING) {
+            // Not in a playing match: leave the damage alone.
+            // Normal survival punching in the lobby world still
+            // works while matches run elsewhere.
+            return;
+        }
+        // The attacker IS in a playing match: nobody takes damage
+        // in Haywire — cancel the hurt first, then ask whether
+        // it was a grab.
+        damage.setCancelled(true);
+        // Who was hit? The target is the entity this event row is
+        // about: the same chunk row, read as a PlayerRef. If the
+        // target is not a player (a block, a mob, a dummy body —
+        // dummies are props, not players), this is not an animal
+        // grab. See the class comment for why Q exists.
+        PlayerRef target = chunk.getComponent(index, PlayerRef.getComponentType());
+        if (target == null) {
+            return;
+        }
+        String targetId = target.getUuid().toString();
+        // Only THIS match's farmer can grab, and only while
+        // PLAYING (the game checks that too — this is a
+        // belt-and-braces check so a stray event can never grab
+        // during the scramble).
+        if (!attackerId.equals(context.game().getFarmerId())) {
             return;
         }
         // The grab itself: HaywireGame.grabAnimal() judges it
@@ -197,6 +209,6 @@ public final class HaywireGrabSystem extends DamageEventSystem {
         // carrying, target not free) is silently ignored here —
         // the farmer just punched air, and the damage was already
         // cancelled, so nothing bad happened.
-        game.grabAnimal(attackerId, targetId);
+        context.game().grabAnimal(attackerId, targetId);
     }
 }

@@ -12,7 +12,6 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
 import javax.annotation.Nonnull;
 import java.util.UUID;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 // HaywireTaskInteraction — using a task sign / pen gate.
@@ -51,11 +50,20 @@ import java.util.function.Consumer;
 // our PenUse had replaced the vanilla Door interaction).
 public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
 
-    // (player, stationIndex or -1 when unknown) — set by
-    // HaywirePlugin. Static because the engine creates
-    // interaction instances itself from the asset JSON.
-    private static volatile BiConsumer<UUID, Integer> taskUseHandler;
-    private static volatile BiConsumer<UUID, Integer> taskActivateHandler;
+    // (player, hasTargetBlock, blockX, blockY, blockZ) — set by
+    // HaywirePlugin to MatchRegistry's dispatch. Static because
+    // the engine creates interaction instances itself from the
+    // asset JSON. The BLOCK position travels, not a station
+    // index: with concurrent matches only the clicker's own
+    // match bridge may map a sign block to its station (the old
+    // static StationMarkers list would have mixed matches up).
+    public interface TaskSignHandler {
+        void accept(UUID playerId, boolean hasTargetBlock,
+                    int blockX, int blockY, int blockZ);
+    }
+
+    private static volatile TaskSignHandler taskUseHandler;
+    private static volatile TaskSignHandler taskActivateHandler;
     private static volatile Consumer<UUID> penUseHandler;
     private static volatile Consumer<UUID> exitUseHandler;
     private static volatile Consumer<String> log = message -> { };
@@ -66,8 +74,8 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
     protected HaywireTaskInteraction() {
     }
 
-    public static void setHandlers(BiConsumer<UUID, Integer> taskUse,
-                                   BiConsumer<UUID, Integer> taskActivate,
+    public static void setHandlers(TaskSignHandler taskUse,
+                                   TaskSignHandler taskActivate,
                                    Consumer<UUID> penUse,
                                    Consumer<UUID> exitUse,
                                    Consumer<String> logger) {
@@ -80,19 +88,6 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
         }
     }
 
-    // Which station does this Use belong to? Task signs are
-    // BLOCKS (placed by Alayna, or temporary ones placed by
-    // StationMarkers for the match), so the target block
-    // position maps to the nearest station. -1 = unknown, and
-    // WorldBridge then falls back to "station the player is
-    // standing at".
-    private int stationIndexOf(InteractionContext context) {
-        if (context.getTargetBlock() != null) {
-            return StationMarkers.stationIndexNearBlock(
-                    context.getTargetBlock().x, context.getTargetBlock().y, context.getTargetBlock().z);
-        }
-        return -1;
-    }
 
     @Override
     protected void firstRun(@Nonnull InteractionType type, @Nonnull InteractionContext context,
@@ -130,9 +125,12 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
             }
             return;
         }
-        int stationIndex = stationIndexOf(context);
+        boolean hasTargetBlock = context.getTargetBlock() != null;
+        int blockX = hasTargetBlock ? context.getTargetBlock().x : 0;
+        int blockY = hasTargetBlock ? context.getTargetBlock().y : 0;
+        int blockZ = hasTargetBlock ? context.getTargetBlock().z : 0;
         boolean activate = this instanceof TaskActivate;
-        BiConsumer<UUID, Integer> handler = activate ? taskActivateHandler : taskUseHandler;
+        TaskSignHandler handler = activate ? taskActivateHandler : taskUseHandler;
         if (handler == null) {
             return;
         }
@@ -144,11 +142,12 @@ public abstract class HaywireTaskInteraction extends SimpleInstantInteraction {
             int seen = activate ? ++taskActivatesLogged : ++taskUsesLogged;
             log.accept("Haywire: task sign " + (activate ? "right-click" : "Use")
                     + " seen #" + seen + " from "
-                    + playerRef.getUsername() + " (station " + stationIndex + ").");
+                    + playerRef.getUsername() + " (block " + blockX + "," + blockY
+                    + "," + blockZ + ").");
         }
         if (store.getExternalData().getWorld().isAlive()) store.getExternalData().getWorld().execute(() -> {
             try {
-                handler.accept(playerId, stationIndex);
+                handler.accept(playerId, hasTargetBlock, blockX, blockY, blockZ);
             } catch (RuntimeException error) {
                 log.accept("Haywire: a task sign interaction could not be handled: " + error);
             }

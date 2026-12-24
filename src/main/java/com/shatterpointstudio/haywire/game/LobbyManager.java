@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 // LobbyManager — who is queued, and when the match starts.
 // =========================================================
@@ -230,6 +232,37 @@ public class LobbyManager {
     // it just stays log-only. Set once by HaywireGame.
     private CountdownListener countdownListener = null;
 
+    // Concurrent matches: may the countdown run right now?
+    // MatchRegistry supplies this (a match slot must be free, no
+    // farm copy may be preparing, no spike may be live). Null
+    // (harness / single game) means always allowed, the old
+    // behaviour. While the gate is shut the countdown does not
+    // START, and a running countdown HOLDS (does not tick down)
+    // instead of launching into a full server. Volatile: the
+    // registry sets it once, joins/ticks read it on other threads.
+    private volatile Supplier<Boolean> countdownGate = null;
+
+    // Concurrent matches: ids that must never queue because they
+    // already belong to a running match (MatchRegistry's player
+    // ownership map). Null means nobody is blocked. This is the
+    // one-gate backstop against double queue/match membership,
+    // whoever the caller is (pads, dummy command, future code).
+    private volatile Predicate<String> joinBlocker = null;
+
+    public void setCountdownGate(Supplier<Boolean> gate) {
+        this.countdownGate = gate;
+    }
+
+    public void setJoinBlocker(Predicate<String> blocker) {
+        this.joinBlocker = blocker;
+    }
+
+    // True when the countdown may start / keep ticking.
+    public boolean countdownGateOpen() {
+        Supplier<Boolean> gate = countdownGate;
+        return gate == null || Boolean.TRUE.equals(gate.get());
+    }
+
     // Has the 10-seconds-left message already been sent for this
     // countdown? It must fire exactly once per countdown, even
     // though there are two ways to reach 10 seconds: ticking down
@@ -362,6 +395,12 @@ public class LobbyManager {
                     + playerId + " could not join.");
             return false;
         }
+        Predicate<String> blocker = joinBlocker;
+        if (blocker != null && blocker.test(playerId)) {
+            log.accept("Lobby: " + playerId + " is already in a running match — "
+                    + "they cannot queue for another one at the same time.");
+            return false;
+        }
         boolean alreadyQueued = queued.containsKey(playerId);
         if (!alreadyQueued && queued.size() >= config.maxTotalPlayers()) {
             log.accept("Lobby is full (" + config.maxTotalPlayers() + " players) — " + playerId + " could not join.");
@@ -447,6 +486,13 @@ public class LobbyManager {
         if (!countdownRunning) {
             return TickResult.IDLE;
         }
+        if (!countdownGateOpen()) {
+            // Held, not cancelled: every farm slot is busy (or a
+            // copy is preparing). The queue keeps its place and
+            // the countdown resumes where it left off when a
+            // slot frees — see MatchRegistry's held message.
+            return TickResult.TICKING;
+        }
         countdownSecondsRemaining--;
         if (countdownSecondsRemaining <= 0) {
             countdownRunning = false;
@@ -479,7 +525,9 @@ public class LobbyManager {
     // actually starting the match afterwards — this only ends the
     // countdown, it never assigns roles itself.
     public synchronized boolean finishCountdownNow() {
-        if (!countdownRunning) {
+        if (!countdownRunning || !countdownGateOpen()) {
+            // Held countdowns cannot be skipped into a launch
+            // either — the gate is the gate, test command or not.
             return false;
         }
         countdownRunning = false;
@@ -631,16 +679,60 @@ public class LobbyManager {
     // Put a snapshot of entries back in the queue (farm-copy
     // spawn failed once — requeue with explanation). Countdown
     // restarts through the normal queue-change rule.
-    public synchronized void restoreQueue(List<LobbyEntry> entries) {
-        queued.clear();
-        countdownRunning = false;
-        countdownSecondsRemaining = 0;
-        tenSecondAnnounced = false;
-        for (LobbyEntry entry : entries) {
-            queued.put(entry.playerId(), entry);
+    //
+    // CONCURRENT MATCHES: the shared queue REOPENS the moment a
+    // match launches, so by the time a spawn fails, new players
+    // may already be queued for the next match. Restoring must
+    // therefore MERGE, never clear: existing queuers keep their
+    // seats, returning entries are added while the queue has
+    // room (maxTotalPlayers), and any returning entry that does
+    // not fit is handed back to the caller as overflow so it can
+    // be told honestly instead of silently vanishing. With an
+    // empty queue (the old single-match flow) this is exactly
+    // the old restore. Entries already queued are skipped, not
+    // overflow — they never lost their seat.
+    public synchronized List<LobbyEntry> restoreQueue(List<LobbyEntry> entries) {
+        List<LobbyEntry> overflow = new ArrayList<>();
+        if (entries != null) {
+            for (LobbyEntry entry : entries) {
+                if (queued.containsKey(entry.playerId())) {
+                    continue;
+                }
+                if (queued.size() >= config.maxTotalPlayers()) {
+                    overflow.add(entry);
+                    continue;
+                }
+                queued.put(entry.playerId(), entry);
+            }
         }
         open = true;
         updateCountdownAfterQueueChange();
+        return overflow;
+    }
+
+    // Re-check whether the countdown should start (a match slot
+    // just freed, a farm copy finished preparing). Called once a
+    // second by MatchRegistry; joins already do this themselves.
+    public synchronized void refreshCountdown() {
+        updateCountdownAfterQueueChange();
+    }
+
+    // Put a finished countdown back on hold at the given seconds
+    // WITHOUT firing STARTED again. Backstop for the launch
+    // race: the countdown finished but the gate shut in the same
+    // moment (a spike started, the last slot was taken), so the
+    // cohort waits at a short held countdown instead of either
+    // launching over the cap or losing its queue. The tick holds
+    // it while the gate is shut, then counts it down normally.
+    public synchronized void rearmCountdown(int seconds) {
+        if (queued.size() < config.minTotalPlayers()) {
+            return;
+        }
+        countdownRunning = true;
+        countdownSecondsRemaining = Math.max(1, seconds);
+        tenSecondAnnounced = countdownSecondsRemaining <= 10;
+        log.accept("Lobby countdown held at " + countdownSecondsRemaining
+                + "s — waiting for a free farm slot.");
     }
 
     // Clear the whole queue and stop the countdown. Used when a
@@ -670,7 +762,8 @@ public class LobbyManager {
     // if the lobby has just filled. This is one helper so the rule
     // lives in exactly one place.
     private void updateCountdownAfterQueueChange() {
-        if (!countdownRunning && queued.size() >= config.minTotalPlayers()) {
+        if (!countdownRunning && queued.size() >= config.minTotalPlayers()
+                && countdownGateOpen()) {
             countdownRunning = true;
             countdownSecondsRemaining = config.lobbyCountdownSeconds;
             tenSecondAnnounced = false;

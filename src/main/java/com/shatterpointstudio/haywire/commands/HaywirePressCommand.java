@@ -6,6 +6,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
+import com.shatterpointstudio.haywire.world.MatchRegistry;
 import com.shatterpointstudio.haywire.world.WorldBridge;
 
 // HaywirePressCommand — the TEST HARNESS for pressing a skill-check.
@@ -62,18 +63,48 @@ import com.shatterpointstudio.haywire.world.WorldBridge;
 // gameplay on top of it.
 public class HaywirePressCommand extends AbstractPlayerCommand {
 
+    // How this command is written in usage and reply text:
+    // "/haywirepress" for the old top-level command, "/haywire press"
+    // for the subcommand under /haywire (HaywireRootCommand).
+    // The name given to super(...) is the matching registered
+    // name ("haywirepress" or "press").
+    private final String displayPrefix;
+
     private final WorldBridge worldBridge;
 
-    public HaywirePressCommand(WorldBridge worldBridge) {
-        // The command name is "haywirepress" and the second string
-        // is its description, shown in Hytale's help. It says TEST
-        // right in the description, so nobody mistakes it for the
-        // real interact input.
-        super("haywirepress", "Haywire TEST: press the skill-check at the task station you are working (right-click a sign first).");
+    // Concurrent matches: press dispatch goes through the
+    // registry so it lands on the sender's OWN match bridge
+    // (worldBridge is the lobby bridge, kept as the fallback
+    // for old wiring / players in no match). Null in old wiring.
+    private final MatchRegistry registry;
+
+    // name/displayPrefix let this same class run in two places:
+    // as the old top-level /haywirepress and as /haywire press
+    // (HaywireRootCommand builds the second instance). Only the
+    // registered name and the wording of usage/replies differ.
+    public HaywirePressCommand(String name, String displayPrefix, WorldBridge worldBridge,
+                               MatchRegistry registry) {
+        super(name, "Haywire TEST: press the skill-check at the task station you are working (right-click a sign first).");
+        this.displayPrefix = displayPrefix;
         this.worldBridge = worldBridge;
+        this.registry = registry;
         // Open to everyone: any animal must be able to press.
         // The game gates the press itself (see the class comment).
         requireNoPermission();
+    }
+
+    public HaywirePressCommand(String name, String displayPrefix, WorldBridge worldBridge) {
+        this(name, displayPrefix, worldBridge, null);
+    }
+
+    public HaywirePressCommand(WorldBridge worldBridge, MatchRegistry registry) {
+        this("haywirepress", "/haywirepress", worldBridge, registry);
+    }
+
+    // Old constructor: the original top-level /haywirepress command,
+    // kept so existing registration and tests do not change.
+    public HaywirePressCommand(WorldBridge worldBridge) {
+        this("haywirepress", "/haywirepress", worldBridge);
     }
 
     @Override
@@ -83,6 +114,13 @@ public class HaywirePressCommand extends AbstractPlayerCommand {
         // No permission check here on purpose (see above). The
         // press itself is judged by HaywireGame.pressTask(), which
         // refuses farmers, dummies, non-players and locked tasks.
-        worldBridge.pressForPlayer(playerRef);
+        // Concurrent matches: route to the sender's own match
+        // bridge via the registry; the lobby bridge answers
+        // "not in a match" for everyone else, as before.
+        if (registry != null) {
+            registry.pressForPlayer(playerRef);
+        } else {
+            worldBridge.pressForPlayer(playerRef);
+        }
     }
 }

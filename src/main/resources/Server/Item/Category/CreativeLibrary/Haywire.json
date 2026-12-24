@@ -1,0 +1,13 @@
+{
+  "$Comment": "Creative library category for Haywire building items, so they can be found while building the farm template / lobby instead of only being given by setup commands. Pattern follows EntitysRealm's CreativeLibrary category: the file name is the top category (Haywire), each child Id joins it as Haywire.<Id> in an item's Categories list (Haywire_Wheat uses Haywire.Decoration). Name keys live in server.lang (haywire.category.* there becomes server.haywire.category.*).",
+  "Name": "server.haywire.category.name",
+  "Icon": "Icons/ItemCategories/TechnicalBlocks.png",
+  "Order": 4,
+  "Children": [
+    {
+      "Id": "Decoration",
+      "Name": "server.haywire.category.decoration",
+      "Icon": "Icons/ItemCategories/TechnicalBlocks.png"
+    }
+  ]
+}

@@ -3,6 +3,7 @@ package com.shatterpointstudio.haywire;
 import com.hypixel.hytale.server.core.util.Config;
 import com.shatterpointstudio.haywire.config.GameConfigStore;
 
+import com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
@@ -15,6 +16,7 @@ import com.shatterpointstudio.haywire.commands.HaywirePenCommand;
 import com.shatterpointstudio.haywire.commands.HaywireExitCommand;
 import com.shatterpointstudio.haywire.commands.HaywireEndScreenCommand;
 import com.shatterpointstudio.haywire.commands.HaywirePressCommand;
+import com.shatterpointstudio.haywire.commands.HaywireRootCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSkipCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSpawnCommand;
 import com.shatterpointstudio.haywire.commands.HaywireTaskCommand;
@@ -32,6 +34,7 @@ import com.shatterpointstudio.haywire.world.HaywireClickInteraction;
 import com.shatterpointstudio.haywire.world.HaywireTaskInteraction;
 import com.shatterpointstudio.haywire.world.SetupPlacementSystem;
 import com.shatterpointstudio.haywire.world.InstanceSpike;
+import com.shatterpointstudio.haywire.world.MatchRegistry;
 import com.shatterpointstudio.haywire.world.WorldBridge;
 
 import javax.annotation.Nonnull;
@@ -131,11 +134,18 @@ public class HaywirePlugin extends JavaPlugin {
     private ChickenConfig chickenConfig;
     private FarmerConfig farmerConfig;
 
-    // The match manager. Created in setup(), opened in start().
+    // Concurrent matches core (MatchRegistry): one permanent
+    // lobby game/bridge/dummy-spawner for the shared queue, plus
+    // a fresh game/bridge/spawner per running match (cap:
+    // MaxConcurrentMatches in match.json, default 5). The three
+    // fields below are the LOBBY trio, passed to the commands
+    // alongside the registry: queue/pad/setup reads through them
+    // stay correct, setup writes gate on registry.setupRefusal(),
+    // and match-scoped command actions (skip, testpen,
+    // filldamage, testescape, task meter, press) resolve the
+    // sender's/sole match through the registry instead.
+    private MatchRegistry matchRegistry;
     private HaywireGame game;
-
-    // The world side of the match: pads, teleports, dummy bodies.
-    // Created in setup(), registered with the game as its listener.
     private WorldBridge worldBridge;
     private DummySpawner dummySpawner;
 
@@ -235,30 +245,33 @@ public class HaywirePlugin extends JavaPlugin {
                 + "camera.json, instance.json, testing.json, chicken.json and farmer.json "
                 + "in the folder above (see docs/CONFIG.md), then restart the server.");
 
-        // Create the match manager. It starts in LOBBY with an empty
-        // queue; start() opens the lobby for real.
-        game = new HaywireGame(gameConfig, chickenConfig, farmerConfig, log);
-
-        // Create the world side and plug it into the game: when the
-        // scramble starts, WorldBridge teleports the real players
-        // and moves dummy bodies; when the match ends, it despawns
-        // the bodies. The game never imports Hytale classes itself
-        // — this listener is the only bridge between the two halves.
-        dummySpawner = new DummySpawner(gameConfig, log);
-        worldBridge = new WorldBridge(game, gameConfig, dummySpawner, log);
-        game.setMatchListener(worldBridge);
+        // Create the concurrent-matches registry. It builds the
+        // permanent lobby game/bridge/dummy-spawner (shared queue,
+        // pads, countdown, pad dummy bodies) and creates a fresh
+        // game/bridge/spawner per match at countdown finish. The
+        // lobby starts closed; start() opens it for real. The
+        // game/bridge/dummySpawner fields are the lobby trio —
+        // see the facade note on the fields above.
+        matchRegistry = new MatchRegistry(gameConfig, chickenConfig, farmerConfig, log);
+        game = matchRegistry.lobbyGame();
+        worldBridge = matchRegistry.lobbyBridge();
+        dummySpawner = matchRegistry.lobbyDummySpawner();
+        logInfo("Haywire: concurrent matches enabled — up to "
+                + matchRegistry.maxConcurrentMatches()
+                + " farm match(es) at once (MaxConcurrentMatches in match.json); "
+                + "the queue reopens as soon as a match launches.");
 
         // Register the operator-only test command for lobby dummies.
         // Verified in the 0.8.0 JAR: getCommandRegistry() returns a
         // CommandRegistry, and registerCommand(AbstractCommand) is
         // how a plugin adds a command. See HaywireDummyCommand for
         // what it does and how it stays operator-only.
-        getCommandRegistry().registerCommand(new HaywireDummyCommand(game, dummySpawner));
+        getCommandRegistry().registerCommand(new HaywireDummyCommand(game, dummySpawner, matchRegistry));
 
         // Register the operator-only setup command for lobby pads.
         // See HaywirePadCommand: stand where a pad should be and run
         // /haywirepad set --role=animal (or --role=farmer).
-        getCommandRegistry().registerCommand(new HaywirePadCommand(game, gameConfigFile));
+        getCommandRegistry().registerCommand(new HaywirePadCommand(game, gameConfigFile, matchRegistry));
 
         // Register the operator-only setup command for farm spawns.
         // See HaywireSpawnCommand: stand where a spawn should be
@@ -266,7 +279,7 @@ public class HaywirePlugin extends JavaPlugin {
         // Until a spawn is set, that role is NOT teleported at match
         // start (see WorldBridge) — so this command is how a test
         // farm gets safe spawns instead of the deadly 0, 0, 0 default.
-        getCommandRegistry().registerCommand(new HaywireSpawnCommand(game, gameConfigFile));
+        getCommandRegistry().registerCommand(new HaywireSpawnCommand(game, gameConfigFile, matchRegistry));
 
         // Register the operator-only setup command for the lobby
         // return point. See HaywireLobbyCommand: stand in the lobby
@@ -274,7 +287,7 @@ public class HaywirePlugin extends JavaPlugin {
         // players are NOT teleported back when a match ends — they
         // stay where they are, so a default config can never send
         // anyone to the 0, 0, 0 placeholder.
-        getCommandRegistry().registerCommand(new HaywireLobbyCommand(game, gameConfigFile));
+        getCommandRegistry().registerCommand(new HaywireLobbyCommand(game, gameConfigFile, matchRegistry));
 
         // Register the operator-only setup command for task
         // stations. See HaywireTaskCommand: stand where a station
@@ -282,7 +295,7 @@ public class HaywirePlugin extends JavaPlugin {
         // --name=<name>. Until stations are defined, there is
         // nothing to do tasks on — the match still runs, but the
         // damage meter can never fill.
-        getCommandRegistry().registerCommand(new HaywireTaskCommand(game, gameConfigFile));
+        getCommandRegistry().registerCommand(new HaywireTaskCommand(game, gameConfigFile, matchRegistry));
 
         // Register the TEST HARNESS for pressing a skill-check.
         // See HaywirePressCommand: /haywirepress lets any animal
@@ -290,14 +303,14 @@ public class HaywirePlugin extends JavaPlugin {
         // at. It is the fallback for the real press key (F, below)
         // — the harness always works, even if the input action
         // never fires on a server.
-        getCommandRegistry().registerCommand(new HaywirePressCommand(worldBridge));
+        getCommandRegistry().registerCommand(new HaywirePressCommand(worldBridge, matchRegistry));
 
         // Register the TEST command for skipping time. See
         // HaywireSkipCommand: /haywireskip skips the timed stage
         // that is running right now (lobby countdown, scramble,
         // or match timer), so a match can be tested end-to-end
         // without waiting out the full 10-minute timer.
-        getCommandRegistry().registerCommand(new HaywireSkipCommand(game));
+        getCommandRegistry().registerCommand(new HaywireSkipCommand(game, matchRegistry));
 
         // Register the operator-only setup command for the coop
         // (pen). See HaywirePenCommand: stand where the coop
@@ -307,16 +320,30 @@ public class HaywirePlugin extends JavaPlugin {
         // instead of a 0, 0, 0 placeholder. It also carries the
         // TEST ONLY /haywirepen testpen action, which pens one
         // free dummy animal so the rescue hold can be tested solo.
-        getCommandRegistry().registerCommand(new HaywirePenCommand(game, gameConfigFile));
-        getCommandRegistry().registerCommand(new HaywireExitCommand(game, gameConfigFile));
-        getCommandRegistry().registerCommand(new HaywireEndScreenCommand(game, gameConfigFile, worldBridge));
+        getCommandRegistry().registerCommand(new HaywirePenCommand(game, gameConfigFile, matchRegistry));
+        getCommandRegistry().registerCommand(new HaywireExitCommand(game, gameConfigFile, matchRegistry));
+        getCommandRegistry().registerCommand(new HaywireEndScreenCommand(game, gameConfigFile, worldBridge, matchRegistry));
 
         // Slice 0 separate-worlds spike: operator-only test that
         // a fresh farm-template copy spawns, transfers, morphs,
         // returns, and removes cleanly. No match flow involved.
-        instanceSpike = new InstanceSpike(game, gameConfig, worldBridge, log);
+        instanceSpike = new InstanceSpike(matchRegistry, gameConfig, worldBridge, log);
+        matchRegistry.setSpike(instanceSpike);
         getCommandRegistry().registerCommand(
                 new HaywireInstanceCommand(game, instanceSpike, gameConfigFile));
+
+        // The /haywire root: second, shorter spelling of every
+        // command above (/haywire dummy, /haywire pad, ...).
+        // Registered AFTER the old top-level commands, which all
+        // keep working unchanged. The root's subcommands are
+        // second instances of the same classes, built with the
+        // same lobby trio, the same registry and the same spike,
+        // and each pins its permission back to the old top-level
+        // node (base permission + old command name) — see
+        // HaywireRootCommand for why the root itself stays open.
+        getCommandRegistry().registerCommand(new HaywireRootCommand(
+                game, dummySpawner, gameConfigFile, worldBridge,
+                instanceSpike, matchRegistry, getBasePermission()));
 
         // The farmer's left-click grab: register the damage
         // system that turns a farmer's melee hit into a grab
@@ -330,7 +357,7 @@ public class HaywirePlugin extends JavaPlugin {
         // enabling or disabling. ONE CATCH (see HaywireGrabSystem):
         // left-click grabs only fire when the farm world's PvP is
         // ON — the Q pickup action below works with PvP off.
-        getEntityStoreRegistry().registerSystem(new HaywireGrabSystem(game, log));
+        getEntityStoreRegistry().registerSystem(new HaywireGrabSystem(matchRegistry, log));
 
         // The farmer's mouse clicks: left-click grab and
         // right-click drop are interactions, not input actions
@@ -344,7 +371,7 @@ public class HaywirePlugin extends JavaPlugin {
         getCodecRegistry(Interaction.CODEC).register(
                 HaywireClickInteraction.Drop.ID, HaywireClickInteraction.Drop.class,
                 HaywireClickInteraction.Drop.CODEC);
-        HaywireClickInteraction.setHandlers(worldBridge::clickGrab, worldBridge::clickDrop, log);
+        HaywireClickInteraction.setHandlers(matchRegistry::clickGrab, matchRegistry::clickDrop, log);
 
         // Task signs + pen gate: right-click a sign starts
         // working it (animal) / messes it up (farmer); F on a
@@ -364,16 +391,16 @@ public class HaywirePlugin extends JavaPlugin {
         getCodecRegistry(Interaction.CODEC).register(
                 HaywireTaskInteraction.TaskActivate.ID, HaywireTaskInteraction.TaskActivate.class,
                 HaywireTaskInteraction.TaskActivate.CODEC);
-        HaywireTaskInteraction.setHandlers(worldBridge::pressFromStationUse,
-                worldBridge::activateFromStationRightClick,
-                worldBridge::penGateUse, worldBridge::exitGateUse, log);
+        HaywireTaskInteraction.setHandlers(matchRegistry::pressFromStationUse,
+                matchRegistry::activateFromStationRightClick,
+                matchRegistry::penGateUse, matchRegistry::exitGateUse, log);
 
         // Physical setup: placing a pen gate / task sign
         // registers the coop / station (lobby only). See
         // SetupPlacementSystem; commands are /haywirepen gate
         // and /haywiretask sign.
         getEntityStoreRegistry().registerSystem(
-                new SetupPlacementSystem(game, gameConfigFile, log));
+                new SetupPlacementSystem(matchRegistry, gameConfigFile, log));
 
         // Block-break guard + capped diagnostic (Alayna,
         // 2026-12-11: offset blocks breaking around the pad):
@@ -381,9 +408,9 @@ public class HaywirePlugin extends JavaPlugin {
         // the player are cancelled; setup building outside a
         // match is untouched. See BreakBlockDiagnosticSystem.
         getEntityStoreRegistry().registerSystem(
-                new BreakBlockDiagnosticSystem(game, log));
+                new BreakBlockDiagnosticSystem(matchRegistry, log));
         getEntityStoreRegistry().registerSystem(
-                new PlaceBlockDiagnosticSystem(game, log));
+                new PlaceBlockDiagnosticSystem(matchRegistry, log));
 
         // Carry rotation in phase: an ECS system ordered after
         // player input, before tracker replication, so the
@@ -392,12 +419,12 @@ public class HaywirePlugin extends JavaPlugin {
         // world tick stale — see CarryRotationSystem). If
         // registration ever fails, the timer sync stays on.
         try {
-            getEntityStoreRegistry().registerSystem(new CarryRotationSystem(worldBridge));
-            worldBridge.setEcsRotationActive(true);
+            getEntityStoreRegistry().registerSystem(new CarryRotationSystem(matchRegistry));
+            matchRegistry.setEcsRotationActive(true);
             logInfo("Haywire carry rotation: ECS in-phase sync registered "
                     + "(chicken solid in the farmer's arms, body yaw only).");
         } catch (RuntimeException error) {
-            worldBridge.setEcsRotationActive(false);
+            matchRegistry.setEcsRotationActive(false);
             logInfo("Haywire carry rotation: ECS sync could not register (" + error
                     + ") — falling back to the 25 ms timer sync.");
         }
@@ -415,7 +442,7 @@ public class HaywirePlugin extends JavaPlugin {
         // that event is deprecated in 0.8.0, nothing in the JAR
         // fires it, and Alayna's live test was completely silent.
         registerInputAction(PlayerInputActionEvent.Started.class,
-                "Haywire_Press", worldBridge::onHaywirePress);
+                "Haywire_Press", matchRegistry::onHaywirePress);
 
         // The farmer's pickup and drop keys: the Haywire_Pickup
         // (Q) and Haywire_Drop (G) server input actions, on the
@@ -427,9 +454,9 @@ public class HaywirePlugin extends JavaPlugin {
 
 
         registerInputAction(PlayerInputActionEvent.Started.class,
-                "Haywire_Pickup", worldBridge::onHaywirePickup);
+                "Haywire_Pickup", matchRegistry::onHaywirePickup);
         registerInputAction(PlayerInputActionEvent.Started.class,
-                "Haywire_Drop", worldBridge::onHaywireDrop);
+                "Haywire_Drop", matchRegistry::onHaywireDrop);
 
         // The rescue hold: the Haywire_Hold server input action
         // (F, same key as the press). Started marks "holding",
@@ -439,11 +466,36 @@ public class HaywirePlugin extends JavaPlugin {
         // a hold into rescue progress — only while a free animal
         // holds F inside the coop's circle with someone penned.
         registerInputAction(PlayerInputActionEvent.Started.class,
-                "Haywire_Hold", worldBridge::onHaywireHoldStarted);
+                "Haywire_Hold", matchRegistry::onHaywireHoldStarted);
         registerInputAction(PlayerInputActionEvent.Completed.class,
-                "Haywire_Hold", worldBridge::onHaywireHoldCompleted);
+                "Haywire_Hold", matchRegistry::onHaywireHoldCompleted);
         registerInputAction(PlayerInputActionEvent.Canceled.class,
-                "Haywire_Hold", worldBridge::onHaywireHoldCompleted);
+                "Haywire_Hold", matchRegistry::onHaywireHoldCompleted);
+
+        // Per-match chat: PlayerChatEvent is dispatched
+        // async-globally (verified in the 0.8.3 JAR:
+        // GamePacketHandler builds it with every online player
+        // as targets, then sends to event.getTargets()), so
+        // filtering targets in MatchRegistry.onPlayerChat scopes
+        // delivery to the sender's own match — or to non-match
+        // players for lobby/queue/setup chat. Registration
+        // failure must never break setup: chat then stays global
+        // (the old behaviour) and the log says so plainly.
+        try {
+            getEventRegistry().registerAsyncGlobal(PlayerChatEvent.class,
+                    future -> future.thenApply(event -> {
+                        try {
+                            matchRegistry.onPlayerChat(event);
+                        } catch (RuntimeException error) {
+                            logInfo("Haywire: chat scoping failed (message sent unscoped): " + error);
+                        }
+                        return event;
+                    }));
+            logInfo("Haywire: per-match chat scoping registered (match chat stays in its farm; lobby chat stays in the lobby).");
+        } catch (RuntimeException error) {
+            logInfo("Haywire: per-match chat scoping could NOT register (" + error
+                    + ") — chat stays global for now.");
+        }
 
         logInfo("Haywire setup complete — lobby and game state ready. "
                 + "Test dummies: /haywiredummy add --role=animal --count=3 and "
@@ -488,7 +540,7 @@ public class HaywirePlugin extends JavaPlugin {
     // world.execute(), so the tick thread is safe either way.
     @Override
     protected void start() {
-        game.startLobby();
+        matchRegistry.startLobby();
         tickFuture = null;
         tickExecutor = null;
         fastTickFuture = null;
@@ -553,19 +605,13 @@ public class HaywirePlugin extends JavaPlugin {
 
     private void tickOnce() {
         try {
-            // Dead farm copy first: ending the match here stops
-            // the game tick firing farmer release / station glow
-            // into a crashed world (2026-12-15 spam).
-            if (worldBridge != null && worldBridge.checkFarmWorldHealth()) {
-                worldBridge.pollPads();
-                return;
-            }
-            game.tickOneSecond();
-            if (worldBridge != null) {
-                worldBridge.pollPads();
-                worldBridge.pollStations();
-                worldBridge.pollPens();
-                worldBridge.pollReconnects();
+            // The registry ticks every match in isolation (dead
+            // farm copy ends only its own match, checked before
+            // that match's game tick so nothing fires into a
+            // crashed world — 2026-12-15 spam), then the shared
+            // lobby countdown and pads.
+            if (matchRegistry != null) {
+                matchRegistry.tickOneSecond();
             }
         } catch (RuntimeException error) {
             if (tickFailuresLogged < 3) {
@@ -584,8 +630,8 @@ public class HaywirePlugin extends JavaPlugin {
     // so this is the outer net.
     private void fastTickOnce() {
         try {
-            if (worldBridge != null) {
-                worldBridge.carryTick();
+            if (matchRegistry != null) {
+                matchRegistry.fastTick();
             }
         } catch (RuntimeException error) {
             if (fastTickFailuresLogged < 3) {
@@ -624,19 +670,14 @@ public class HaywirePlugin extends JavaPlugin {
             fastTickExecutor = null;
         }
         // Each step isolated: one dead-world throw must never
-        // skip the rest, especially the config save below.
-        try { if (dummySpawner != null) dummySpawner.clearAll(); }
-        catch (RuntimeException e) { logInfo("Haywire shutdown: dummy clear failed: " + e); }
+        // skip the rest, especially the config save below. The
+        // registry cleans up the lobby AND every live match
+        // context (dummy bodies, freecam, morphs, cameras, carry
+        // effects, station markers, empty farm copies).
         try { if (instanceSpike != null) instanceSpike.shutdown(); }
         catch (RuntimeException e) { logInfo("Haywire shutdown: spike cleanup failed: " + e); }
-        if (worldBridge != null) {
-            try { worldBridge.exitAllFreecam("server shutting down"); } catch (RuntimeException e) { logInfo("Haywire shutdown: freecam exit failed: " + e); }
-            try { worldBridge.unmorphAllPlayers(); } catch (RuntimeException e) { logInfo("Haywire shutdown: unmorph failed: " + e); }
-            try { worldBridge.resetAllCameras(); } catch (RuntimeException e) { logInfo("Haywire shutdown: camera reset failed: " + e); }
-            try { worldBridge.releaseAllCarryEffects(); } catch (RuntimeException e) { logInfo("Haywire shutdown: carry release failed: " + e); }
-            try { worldBridge.clearStationMarkers(); } catch (RuntimeException e) { logInfo("Haywire shutdown: marker clear failed: " + e); }
-            try { worldBridge.shutdownInstance(); } catch (RuntimeException e) { logInfo("Haywire shutdown: instance cleanup failed: " + e); }
-        }
+        try { if (matchRegistry != null) matchRegistry.shutdownAll(); }
+        catch (RuntimeException e) { logInfo("Haywire shutdown: match registry cleanup failed: " + e); }
         // Save configs on shutdown and WAIT: setup saves are
         // async, and a restart racing one lost a placed pen
         // gate's PenSet flag live (2026-12-11).
@@ -652,8 +693,14 @@ public class HaywirePlugin extends JavaPlugin {
 
     // Getters, so later pieces (pad detection, tasks, pens) can reach
     // the game and its configs without going through static state.
+    // The LOBBY game (shared queue). Match-scoped callers must
+    // resolve through getMatchRegistry() instead.
     public HaywireGame getGame() {
         return game;
+    }
+
+    public MatchRegistry getMatchRegistry() {
+        return matchRegistry;
     }
 
     public GameConfig getGameConfig() {
