@@ -1,38 +1,35 @@
 {
-  "$Comment": "Haywire Wheat: decorative, fully grown wheat for dressing the farm (template editor / lobby building). Parent Plant_Crop_Wheat_StageFinal gives the final-stage wheat look; everything that would make it a crop is switched off below — Farming null (it never grows or needs soil care), no Use interaction and no interaction hint (looking at it prompts nothing), and Gathering Breaking Unbreakable with Harvest/Soft/Physics null (it cannot be harvested, broken for drops, or knocked loose). Support Down Full+Branch Required means it still needs a solid or branch face underneath, like the crop it copies, so it cannot float. Categories puts it in the creative library under Haywire > Decoration (see Server/Item/Category/CreativeLibrary/Haywire.json) so it can be found and placed while building.",
-  "Parent": "Plant_Crop_Wheat_StageFinal",
-  "TranslationProperties": {
-    "Name": "server.items.Haywire_Wheat.name",
-    "Description": "server.items.Haywire_Wheat.description"
-  },
-  "Categories": [
-    "Haywire.Decoration"
-  ],
+  "$Comment": "Haywire Wheat: decorative, fully grown wheat for dressing the farm (template editor / lobby building). Parent is burnt wheat (Plant_Crop_Wheat_Stage_4_Burnt) so placement matches burnt wheat exactly \u2014 Support Down requires a Type=Soil block underneath, same Dense_Tall model, Plant_Tall_Small hitbox, wind effect and random yaw. The look is swapped to mature wheat: Dense_Tall_Textures/Wheat.png (the StageFinal texture of Plant_Crop_Wheat_Block), mature particle colour and 0.9 model scale, mature icon. Everything crop-like is off: no Farming (burnt wheat has none), no Use interaction or hint (looking at it prompts nothing), Gathering Harvest/Soft/Physics null and Breaking Unbreakable (cannot be harvested or broken for drops). Categories puts it in the creative library under Haywire > Decoration. NOTE: Plant_Crop_Wheat_StageFinal does not exist as an asset \u2014 StageFinal is a block state inside Plant_Crop_Wheat_Block; using it as Parent failed asset validation and shut the server down (2026-12-24 log).",
   "BlockType": {
-    "InteractionHint": "server.haywire.hint.none",
-    "Interactions": {
-      "Use": null
-    },
-    "Farming": null,
-    "Support": {
-      "Down": [
-        {
-          "FaceType": "Full",
-          "Support": "Required"
-        },
-        {
-          "FaceType": "Branch",
-          "Support": "Required"
-        }
-      ]
-    },
+    "CustomModelScale": 0.9,
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/Foliage/Plants/Dense_Tall_Textures/Wheat.png",
+        "Weight": 1
+      }
+    ],
     "Gathering": {
       "Breaking": {
         "GatherType": "Unbreakable"
       },
       "Harvest": null,
-      "Soft": null,
-      "Physics": null
-    }
+      "Physics": null,
+      "Soft": null
+    },
+    "InteractionHint": "server.haywire.hint.none",
+    "Interactions": {
+      "Use": null
+    },
+    "ParticleColor": "#efcc7b",
+    "Farming": null
+  },
+  "Categories": [
+    "Haywire.Decoration"
+  ],
+  "Icon": "Icons/ItemsGenerated/Plant_Crop_Wheat_Block.png",
+  "Parent": "Plant_Crop_Wheat_Stage_4_Burnt",
+  "TranslationProperties": {
+    "Description": "server.items.Haywire_Wheat.description",
+    "Name": "server.items.Haywire_Wheat.name"
   }
 }

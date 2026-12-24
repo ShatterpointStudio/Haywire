@@ -15,6 +15,13 @@ files, which model assets may not do. Stations now use the real
 sign block.) If the server shuts itself down, send the log — do not
 try to test around it.
 
+## Retest: Haywire Wheat parent fix (2026-12-24)
+
+Boot check first: server stays up, no `Failed to find
+parent` / `Asset validation FAILED` (the previous build
+shut down: `Plant_Crop_Wheat_StageFinal` is a block state,
+not an asset). Then the wheat + concurrent checks below.
+
 ## Retest: concurrent matches + commands + Haywire Wheat (2026-12-23)
 
 Pull, `mvn package`, replace jar, restart. Boot check first
@@ -45,11 +52,13 @@ confirm match 2 keeps running. Old forms (`/haywiredummy`,
 `/haywireskip`) still work. `/haywire` alone lists areas.
 
 **Haywire Wheat:** creative library, Haywire > Decoration >
-Haywire Wheat. Place beside burnt wheat on grass, dirt,
-stone, planks, slab top: placement should match burnt wheat,
-look should match mature wheat. F on it: no harvest. Break
-support underneath: no drop. Place in template, run a match,
-confirm it persists and cannot be harvested in-match.
+Haywire Wheat. Its parent is burnt wheat, so placement
+matches burnt wheat exactly: soil-type blocks only (grass,
+dirt, farmland), refused on stone/planks/slabs just like
+burnt wheat. Look should match mature wheat. F on it: no
+harvest. Break support underneath: no drop. Place in
+template, run a match, confirm it persists and cannot be
+harvested in-match.
 
 ## Retest: Hytale 0.8.3 (2026-12-23)
 
