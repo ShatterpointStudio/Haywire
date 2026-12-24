@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="haywire-logo-final.png" alt="Haywire" width="640">
+</p>
+
 # Haywire
 
 **A Hytale chaotic minigame where farm animals try to escape while a farmer tries to keep them all in their pens.**
