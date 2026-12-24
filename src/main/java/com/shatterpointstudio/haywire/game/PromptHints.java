@@ -109,4 +109,24 @@ public final class PromptHints {
     public static String gateRescueKey() {
         return GATE_RESCUE;
     }
+
+    // Per-animal pen gate keys (server.lang:
+    // haywire.hint.gate.<animal>.lobby/farmer/nobody/rescue/
+    // wrongpen) — hovering a pen names its animal, and a
+    // farmer carrying another animal sees "Wrong pen".
+    public static String gateLobbyKey(String typeId) {
+        return "server.haywire.hint.gate." + typeId + ".lobby";
+    }
+    public static String gateFarmerKey(String typeId) {
+        return "server.haywire.hint.gate." + typeId + ".farmer";
+    }
+    public static String gateNobodyKey(String typeId) {
+        return "server.haywire.hint.gate." + typeId + ".nobody";
+    }
+    public static String gateRescueKey(String typeId) {
+        return "server.haywire.hint.gate." + typeId + ".rescue";
+    }
+    public static String gateWrongPenKey(String typeId) {
+        return "server.haywire.hint.gate." + typeId + ".wrongpen";
+    }
 }

@@ -1,0 +1,58 @@
+# Haywire — cow config file (animals/cow.yml)
+# ======================================================
+# BEGINNER NOTE — how to use this file:
+# This file holds the numbers for ONE animal: the cow: slowest, biggest, heaviest to carry — but strong, so it breaks free in 3 struggle hits.
+# Every animal (chicken, pig, cow, sheep, goat) has its own file
+# like this one, so their numbers never get mixed up.
+#
+# IMPORTANT — READ docs/CONFIG.md FIRST:
+# This file is the human-readable master list. The LIVE file on the
+# server is cow.json (Capitalised keys like "Speed"), which is what
+# Hytale actually reads. Change a number in cow.json to change
+# the game, then make the same change here so the two stay in sync.
+# A value already saved in cow.json wins over the default here.
+#
+# TWO NUMBERS ALSO LIVE IN ASSET FILES (keep them in step by hand):
+# Speed is baked into the morph effect Haywire_Cow.json and
+# carry_speed_multiplier into Haywire_Carry_Slow_Cow.json (both in
+# Server/Entity/Effects/Haywire/ in the plugin jar), because effect
+# files are static. Change one here and you must change its asset
+# too, or the config will lie.
+
+# How fast the cow moves, compared to normal walking speed.
+# 1.0 means normal speed. Higher is faster, lower is slower.
+# Default: 0.82
+speed: 0.82
+
+# Size multiplier for NPC bodies of this animal (test dummies and
+# the lobby selector). 1.0 = the vanilla model's own size. This
+# does NOT resize a morphed player: player size comes from the
+# vanilla model itself (the morph effect has no scale setting).
+# Default: 1.0
+scale: 1.0
+
+# Where a carried cow rides in the farmer's hands: blocks above
+# the farmer's feet, and blocks in front of them. Bigger animals
+# ride lower and further out. Draft values — first live carry
+# decides.
+# Default: 0.45 / 0.7
+carry_height: 0.45
+carry_forward_distance: 0.7
+
+# How much carrying this animal slows the farmer (its weight).
+# 0.58 means the farmer moves at 57% speed while carrying.
+# Default: 0.58
+carry_speed_multiplier: 0.58
+
+# The box the farmer must point at to grab this animal: half-width,
+# half-height, and centre height above its feet, in blocks. Bigger
+# animal, bigger box.
+# Default: 0.65 / 0.75 / 0.8
+grab_half_width: 0.65
+grab_half_height: 0.75
+grab_centre_height: 0.8
+
+# Good struggle presses (F on the STRUGGLE! prompt) in a row to
+# break free while carried. A wrong-moment press resets to 0.
+# Default: 3
+struggle_hits_to_break_free: 3

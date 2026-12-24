@@ -1,5 +1,6 @@
 package com.shatterpointstudio.haywire.game;
 
+import com.shatterpointstudio.haywire.config.AnimalConfig;
 import com.shatterpointstudio.haywire.config.ChickenConfig;
 import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
@@ -58,7 +59,12 @@ public class HaywireGame {
     // WHY store them? So every method below reads the same numbers,
     // and changing config.yml changes the whole match at once.
     private final GameConfig gameConfig;
-    private final ChickenConfig chickenConfig;
+    private final AnimalConfig chickenConfig;
+    // Every animal's config by type id (chicken entry IS
+    // chickenConfig). Missing entries fall back to defaults.
+    private final java.util.Map<String, AnimalConfig> animalConfigs;
+    // This match's animal types: animal id -> type id.
+    private java.util.Map<String, String> animalTypes = java.util.Map.of();
     private final FarmerConfig farmerConfig;
 
     // The lobby queue and countdown. Created here (not passed in),
@@ -220,10 +226,23 @@ public class HaywireGame {
     // Creates a new match. Nothing has started yet — the constructor
     // only remembers the settings and creates the lobby. Opening the
     // lobby is startLobby()'s job.
-    public HaywireGame(GameConfig gameConfig, ChickenConfig chickenConfig, FarmerConfig farmerConfig,
+    public HaywireGame(GameConfig gameConfig, AnimalConfig chickenConfig, FarmerConfig farmerConfig,
                        Random random, Consumer<String> log) {
+        this(gameConfig, chickenConfig, farmerConfig, random, log, null);
+    }
+
+    public HaywireGame(GameConfig gameConfig, AnimalConfig chickenConfig, FarmerConfig farmerConfig,
+                       Random random, Consumer<String> log,
+                       java.util.Map<String, AnimalConfig> animalConfigs) {
         this.gameConfig = gameConfig;
         this.chickenConfig = chickenConfig;
+        this.animalConfigs = new java.util.HashMap<>();
+        if (animalConfigs != null) {
+            this.animalConfigs.putAll(animalConfigs);
+        }
+        if (chickenConfig != null) {
+            this.animalConfigs.put(AnimalType.CHICKEN.id(), chickenConfig);
+        }
         this.farmerConfig = farmerConfig;
         this.log = log;
         this.lobby = new LobbyManager(gameConfig, random, log);
@@ -255,7 +274,7 @@ public class HaywireGame {
     }
 
     // Convenience constructor for production use: a normal Random.
-    public HaywireGame(GameConfig gameConfig, ChickenConfig chickenConfig, FarmerConfig farmerConfig,
+    public HaywireGame(GameConfig gameConfig, AnimalConfig chickenConfig, FarmerConfig farmerConfig,
                        Consumer<String> log) {
         this(gameConfig, chickenConfig, farmerConfig, new Random(), log);
     }
@@ -310,8 +329,28 @@ public class HaywireGame {
         return gameConfig;
     }
 
-    public ChickenConfig getChickenConfig() {
+    public AnimalConfig getChickenConfig() {
         return chickenConfig;
+    }
+
+    // One animal type's config (defaults when not loaded).
+    public AnimalConfig animalConfig(String typeId) {
+        AnimalType type = AnimalType.byIdOrDefault(typeId);
+        AnimalConfig config = animalConfigs.get(type.id());
+        return config != null ? config : AnimalConfig.defaultsFor(type);
+    }
+
+    public java.util.Map<String, AnimalConfig> animalConfigs() {
+        return java.util.Map.copyOf(animalConfigs);
+    }
+
+    // This animal's type in the current match (chicken default).
+    public synchronized AnimalType animalTypeOf(String animalId) {
+        return AnimalType.byIdOrDefault(animalTypes.get(animalId));
+    }
+
+    public synchronized java.util.Map<String, String> animalTypes() {
+        return java.util.Map.copyOf(animalTypes);
     }
 
     public FarmerConfig getFarmerConfig() {
@@ -783,7 +822,7 @@ public class HaywireGame {
         taskManager.stopWork(animalId);
         log.accept("Haywire pens: the farmer grabbed " + animalId + ".");
         emitPenEvents(List.of(new PenManager.PenEvent(PenManager.PenEventKind.GRABBED,
-                animalId, farmerId, List.of(), 0, gameConfig.struggleHitsToBreakFree,
+                animalId, farmerId, List.of(), 0, penManager.struggleNeededFor(animalId),
                 penManager.pennedCount(), penManager.animalCount())));
         return true;
     }
@@ -814,16 +853,29 @@ public class HaywireGame {
     // points for a dummy). If that was the last free animal, the
     // farmer wins on the spot and the match ends.
     public synchronized boolean penCarried(String farmerId) {
+        String carried = penManager.carriedAnimalId();
+        return penCarriedAt(farmerId,
+                carried == null ? null : animalTypeOf(carried).id())
+                == PenManager.PenOutcome.PENNED;
+    }
+
+    // The farmer walked into the pen of type penTypeId carrying
+    // someone. Only that animal type pens there; a wrong pen
+    // leaves the animal carried (WRONG_PEN) and the world side
+    // tells the farmer which pen it needs.
+    public synchronized PenManager.PenOutcome penCarriedAt(
+            String farmerId, String penTypeId) {
         if (state != GameState.PLAYING) {
-            return false;
+            return PenManager.PenOutcome.NOT_CARRYING;
         }
         if (farmerId == null || !farmerId.equals(this.farmerId)) {
-            return false;
+            return PenManager.PenOutcome.NOT_CARRYING;
         }
-        String penned = penManager.pen(farmerId);
-        if (penned == null) {
-            return false;
+        PenManager.PenAttempt attempt = penManager.penAttempt(farmerId, penTypeId);
+        if (attempt.outcome() != PenManager.PenOutcome.PENNED) {
+            return attempt.outcome();
         }
+        String penned = attempt.animalId();
         taskManager.stopWork(penned);
         if (!isDummy(farmerId)) {
             taskManager.bankPoints(farmerId, PointsLedger.Category.PEN, gameConfig.pointsPerPen);
@@ -832,10 +884,11 @@ public class HaywireGame {
                 + gameConfig.pointsPerPen + " points). " + penManager.pennedCount() + "/"
                 + penManager.animalCount() + " animals penned.");
         emitPenEvents(List.of(new PenManager.PenEvent(PenManager.PenEventKind.PENNED,
-                penned, farmerId, List.of(), 0, gameConfig.struggleHitsToBreakFree,
-                penManager.pennedCount(), penManager.animalCount())));
+                penned, farmerId, List.of(), 0, penManager.struggleNeededFor(penned),
+                penManager.pennedCount(), penManager.animalCount(),
+                animalTypeOf(penned).id())));
         checkNoFreeAnimalsEnd();
-        return true;
+        return PenManager.PenOutcome.PENNED;
     }
 
     // A carried animal pressed the struggle skill-check (F). The
@@ -871,33 +924,50 @@ public class HaywireGame {
     // the free animals holding F inside the coop's circle right
     // now. When the hold finishes, every penned animal is freed.
     public synchronized void rescueTick(Set<String> holders) {
+        // Old shape: same holders at every pen. WorldBridge uses
+        // the per-pen shape below.
+        java.util.Map<String, Set<String>> byType = new java.util.HashMap<>();
+        for (AnimalType type : AnimalType.ALL) {
+            byType.put(type.id(), holders);
+        }
+        rescueTickByPen(byType);
+    }
+
+    // One second of rescue holds, per pen: holdersByType maps a
+    // pen's animal type to the free animals holding F at THAT
+    // gate. Rescuers bank points only for the pen they opened.
+    public synchronized void rescueTickByPen(
+            java.util.Map<String, Set<String>> holdersByType) {
         if (state != GameState.PLAYING) {
             return;
         }
-        // Only FREE animals rescue. The world poll already
-        // filters, but the rule lives here too so no caller
-        // can let an escaped ghost (or a penned/carried
-        // animal, the farmer, or a dummy) hold the coop open
-        // from freecam. PenManager.tickRescue repeats the
-        // FREE check as the last line of defence.
-        java.util.Set<String> real = new java.util.HashSet<>();
-        if (holders != null) {
-            for (String holderId : holders) {
-                if (holderId != null && animalIds.contains(holderId)
-                        && !isDummy(holderId)
-                        && penManager.stateOf(holderId) == PenManager.AnimalState.FREE) {
-                    real.add(holderId);
+        java.util.Map<String, Set<String>> real = new java.util.HashMap<>();
+        if (holdersByType != null) {
+            holdersByType.forEach((typeId, holders) -> {
+                java.util.Set<String> free = new java.util.HashSet<>();
+                if (holders != null) {
+                    for (String holderId : holders) {
+                        if (holderId != null && animalIds.contains(holderId)
+                                && !isDummy(holderId)
+                                && penManager.stateOf(holderId)
+                                        == PenManager.AnimalState.FREE) {
+                            free.add(holderId);
+                        }
+                    }
                 }
-            }
+                real.put(typeId, free);
+            });
         }
-        List<PenManager.PenEvent> events = penManager.tickRescue(real);
+        List<PenManager.PenEvent> events = penManager.tickRescueByPen(real);
         for (PenManager.PenEvent event : events) {
             if (event.kind() == PenManager.PenEventKind.RESCUED) {
-                for (String rescuerId : real) {
+                Set<String> rescuers = real.getOrDefault(
+                        event.animalType(), Set.of());
+                for (String rescuerId : rescuers) {
                     taskManager.bankPoints(rescuerId, PointsLedger.Category.RESCUE,
                             gameConfig.pointsPerRescue);
                 }
-                log.accept("Haywire pens: rescuer(s) " + real + " banked +"
+                log.accept("Haywire pens: rescuer(s) " + rescuers + " banked +"
                         + gameConfig.pointsPerRescue + " rescue points each.");
             }
         }
@@ -1206,13 +1276,16 @@ public class HaywireGame {
         pendingEntries = pending == null ? List.of() : List.copyOf(pending);
         farmerId = assignment.farmerId();
         animalIds = assignment.animalIds();
+        animalTypes = assignment.animalTypes();
         testMatch = assignment.isTestMatch();
         dummyIds = assignment.dummyIds();
         MatchSession.LayoutSnapshot layout = new MatchSession.LayoutSnapshot(
                 gameConfig.templateAnimalSpawnSet, gameConfig.templateFarmerSpawnSet,
                 gameConfig.definedTemplateTaskStationCount(),
                 gameConfig.taskStationsForAnimalCount(animalIds.size()),
-                gameConfig.isPenSet(), gameConfig.lobbyReturnSpawnSet, gameConfig.definedExitGateCount());
+                java.util.stream.Stream.of(GameConfig.ANIMAL_IDS)
+                        .allMatch(gameConfig::isPenSet),
+                gameConfig.lobbyReturnSpawnSet, gameConfig.definedExitGateCount());
         session = new MatchSession(generation, farmerId, animalIds, dummyIds, testMatch, layout);
         state = GameState.PREPARING;
         preparingSeconds = 0;
@@ -1331,7 +1404,12 @@ public class HaywireGame {
         // Grabs, pens and struggle presses are refused until
         // startPlaying() — they need state == PLAYING, and the
         // scramble is still running.
-        penManager.activate(animalIds, farmerId);
+        java.util.Map<String, Integer> struggleHits = new java.util.HashMap<>();
+        for (String animalId : animalIds) {
+            struggleHits.put(animalId,
+                    animalConfig(animalTypeOf(animalId).id()).struggleHitsToBreakFree);
+        }
+        penManager.activate(animalIds, farmerId, animalTypes, struggleHits);
         log.accept("HaywireGame: scramble started — " + stageSecondsRemaining
                 + " seconds. Animals hide; tasks are locked; the farmer is held behind the fence."
                 + (testMatch ? " (TEST MATCH — dummies present.)" : ""));
@@ -1348,7 +1426,8 @@ public class HaywireGame {
             // dummy ids (isDummy(id)) instead of trying to find a
             // player that does not exist.
             for (String dummyId : dummyIds) {
-                String role = dummyId.equals(farmerId) ? "Farmer" : "Chicken";
+                String role = dummyId.equals(farmerId) ? "Farmer"
+                        : animalTypeOf(dummyId).displayName();
                 log.accept("HaywireGame: test dummy " + dummyId + " was assigned " + role
                         + " — it does nothing in-game (no teleport, no model, no points).");
             }

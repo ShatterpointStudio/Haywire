@@ -1,5 +1,7 @@
 package com.shatterpointstudio.haywire.world;
 
+import com.shatterpointstudio.haywire.game.AnimalType;
+
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.server.core.asset.type.item.config.Item;
@@ -83,8 +85,19 @@ public final class SetupItems {
     }
 
     // Exact Haywire ids only — never the vanilla parents.
+    // Per-type pen gates (2026-12-24): Haywire_PenGate is the
+    // chicken coop gate (existing placed gates keep working),
+    // Haywire_PenGate_Pig/Cow/Sheep/Goat register their own pens.
     public static boolean isPenGate(String itemId) {
-        return PEN_GATE_ITEM.equals(itemId);
+        return penGateAnimalType(itemId) != null;
+    }
+
+    public static AnimalType penGateAnimalType(String itemId) {
+        return AnimalType.byPenGateItemId(itemId);
+    }
+
+    public static String penGateItemFor(AnimalType type) {
+        return type == null ? PEN_GATE_ITEM : type.penGateItemId();
     }
 
     public static boolean isTaskSign(String itemId) {

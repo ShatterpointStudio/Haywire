@@ -1,0 +1,22 @@
+{
+  "$Comment": "Open cow pen gate: exact copy of Haywire_PenGate_Open (walk-through variant) with cow name/hint keys. Never given to players.",
+  "Parent": "Wood_Hardwood_Fence_Gate",
+  "TranslationProperties": {
+    "Name": "server.items.Haywire_PenGate_Cow.name",
+    "Description": "server.items.Haywire_PenGate_Cow.description"
+  },
+  "BlockType": {
+    "InteractionHint": "server.haywire.hint.gate.cow.lobby",
+    "Material": "Empty",
+    "Interactions": {
+      "Use": {
+        "Interactions": [
+          {
+            "Type": "Haywire_PenUse"
+          }
+        ]
+      }
+    },
+    "InteractionHitboxType": "Haywire_Prompt"
+  }
+}

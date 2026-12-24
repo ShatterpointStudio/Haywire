@@ -112,7 +112,24 @@ public final class PenManager {
     // events; pennedCount / animalCount only for PENNED.
     public record PenEvent(PenEventKind kind, String animalId, String farmerId,
                            List<String> rescuedIds, int struggleHits, int struggleNeeded,
-                           int pennedCount, int animalCount) {
+                           int pennedCount, int animalCount, String animalType) {
+        // Old shape (no animal type): the type is looked up from
+        // the match roster by the world side. RESCUED events use
+        // the full shape — animalType is then the PEN that opened.
+        public PenEvent(PenEventKind kind, String animalId, String farmerId,
+                        List<String> rescuedIds, int struggleHits, int struggleNeeded,
+                        int pennedCount, int animalCount) {
+            this(kind, animalId, farmerId, rescuedIds, struggleHits,
+                    struggleNeeded, pennedCount, animalCount, null);
+        }
+    }
+
+    // What a pen attempt did. WRONG_PEN is the per-type rule
+    // (2026-12-24): a pig only pens in the pig pen — the farmer
+    // keeps carrying it and is told which pen it needs.
+    public enum PenOutcome { PENNED, NOT_CARRYING, WRONG_PEN }
+    public record PenAttempt(PenOutcome outcome, String animalId,
+                             String carriedType, String penType) {
     }
 
     // What grab() returned: the outcome, plus the animal id when
@@ -174,6 +191,13 @@ public final class PenManager {
     // the coop while at least one animal is penned. Resets to 0
     // the moment nobody is holding any more.
     private int rescueProgress = 0;
+    // Per-animal-type state (2026-12-24): each animal's type id
+    // ("chicken"/"pig"/...), its struggle hits needed (from its
+    // own config), and rescue-hold progress PER PEN — holding F
+    // at the pig pen only frees penned pigs.
+    private final Map<String, String> animalTypes = new HashMap<>();
+    private final Map<String, Integer> struggleNeededByAnimal = new HashMap<>();
+    private final Map<String, Integer> rescueProgressByType = new HashMap<>();
 
     // Exit-gate hold progress per animal (seconds holding F
     // at a ready gate). Reset the moment they stop holding,
@@ -190,7 +214,19 @@ public final class PenManager {
     // Match start: every animal is FREE, the farmer's arms are
     // empty, and all struggle / rescue progress is forgotten.
     public synchronized void activate(List<String> animalIds, String farmerId) {
+        activate(animalIds, farmerId, null, null);
+    }
+
+    // Match start with animal types + per-animal struggle hits.
+    // Missing entries fall back to chicken / the match config, so
+    // an old caller can never produce a typeless animal.
+    public synchronized void activate(List<String> animalIds, String farmerId,
+                                      Map<String, String> types,
+                                      Map<String, Integer> struggleHitsByAnimal) {
         states.clear();
+        animalTypes.clear();
+        struggleNeededByAnimal.clear();
+        rescueProgressByType.clear();
         struggleHits.clear();
         strugglePhaseTicks.clear();
         struggleWindowOpen.clear();
@@ -202,15 +238,39 @@ public final class PenManager {
             for (String animalId : animalIds) {
                 if (animalId != null) {
                     states.put(animalId, AnimalState.FREE);
+                    String type = types == null ? null : types.get(animalId);
+                    animalTypes.put(animalId,
+                            AnimalType.byIdOrDefault(type).id());
+                    Integer hits = struggleHitsByAnimal == null ? null : struggleHitsByAnimal.get(animalId);
+                    struggleNeededByAnimal.put(animalId,
+                            hits == null || hits < 1 ? config.struggleHitsToBreakFree : hits);
                 }
             }
         }
+    }
+
+    // This animal's type id, or "chicken" for an unknown id.
+    public synchronized String typeOf(String animalId) {
+        return animalTypes.getOrDefault(animalId, AnimalType.DEFAULT.id());
+    }
+
+    public synchronized Map<String, String> animalTypes() {
+        return Map.copyOf(animalTypes);
+    }
+
+    // Struggle hits this animal needs (its own config value).
+    public synchronized int struggleNeededFor(String animalId) {
+        return struggleNeededByAnimal.getOrDefault(
+                animalId, config.struggleHitsToBreakFree);
     }
 
     // Match end: forget everything. (Points live in TaskManager,
     // not here, so they survive the match end for the end screen.)
     public synchronized void reset() {
         states.clear();
+        animalTypes.clear();
+        struggleNeededByAnimal.clear();
+        rescueProgressByType.clear();
         struggleHits.clear();
         strugglePhaseTicks.clear();
         struggleWindowOpen.clear();
@@ -315,6 +375,28 @@ public final class PenManager {
     // Every penned animal right now, in no particular order. Used
     // by the rescue (free them all) and by the world side (move
     // dummy bodies out of the coop).
+    public synchronized int pennedCount(String typeId) {
+        int count = 0;
+        for (Map.Entry<String, AnimalState> entry : states.entrySet()) {
+            if (entry.getValue() == AnimalState.PENNED
+                    && typeOf(entry.getKey()).equals(typeId)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public synchronized List<String> pennedIds(String typeId) {
+        List<String> penned = new ArrayList<>();
+        for (Map.Entry<String, AnimalState> entry : states.entrySet()) {
+            if (entry.getValue() == AnimalState.PENNED
+                    && typeOf(entry.getKey()).equals(typeId)) {
+                penned.add(entry.getKey());
+            }
+        }
+        return penned;
+    }
+
     public synchronized List<String> pennedIds() {
         List<String> penned = new ArrayList<>();
         for (Map.Entry<String, AnimalState> entry : states.entrySet()) {
@@ -338,6 +420,11 @@ public final class PenManager {
     // WorldBridge shows this in chat while a hold is running.
     public synchronized int rescueProgress() {
         return rescueProgress;
+    }
+
+    // Rescue-hold progress at ONE pen (seconds held so far).
+    public synchronized int rescueProgress(String typeId) {
+        return rescueProgressByType.getOrDefault(typeId, 0);
     }
 
     // TEST ONLY — force one FREE animal straight into the coop,
@@ -398,14 +485,29 @@ public final class PenManager {
     // was not carrying anyone. The coop is unlimited, so there is
     // never a "full" refusal — the only refusal is "not carrying".
     public synchronized String pen(String farmerId) {
+        PenAttempt attempt = penAttempt(farmerId,
+                carriedAnimalId == null ? null : typeOf(carriedAnimalId));
+        return attempt.outcome() == PenOutcome.PENNED ? attempt.animalId() : null;
+    }
+
+    // The farmer walked a carried animal into a pen of type
+    // penTypeId. Only the matching animal pens there; any other
+    // animal stays carried (WRONG_PEN) so the farmer can walk it
+    // to its own pen. The pen is unlimited, as before.
+    public synchronized PenAttempt penAttempt(String farmerId, String penTypeId) {
         if (carriedAnimalId == null) {
-            return null;
+            return new PenAttempt(PenOutcome.NOT_CARRYING, null, null, penTypeId);
+        }
+        String carriedType = typeOf(carriedAnimalId);
+        if (penTypeId != null && !carriedType.equals(penTypeId)) {
+            return new PenAttempt(PenOutcome.WRONG_PEN, carriedAnimalId,
+                    carriedType, penTypeId);
         }
         String penned = carriedAnimalId;
         states.put(penned, AnimalState.PENNED);
         carriedAnimalId = null;
         clearStruggle(penned);
-        return penned;
+        return new PenAttempt(PenOutcome.PENNED, penned, carriedType, penTypeId);
     }
 
     // A carried animal pressed the struggle skill-check (F). The
@@ -416,7 +518,7 @@ public final class PenManager {
     // progress back to 0. Either way the window closes and the
     // cycle restarts, so there is one press per window at most.
     public synchronized StruggleResult strugglePress(String animalId) {
-        int needed = config.struggleHitsToBreakFree;
+        int needed = struggleNeededFor(animalId);
         if (animalId == null || states.get(animalId) != AnimalState.CARRIED) {
             return new StruggleResult(StruggleOutcome.NOT_CARRIED, animalId, 0, needed);
         }
@@ -451,7 +553,7 @@ public final class PenManager {
             return events;
         }
         String animalId = carriedAnimalId;
-        int needed = config.struggleHitsToBreakFree;
+        int needed = struggleNeededFor(animalId);
         int hits = struggleHits.getOrDefault(animalId, 0);
         int phase = strugglePhaseTicks.getOrDefault(animalId, 0) + 1;
         strugglePhaseTicks.put(animalId, phase);
@@ -478,37 +580,63 @@ public final class PenManager {
     // the moment nobody is holding any more, or there is nobody
     // left to rescue.
     public synchronized List<PenEvent> tickRescue(Set<String> holders) {
+        // Old shape: the same holders count at every pen that
+        // has someone penned. WorldBridge uses the per-pen shape.
+        Map<String, Set<String>> byType = new HashMap<>();
+        for (AnimalType type : AnimalType.ALL) {
+            if (pennedCount(type.id()) > 0) {
+                byType.put(type.id(), holders);
+            }
+        }
+        return tickRescueByPen(byType);
+    }
+
+    // One second of rescue holds, PER PEN: holdersByType maps a
+    // pen's animal type to the free animals holding F at THAT
+    // pen's gate. Each pen counts separately and frees only its
+    // own animals — holding at the coop never frees pigs.
+    public synchronized List<PenEvent> tickRescueByPen(
+            Map<String, Set<String>> holdersByType) {
         List<PenEvent> events = new ArrayList<>();
-        // Only FREE animals count as holders, whatever the
-        // caller passed: an escaped ghost spectating in
-        // freecam (or a penned/carried animal) must never
-        // advance the rescue hold.
-        if (holders != null && !holders.isEmpty()) {
-            java.util.Set<String> free = new java.util.HashSet<>();
-            for (String holderId : holders) {
-                if (states.get(holderId) == AnimalState.FREE) {
-                    free.add(holderId);
+        for (AnimalType type : AnimalType.ALL) {
+            String typeId = type.id();
+            Set<String> holders = holdersByType == null ? null
+                    : holdersByType.get(typeId);
+            // Only FREE animals count as holders, whatever the
+            // caller passed (escaped ghosts, penned/carried
+            // animals never advance a rescue).
+            Set<String> free = new HashSet<>();
+            if (holders != null) {
+                for (String holderId : holders) {
+                    if (states.get(holderId) == AnimalState.FREE) {
+                        free.add(holderId);
+                    }
                 }
             }
-            holders = free;
+            if (pennedCount(typeId) == 0 || free.isEmpty()) {
+                rescueProgressByType.put(typeId, 0);
+                continue;
+            }
+            int progress = rescueProgressByType.getOrDefault(typeId, 0) + 1;
+            if (progress < config.rescueHoldSeconds) {
+                rescueProgressByType.put(typeId, progress);
+                continue;
+            }
+            List<String> rescued = pennedIds(typeId);
+            for (String animalId : rescued) {
+                states.put(animalId, AnimalState.FREE);
+            }
+            rescueProgressByType.put(typeId, 0);
+            log.accept("Haywire pens: rescue hold finished at the "
+                    + type.displayName().toLowerCase() + " pen — "
+                    + rescued.size() + " animal(s) freed.");
+            events.add(new PenEvent(PenEventKind.RESCUED, null, null,
+                    rescued, 0, config.struggleHitsToBreakFree,
+                    pennedCount(), animalCount(), typeId));
         }
-        if (pennedCount() == 0 || holders == null || holders.isEmpty()) {
-            rescueProgress = 0;
-            return events;
-        }
-        rescueProgress++;
-        if (rescueProgress < config.rescueHoldSeconds) {
-            return events;
-        }
-        List<String> rescued = pennedIds();
-        for (String animalId : rescued) {
-            states.put(animalId, AnimalState.FREE);
-        }
-        rescueProgress = 0;
-        log.accept("Haywire pens: rescue hold finished — " + rescued.size()
-                + " penned animal(s) freed from the coop.");
-        events.add(new PenEvent(PenEventKind.RESCUED, null, null,
-                rescued, 0, config.struggleHitsToBreakFree, pennedCount(), animalCount()));
+        // Legacy single progress readout = furthest pen along.
+        rescueProgress = rescueProgressByType.values().stream()
+                .mapToInt(Integer::intValue).max().orElse(0);
         return events;
     }
 

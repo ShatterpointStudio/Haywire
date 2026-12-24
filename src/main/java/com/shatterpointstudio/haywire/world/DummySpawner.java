@@ -23,7 +23,9 @@ import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.server.npc.role.support.StateSupport;
 import it.unimi.dsi.fastutil.Pair;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.shatterpointstudio.haywire.config.AnimalConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
+import com.shatterpointstudio.haywire.game.AnimalType;
 import com.shatterpointstudio.haywire.game.RolePreference;
 import org.joml.Vector3d;
 
@@ -186,7 +188,8 @@ public final class DummySpawner {
     // One visible body: which world it lives in, which entity it
     // is, and which role it stands for (so it can be moved to the
     // right farm spawn when the match starts).
-    private record Body(Ref<EntityStore> ref, World world, RolePreference role, boolean npc, UUID uuid) {
+    private record Body(Ref<EntityStore> ref, World world, RolePreference role, boolean npc, UUID uuid,
+                        String animalTypeId) {
     }
 
     // The NPC role dummy ANIMAL bodies use (see the header
@@ -216,6 +219,7 @@ public final class DummySpawner {
 
     private final GameConfig config;
     private final Consumer<String> log;
+    private final Map<String, AnimalConfig> animalConfigs;
 
     // dummy id -> its body, for every dummy that currently has one.
     private final Map<String, Body> bodies = new HashMap<>();
@@ -285,8 +289,20 @@ public final class DummySpawner {
     }
 
     public DummySpawner(GameConfig config, Consumer<String> log) {
+        this(config, log, null);
+    }
+
+    public DummySpawner(GameConfig config, Consumer<String> log,
+                        Map<String, AnimalConfig> animalConfigs) {
         this.config = config;
         this.log = log;
+        this.animalConfigs = animalConfigs == null ? Map.of() : animalConfigs;
+    }
+
+    private double scaleFor(String typeId) {
+        AnimalConfig config = animalConfigs.get(
+                AnimalType.byIdOrDefault(typeId).id());
+        return config == null ? 1.0 : config.scale;
     }
 
     // How many dummies currently have a visible body. Used by the
@@ -306,6 +322,13 @@ public final class DummySpawner {
     // are disabled (no model configured) or the model id is bad,
     // this logs once and does nothing — the dummy still queues.
     public void spawnDummy(String dummyId, RolePreference preference) {
+        spawnDummy(dummyId, preference, null);
+    }
+
+    // Spawn with the dummy's animal type (its lobby body already
+    // looks like the animal it rolled).
+    public void spawnDummy(String dummyId, RolePreference preference,
+                           String animalTypeId) {
         if (dummyId == null || bodies.containsKey(dummyId)) {
             return;
         }
@@ -323,14 +346,14 @@ public final class DummySpawner {
                         + " (dummies were cleared before it landed).");
                 return;
             }
-            spawnNow(dummyId, preference, lobbyWorld, new Vector3d(x, y, z));
+            spawnNow(dummyId, preference, lobbyWorld, new Vector3d(x, y, z), false, animalTypeId);
         });
     }
 
     // The actual spawn, on the world thread. Separated out so the
     // safeExecute(world, ) wrapper above stays readable.
     private void spawnNow(String dummyId, RolePreference preference, World world, Vector3d position) {
-        spawnNow(dummyId, preference, world, position, false);
+        spawnNow(dummyId, preference, world, position, false, null);
     }
 
     // requireNpc: in the farm copy a dummy animal MUST be a
@@ -339,7 +362,8 @@ public final class DummySpawner {
     // or be mount-carried properly, so failure is loud and
     // body-less instead of quietly wrong.
     private void spawnNow(String dummyId, RolePreference preference, World world, Vector3d position,
-                          boolean requireNpc) {
+                          boolean requireNpc, String animalTypeId) {
+        AnimalType animalType = AnimalType.byIdOrDefault(animalTypeId);
         if (bodies.containsKey(dummyId)) {
             return;
         }
@@ -352,6 +376,17 @@ public final class DummySpawner {
         String rawAssetId = preference == RolePreference.FARMER
                 ? config.dummyFarmerModelAsset : config.dummyAnimalModelAsset;
         String assetId = rawAssetId == null ? "" : rawAssetId.trim();
+        // Per-type bodies (2026-12-24): the default
+        // DummyAnimalModelAsset "Chicken" now means "the dummy's
+        // own animal model" (pig dummy = Pig model, ...). Any
+        // other value is an operator override used for every
+        // dummy animal as a prop, exactly as before; empty still
+        // means no body.
+        boolean perTypeModel = preference != RolePreference.FARMER
+                && "Chicken".equals(assetId);
+        if (perTypeModel) {
+            assetId = animalType.modelId();
+        }
         if (assetId.isEmpty()) {
             if (!warnedNoModel) {
                 warnedNoModel = true;
@@ -377,19 +412,21 @@ public final class DummySpawner {
         // (role asset did not load — check the log for [NPC]
         // FAIL lines at startup), fall back to the prop body so
         // the dummy is still visible and testable.
-        if (preference == RolePreference.ANIMAL && "Chicken".equals(assetId)) {
-            if (spawnNpcNow(dummyId, preference, world, position)) {
+        if (preference == RolePreference.ANIMAL && perTypeModel) {
+            if (spawnNpcNow(dummyId, preference, world, position, animalType)) {
                 return;
             }
             if (requireNpc) {
                 log.accept("Haywire: dummy " + dummyId + " has NO body in the farm copy — "
-                        + "the NPC chicken spawn failed and Haywire will not silently "
+                        + "the NPC " + animalType.displayName().toLowerCase()
+                        + " spawn failed and Haywire will not silently "
                         + "substitute a prop. Check the startup log for [NPC] FAIL lines.");
                 return;
             }
         }
         try {
-            Model model = Model.createScaledModel(asset, 1.0f);
+            Model model = Model.createScaledModel(asset,
+                    (float) (preference == RolePreference.FARMER ? 1.0 : scaleFor(animalType.id())));
             EntityStore entityStore = world.getEntityStore();
             Store<EntityStore> store = entityStore.getStore();
             Holder<EntityStore> holder = EntityStore.REGISTRY.newHolder();
@@ -402,7 +439,7 @@ public final class DummySpawner {
             holder.addComponent(NetworkId.getComponentType(), new NetworkId(entityStore.takeNextNetworkId()));
             holder.addComponent(PropComponent.getComponentType(), PropComponent.get());
             Ref<EntityStore> ref = store.addEntity(holder, AddReason.SPAWN);
-            bodies.put(dummyId, new Body(ref, world, preference, false, uuidComponent.getUuid()));
+            bodies.put(dummyId, new Body(ref, world, preference, false, uuidComponent.getUuid(), animalType.id()));
             bodyPositions.put(dummyId, new Vector3d(position));
             // 40-100 ticks is 2-5 seconds of standing still.
             log.accept("Haywire: test dummy " + dummyId + " now has a visible body (" + assetId
@@ -421,14 +458,16 @@ public final class DummySpawner {
     // or penned (see setBodyState). Invulnerable + the role's
     // KnockbackScale 0 mean clicks and falls cannot hurt or
     // shove it — it is a test stand-in, not a mob to fight.
-    private boolean spawnNpcNow(String dummyId, RolePreference preference, World world, Vector3d position) {
+    private boolean spawnNpcNow(String dummyId, RolePreference preference, World world,
+                                Vector3d position, AnimalType animalType) {
         try {
             Store<EntityStore> store = world.getEntityStore().getStore();
             Pair<Ref<EntityStore>, ?> spawned = NPCPlugin.get().spawnNPC(
-                    store, DUMMY_CHICKEN_ROLE, null, new Vector3d(position), new Rotation3f());
+                    store, animalType.dummyRoleId(), null, new Vector3d(position), new Rotation3f());
             Ref<EntityStore> ref = spawned == null ? null : spawned.first();
             if (ref == null || !ref.isValid()) {
-                log.accept("Haywire: the dummy chicken NPC (role " + DUMMY_CHICKEN_ROLE
+                log.accept("Haywire: the dummy " + animalType.displayName().toLowerCase()
+                        + " NPC (role " + animalType.dummyRoleId()
                         + ") did not spawn — falling back to a prop body. "
                         + "Check the startup log for [NPC] FAIL lines.");
                 return false;
@@ -439,10 +478,11 @@ public final class DummySpawner {
                 uuidComponent = UUIDComponent.randomUUID();
                 store.putComponent(ref, UUIDComponent.getComponentType(), uuidComponent);
             }
-            bodies.put(dummyId, new Body(ref, world, preference, true, uuidComponent.getUuid()));
+            bodies.put(dummyId, new Body(ref, world, preference, true, uuidComponent.getUuid(), animalType.id()));
             bodyPositions.put(dummyId, new Vector3d(position));
             log.accept("Haywire: test dummy " + dummyId
-                    + " now has a visible body (NPC chicken) at the animal pad.");
+                    + " now has a visible body (NPC "
+                    + animalType.displayName().toLowerCase() + ") at the animal pad.");
             return true;
         } catch (RuntimeException error) {
             log.accept("Haywire: could not spawn an NPC body for test dummy " + dummyId
@@ -495,7 +535,7 @@ public final class DummySpawner {
                     // tracked — removeNow resolves after removal
                     // and must not resurrect the entry.
                     if (bodies.containsKey(dummyId)) {
-                        bodies.put(dummyId, new Body(fresh, body.world(), body.role(), body.npc(), body.uuid()));
+                        bodies.put(dummyId, new Body(fresh, body.world(), body.role(), body.npc(), body.uuid(), body.animalTypeId()));
                     }
                     if (refReresolutionsLogged < 10) {
                         refReresolutionsLogged++;
@@ -858,6 +898,13 @@ public final class DummySpawner {
     public void spawnBodiesInInstance(World copy, String farmerId,
                                       java.util.List<String> animalIds,
                                       java.util.List<String> dummyIds) {
+        spawnBodiesInInstance(copy, farmerId, animalIds, dummyIds, null);
+    }
+
+    public void spawnBodiesInInstance(World copy, String farmerId,
+                                      java.util.List<String> animalIds,
+                                      java.util.List<String> dummyIds,
+                                      Map<String, String> animalTypes) {
         clearAll();
         if (copy == null || dummyIds == null || dummyIds.isEmpty()) return;
         int generation = spawnGeneration;
@@ -875,7 +922,8 @@ public final class DummySpawner {
                     log.accept("Haywire: dummy " + dummyId + " has no body — farm spawn not set.");
                     continue;
                 }
-                spawnNow(dummyId, role, copy, new Vector3d(spawn), !farmer);
+                spawnNow(dummyId, role, copy, new Vector3d(spawn), !farmer,
+                        animalTypes == null ? null : animalTypes.get(dummyId));
                 if (!farmer && bodies.containsKey(dummyId) && bodies.get(dummyId).npc()) {
                     desiredStates.put(dummyId, STATE_WANDER);
                     Body body = bodies.get(dummyId);

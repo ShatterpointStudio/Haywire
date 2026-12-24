@@ -38,6 +38,8 @@ import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.protocol.packets.interface_.EventTitleStyle;
 import com.shatterpointstudio.haywire.config.GameConfig;
+import com.shatterpointstudio.haywire.config.AnimalConfig;
+import com.shatterpointstudio.haywire.game.AnimalType;
 import com.shatterpointstudio.haywire.game.AimMath;
 import com.shatterpointstudio.haywire.game.CameraTracker;
 import com.shatterpointstudio.haywire.game.FreecamTracker;
@@ -306,7 +308,14 @@ public final class WorldBridge implements MatchListener {
     // currently running out of the pen (id -> seconds left
     // before they give up and go back to wandering), and which
     // animals are showing a HUD proximity prompt right now.
-    private final PenGate penGate;
+    // One gate opener/closer per animal pen (chicken coop,
+    // pig pen, ...), keyed by animal type id.
+    private final Map<String, PenGate> penGates = new HashMap<>();
+    // Lobby animal-picker NPC bodies (lobby bridge only in
+    // practice; match bridges never poll pads).
+    private final SelectorNpcManager selectorNpcs;
+    // Wrong-pen chat throttle (farmer id -> last warned ms).
+    private final Map<String, Long> wrongPenWarned = new HashMap<>();
     private final ExitGate exitGate;
     private final Map<String, Integer> escapingDummies = new HashMap<>();
 
@@ -318,7 +327,7 @@ public final class WorldBridge implements MatchListener {
     // hold and the farmer's right-click all agree. Standing
     // near something shows nothing any more.
     private final Map<String, Integer> aimingStation = new HashMap<>();
-    private final Set<String> aimingGate = new HashSet<>();
+    private final Map<String, String> aimingGate = new HashMap<>(); // player -> pen type aimed at
     private final Map<String, Integer> aimingExitGate = new HashMap<>();
     private final Map<String, String> exitBarShown = new HashMap<>();
     private final Map<String, Long> blockedExitWarned = new HashMap<>();
@@ -377,6 +386,55 @@ public final class WorldBridge implements MatchListener {
 
     public DummySpawner dummySpawner() {
         return dummySpawner;
+    }
+
+    private PenGate penGate(String typeId) {
+        PenGate gate = penGates.get(typeId);
+        return gate != null ? gate : penGates.get(AnimalType.CHICKEN.id());
+    }
+
+    // ---- Lobby animal picker (selector NPCs) ----
+    // Which animal a selector body picks, or null.
+    public AnimalType selectorTypeOf(UUID entityUuid) {
+        String id = selectorNpcs.typeOfBody(entityUuid);
+        return id == null ? null : AnimalType.byId(id);
+    }
+
+    // F / right-click on a selector body (SelectorUseSystem),
+    // or the F-aim fallback in pressForPlayer: record the
+    // pick and confirm in chat + HUD. Same picks allowed by
+    // design; no pick at all = chicken (documented default).
+    public void selectorUse(UUID playerUuid, UUID targetUuid) {
+        String id = selectorNpcs.typeOfBody(targetUuid);
+        AnimalType type = id == null ? null : AnimalType.byId(id);
+        if (type != null) {
+            selectAnimal(playerUuid, type);
+        }
+    }
+
+    public void selectAnimal(UUID playerUuid, AnimalType type) {
+        if (playerUuid == null || type == null) return;
+        PlayerRef ref = playerRefOf(playerUuid.toString());
+        if (ref == null) return;
+        if (ownedElsewhere.test(playerUuid.toString())) {
+            sendChat(ref, "Haywire: you are in a match — pick your animal back in the lobby.");
+            return;
+        }
+        game.getLobby().setAnimalPreference(playerUuid.toString(), type.id());
+        sendChat(ref, "Haywire: you picked the " + type.displayName()
+                + "! Queue as Animal and you will play as a "
+                + type.displayName().toLowerCase()
+                + " (several players may pick the same animal).");
+        withHud(ref, hud -> hud.showApproach("Animal picked: " + type.displayName()));
+        log.accept("Haywire: " + ref.getUsername() + " picked animal " + type.id() + ".");
+    }
+
+    public void respawnSelector(String typeId) {
+        selectorNpcs.respawn(typeId);
+    }
+
+    public void clearSelectors() {
+        selectorNpcs.clearAll();
     }
 
     // Forget these players' pad entries (lobby bridge, called by
@@ -776,7 +834,10 @@ public final class WorldBridge implements MatchListener {
         this.dummySpawner = dummySpawner;
         this.log = log;
         this.stationMarkers = new StationMarkers(log);
-        this.penGate = new PenGate(log);
+        for (AnimalType type : AnimalType.ALL) {
+            penGates.put(type.id(), new PenGate(log, type));
+        }
+        this.selectorNpcs = new SelectorNpcManager(config, log);
         this.exitGate = new ExitGate(log);
         this.vanillaHints = new VanillaHints(log);
     }
@@ -790,7 +851,10 @@ public final class WorldBridge implements MatchListener {
         escapingDummies.clear();
         clearAimState();
         vanillaHints.restoreAll();
-        penGate.close(stationMarkerWorld(null), config);
+        for (PenGate gate : penGates.values()) {
+            gate.close(stationMarkerWorld(null), config);
+        }
+        selectorNpcs.clearAll();
         exitGate.closeAll(stationMarkerWorld(null), config);
     }
 
@@ -1177,6 +1241,10 @@ public final class WorldBridge implements MatchListener {
         if (lobbyWorld == null) {
             return;
         }
+        // Keep the five animal-picker bodies standing at
+        // their saved lobby spots (spawn on boot, respawn if
+        // killed/moved, remove duplicates/unset).
+        selectorNpcs.ensure();
         Set<String> seenOnline = new HashSet<>();
         for (PlayerRef playerRef : universe.getPlayers()) {
             if (playerRef == null) {
@@ -1252,7 +1320,13 @@ public final class WorldBridge implements MatchListener {
                                 + " (" + game.getLobby().queuedCount() + "/" + game.getGameConfig().maxTotalPlayers() + " queued).");
                     } else {
                         sendChat(playerRef, "Haywire: you joined the queue as " + roleWord
-                                + " (" + game.getLobby().queuedCount() + "/" + game.getGameConfig().maxTotalPlayers() + " queued).");
+                                + " (" + game.getLobby().queuedCount() + "/" + game.getGameConfig().maxTotalPlayers() + " queued)."
+                                + (padNow == RolePreference.ANIMAL
+                                        ? " Your animal: " + AnimalType.byIdOrDefault(
+                                                game.getLobby().animalPreferenceOf(playerId)).displayName()
+                                                + " — press F / right-click a lobby animal to change it"
+                                                + " (no pick = Chicken)."
+                                        : ""));
                     }
                 } else {
                     // Lobby full: they are on the pad but could not
@@ -1446,14 +1520,13 @@ public final class WorldBridge implements MatchListener {
                 bestStation = station.index();
             }
         }
-        boolean atGate = false;
-        org.joml.Vector3d pen = config.penPosition();
-        if (pen != null) {
-            // Thin panel box, oriented by the gate's interior
-            // direction: wide along the fence, thin through it
-            // (posts at the ends are inside the width). Without
-            // a known direction, fall back to the gate cell.
-            org.joml.Vector3d interiorDir = config.penInteriorDirection();
+        String atGateType = null;
+        double bestGateHit = Double.MAX_VALUE;
+        for (AnimalType gateType : AnimalType.ALL) {
+            org.joml.Vector3d pen = config.penPosition(gateType.id());
+            if (pen == null) continue;
+            GameConfig.PenLayout layout = config.penLayout(gateType.id());
+            org.joml.Vector3d interiorDir = config.penInteriorDirection(gateType.id());
             double gateHalfX = AimMath.SIGN_HALF;
             double gateHalfZ = AimMath.SIGN_HALF;
             if (interiorDir != null) {
@@ -1461,42 +1534,34 @@ public final class WorldBridge implements MatchListener {
                 gateHalfX = normalIsX ? AimMath.GATE_HALF_DEPTH : AimMath.GATE_HALF_WIDTH;
                 gateHalfZ = normalIsX ? AimMath.GATE_HALF_WIDTH : AimMath.GATE_HALF_DEPTH;
             }
-            // Same hover rule for the gate: its real
-            // interaction hitbox, on EITHER panel of the
-            // double gate (whole panel + post, open or shut).
-            // Fallback panel box (double-wide when configured)
-            // only for a standing-spot coop / unreadable cell.
             Double gateHover = null;
-            if (config.templatePenHasGateBlock) {
-                for (int[] cell : config.penGatePanelCells()) {
+            if (layout.hasGateBlock) {
+                for (int[] cell : config.penGatePanelCells(gateType.id())) {
                     Double hit = hoverHitboxHit(world, cell[0], cell[1], cell[2],
                             feet.x(), eyeY, feet.z(), look,
                             Math.max(range, config.rescueRange));
-                    if (hit != null && hit >= 0) {
-                        gateHover = hit;
-                        break;
-                    }
-                    if (hit != null && gateHover == null) {
-                        gateHover = hit; // readable panel, clean miss so far
-                    }
+                    if (hit != null && hit >= 0) { gateHover = hit; break; }
+                    if (hit != null && gateHover == null) gateHover = hit;
                 }
             }
             double fallbackHalfX = gateHalfX;
             double fallbackHalfZ = gateHalfZ;
-            if (config.templatePenGateDouble) {
-                // Widen along the fence axis only.
-                if (fallbackHalfX > fallbackHalfZ) {
-                    fallbackHalfX += 0.5;
-                } else {
-                    fallbackHalfZ += 0.5;
-                }
+            if (layout.gateDouble) {
+                if (fallbackHalfX > fallbackHalfZ) fallbackHalfX += 0.5;
+                else fallbackHalfZ += 0.5;
             }
-            atGate = gateHover != null ? gateHover >= 0
+            boolean hitGate = gateHover != null ? gateHover >= 0
                     : AimMath.isAimingAt(feet.x(), eyeY, feet.z(),
                             look.x(), look.y(), look.z(),
                             pen.x(), pen.y() + 0.55, pen.z(),
                             fallbackHalfX, AimMath.GATE_HALF_HEIGHT, fallbackHalfZ,
                             Math.max(range, config.rescueRange));
+            double hitDist = gateHover != null && gateHover >= 0 ? gateHover
+                    : distance(feet, pen.x(), pen.y(), pen.z());
+            if (hitGate && hitDist < bestGateHit) {
+                bestGateHit = hitDist;
+                atGateType = gateType.id();
+            }
         }
         Integer bestExit = null;
         double bestExitHit = Double.MAX_VALUE;
@@ -1529,11 +1594,12 @@ public final class WorldBridge implements MatchListener {
                 if (animalPos == null) {
                     continue;
                 }
+                AnimalConfig grab = game.animalConfig(game.animalTypeOf(animalId).id());
                 double hit = AimMath.rayBoxHit(feet.x(), eyeY, feet.z(),
                         look.x(), look.y(), look.z(),
-                        animalPos.x(), animalPos.y() + AimMath.CHICKEN_CENTRE_HEIGHT, animalPos.z(),
-                        AimMath.CHICKEN_HALF_WIDTH, AimMath.CHICKEN_HALF_HEIGHT,
-                        AimMath.CHICKEN_HALF_WIDTH, config.farmerGrabRange);
+                        animalPos.x(), animalPos.y() + grab.grabCentreHeight, animalPos.z(),
+                        grab.grabHalfWidth, grab.grabHalfHeight,
+                        grab.grabHalfWidth, config.farmerGrabRange);
                 if (hit >= 0 && hit < bestAnimalHit) {
                     bestAnimalHit = hit;
                     bestAnimal = animalId;
@@ -1545,8 +1611,8 @@ public final class WorldBridge implements MatchListener {
         } else {
             aimingStation.remove(playerId);
         }
-        if (atGate) {
-            aimingGate.add(playerId);
+        if (atGateType != null) {
+            aimingGate.put(playerId, atGateType);
         } else {
             aimingGate.remove(playerId);
         }
@@ -1570,7 +1636,8 @@ public final class WorldBridge implements MatchListener {
         // (perfect as-is; chickens are entities, not blocks,
         // so there is no vanilla block hint for them).
         String prompt = isFarmer && state == GameState.PLAYING && bestAnimal != null
-                ? "Left-click to grab the chicken" : null;
+                ? "Left-click to grab the "
+                        + game.animalTypeOf(bestAnimal).displayName().toLowerCase() : null;
         if (prompt == null) {
             if (aimPromptShown.remove(playerId) != null) {
                 withHud(playerRef, HaywireHud::hideAimPrompt);
@@ -1691,17 +1758,25 @@ public final class WorldBridge implements MatchListener {
                     ? PromptHints.stationNameKey(station.name(), station.index())
                     : PromptHints.NONE);
         }
-        String gateKey;
-        if (animalOut) {
-            gateKey = PromptHints.NONE;
-        } else if (isFarmer) {
-            gateKey = PromptHints.GATE_FARMER;
-        } else if (state == GameState.PLAYING && penManager.pennedCount() > 0) {
-            gateKey = PromptHints.gateRescueKey();
-        } else {
-            gateKey = PromptHints.GATE_NOBODY_PENNED;
+        Map<String, String> gateKeys = new HashMap<>();
+        String carriedType = penManager.carriedAnimalId() == null ? null
+                : game.animalTypeOf(penManager.carriedAnimalId()).id();
+        for (AnimalType type : AnimalType.ALL) {
+            String key;
+            if (animalOut) {
+                key = PromptHints.NONE;
+            } else if (isFarmer) {
+                key = carriedType != null && !carriedType.equals(type.id())
+                        ? PromptHints.gateWrongPenKey(type.id())
+                        : PromptHints.gateFarmerKey(type.id());
+            } else if (state == GameState.PLAYING && penManager.pennedCount(type.id()) > 0) {
+                key = PromptHints.gateRescueKey(type.id());
+            } else {
+                key = PromptHints.gateNobodyKey(type.id());
+            }
+            gateKeys.put(type.id(), key);
         }
-        vanillaHints.update(playerRef, signKeys, gateKey,
+        vanillaHints.update(playerRef, signKeys, gateKeys,
                 exitHintKey(playerId, isFarmer, state, 1),
                 exitHintKey(playerId, isFarmer, state, 2));
     }
@@ -1766,14 +1841,23 @@ public final class WorldBridge implements MatchListener {
                 nearStation = station;
             }
         }
-        org.joml.Vector3d pen = config.penPosition();
-        double gateDistance = pen == null ? Double.MAX_VALUE
-                : distance(feet, pen.x(), pen.y(), pen.z());
-        // Gate approach line only when an animal is penned
-        // (Alayna, 2026-12-12) — otherwise the gate needs no
-        // approach message at all, for either role.
-        boolean nearGate = gateDistance <= range
-                && penManager.pennedCount() > 0;
+        // Nearest pen gate that matters right now: one with
+        // penned animals (rescue), or the carried animal's
+        // pen for the farmer. Other pens stay silent.
+        String nearGateType = null;
+        double gateDistance = Double.MAX_VALUE;
+        String carriedId = penManager.carriedAnimalId();
+        for (AnimalType type : AnimalType.ALL) {
+            org.joml.Vector3d pen = config.penPosition(type.id());
+            if (pen == null) continue;
+            boolean relevant = penManager.pennedCount(type.id()) > 0
+                    || (isFarmer && carriedId != null
+                            && game.animalTypeOf(carriedId).id().equals(type.id()));
+            if (!relevant) continue;
+            double d = distance(feet, pen.x(), pen.y(), pen.z());
+            if (d < gateDistance) { gateDistance = d; nearGateType = type.id(); }
+        }
+        boolean nearGate = nearGateType != null && gateDistance <= range;
         int nearExit = -1; double exitDistance = range;
         for (int slot = 1; slot <= 2; slot++) {
             if (!config.isExitGateSet(slot)) continue;
@@ -1789,7 +1873,7 @@ public final class WorldBridge implements MatchListener {
             return exitApproachText(isFarmer, state, nearExit);
         }
         if (nearGate && (nearStation == null || gateDistance <= stationDistance)) {
-            return gateApproachText(isFarmer, state, penManager);
+            return gateApproachText(isFarmer, state, penManager, nearGateType);
         }
         String label = stationLabel(nearStation);
         if (state != GameState.PLAYING) {
@@ -1819,17 +1903,20 @@ public final class WorldBridge implements MatchListener {
     }
 
     private String gateApproachText(boolean isFarmer, GameState state,
-                                    PenManager penManager) {
+                                    PenManager penManager, String typeId) {
+        AnimalType type = AnimalType.byIdOrDefault(typeId);
+        String name = type.displayName().toLowerCase();
         if (isFarmer) {
             if (penManager.isCarrying()) {
-                return "Carry the chicken to the coop gate to pen it";
+                return "Carry the " + name + " to the " + name + " pen gate to pen it";
             }
-            return "Coop gate";
+            return type.displayName() + " pen gate";
         }
-        if (state == GameState.PLAYING && penManager.pennedCount() > 0) {
-            return "Hold F at the coop gate to rescue";
+        if (state == GameState.PLAYING && penManager.pennedCount(type.id()) > 0) {
+            return "Hold F at the " + name + " pen gate to rescue the "
+                    + name + (penManager.pennedCount(type.id()) == 1 ? "" : "s");
         }
-        return null; // Nobody penned: no gate approach line.
+        return null; // Nobody penned there: no gate approach line.
     }
 
     private static double distance(org.joml.Vector3d feet,
@@ -1902,7 +1989,15 @@ public final class WorldBridge implements MatchListener {
     // next tick). Chat progress line stays as fallback.
     private void updateRescueBars(Universe universe, Set<String> holders,
                                   int progressAfter) {
-        String label = "Rescuing — " + progressAfter + "/"
+        updateRescueBars(universe, holders, progressAfter, null);
+    }
+
+    private void updateRescueBars(Universe universe, Set<String> holders,
+                                  int progressAfter, String typeId) {
+        String label = "Rescuing"
+                + (typeId == null ? ""
+                        : " the " + AnimalType.byIdOrDefault(typeId).displayName().toLowerCase() + "s")
+                + " — " + progressAfter + "/"
                 + config.rescueHoldSeconds + " seconds";
         float value = config.rescueHoldSeconds <= 0 ? 0.0f
                 : (float) progressAfter / (float) config.rescueHoldSeconds;
@@ -1977,7 +2072,6 @@ public final class WorldBridge implements MatchListener {
         PenManager penManager = game.getPenManager();
         String farmerId = game.getFarmerId();
         String carriedId = penManager.carriedAnimalId();
-        org.joml.Vector3d penPosition = config.penPosition();
         // The farmer's position, once — every step below needs it.
         // A missing farmer (logged out mid-match) means no pen
         // arrival, and no rescue progress is lost — the
@@ -1994,76 +2088,97 @@ public final class WorldBridge implements MatchListener {
                 // A bad id: no farmer position this tick.
             }
         }
-        // 1. PEN ARRIVAL: the farmer walked a carried animal into
-        // the coop. Penning is automatic — no extra key.
-        if (carriedId != null && farmerPosition != null && penPosition != null
-                && PadZone.contains(farmerPosition.x(), farmerPosition.z(),
-                        penPosition.x(), penPosition.z(), config.penRadius)) {
-            game.penCarried(farmerId);
-        } else if (carriedId != null && penPosition == null && !warnedPenUnset) {
-            // The coop was never set: say so once per match, in
-            // the log only — the farmer was already told in chat
-            // at grab time (see onPenEvents), and a chat message
-            // every second would be spam.
-            warnedPenUnset = true;
-            log.accept("Haywire pens: the farmer is carrying " + carriedId
-                    + " but the coop is not set yet — set it with /haywirepen set (operator only).");
+        // 1. PEN ARRIVAL: the farmer walked a carried animal
+        // into a pen. Correct pen pens it automatically;
+        // wrong pen refuses with a throttled message and the
+        // farmer keeps carrying (never pens in the wrong pen).
+        if (carriedId != null && farmerPosition != null) {
+            AnimalType carriedType = game.animalTypeOf(carriedId);
+            org.joml.Vector3d correctPen = config.penPosition(carriedType.id());
+            if (correctPen == null && !warnedPenUnset) {
+                warnedPenUnset = true;
+                log.accept("Haywire pens: the farmer is carrying " + carriedId
+                        + " but the " + carriedType.id() + " pen is not set yet — place its gate with "
+                        + "/haywire pen gate --animal=" + carriedType.id() + " (operator only).");
+            }
+            for (AnimalType type : AnimalType.ALL) {
+                org.joml.Vector3d pen = config.penPosition(type.id());
+                if (pen == null) continue;
+                if (!PadZone.contains(farmerPosition.x(), farmerPosition.z(),
+                        pen.x(), pen.z(), config.penRadius)) {
+                    continue;
+                }
+                if (type.id().equals(carriedType.id())) {
+                    game.penCarriedAt(farmerId, type.id());
+                } else {
+                    long now = System.currentTimeMillis();
+                    if (now - wrongPenWarned.getOrDefault(farmerId, 0L) > 5000) {
+                        wrongPenWarned.put(farmerId, now);
+                        sendToPlayer(farmerId, "Haywire: wrong pen — this is the "
+                                + type.displayName().toLowerCase() + " pen. The "
+                                + carriedType.displayName().toLowerCase()
+                                + " you are carrying goes in the "
+                                + carriedType.displayName().toLowerCase() + " pen.");
+                    }
+                }
+                break;
+            }
         }
-        // 2. RESCUE HOLD: free animals holding F inside the coop.
-        if (penPosition != null && penManager.pennedCount() > 0) {
-            Set<String> holders = new HashSet<>();
+        // 2. RESCUE HOLD: free animals holding F while aiming
+        // at a pen gate, grouped by that pen — each pen's
+        // hold frees only that pen's animals.
+        {
+            Map<String, Set<String>> holdersByType = new HashMap<>();
             for (String holderId : holdingRescue) {
-                if (!game.getAnimalIds().contains(holderId) || game.isDummy(holderId)) {
-                    continue;
-                }
-                if (penManager.stateOf(holderId) != PenManager.AnimalState.FREE) {
-                    continue;
-                }
-                try {
-                    PlayerRef holderRef = universe.getPlayer(UUID.fromString(holderId));
-                    if (holderRef == null) {
-                        continue;
-                    }
-                    org.joml.Vector3d holderPosition = holderRef.getTransform().getPosition();
-                    // Aim at the gate + hold F (Alayna,
-                    // 2026-12-11): pointing is required, not
-                    // just standing near. The aim poll keeps
-                    // aimingGate fresh a few times a second;
-                    // RescueRange is the distance cap.
-                    if (aimingGate.contains(holderId)
-                            && PadZone.contains(holderPosition.x(), holderPosition.z(),
-                                    penPosition.x(), penPosition.z(), config.rescueRange)) {
-                        holders.add(holderId);
-                    }
-                } catch (IllegalArgumentException notAUuid) {
-                    // A bad id: skip it.
+                if (!game.getAnimalIds().contains(holderId) || game.isDummy(holderId)) continue;
+                if (penManager.stateOf(holderId) != PenManager.AnimalState.FREE) continue;
+                String gateType = aimingGate.get(holderId);
+                if (gateType == null || penManager.pennedCount(gateType) == 0) continue;
+                org.joml.Vector3d pen = config.penPosition(gateType);
+                if (pen == null) continue;
+                org.joml.Vector3d holderPosition = playerPosition(holderId);
+                if (holderPosition != null && PadZone.contains(
+                        holderPosition.x(), holderPosition.z(),
+                        pen.x(), pen.z(), config.rescueRange)) {
+                    holdersByType.computeIfAbsent(gateType, k -> new HashSet<>()).add(holderId);
                 }
             }
-            int progressBefore = penManager.rescueProgress();
-            game.rescueTick(holders);
-            int progressAfter = penManager.rescueProgress();
-            updateRescueBars(universe, holders, progressAfter);
-            if (!holders.isEmpty() && progressAfter > progressBefore) {
-                // Tell the holders how far into the 5 seconds they
-                // are — once a second, only to the holders. The
-                // rescue finishing is announced by onPenEvents
-                // (RESCUED), not here.
-                for (String holderId : holders) {
-                    try {
-                        PlayerRef holderRef = universe.getPlayer(UUID.fromString(holderId));
+            Map<String, Integer> progressBefore = new HashMap<>();
+            for (AnimalType type : AnimalType.ALL) {
+                progressBefore.put(type.id(), penManager.rescueProgress(type.id()));
+            }
+            game.rescueTickByPen(holdersByType);
+            Set<String> allHolders = new HashSet<>();
+            holdersByType.values().forEach(allHolders::addAll);
+            // Rescue bar per holder naming their pen's animal.
+            for (Map.Entry<String, Set<String>> entry : holdersByType.entrySet()) {
+                int after = penManager.rescueProgress(entry.getKey());
+                updateRescueBars(universe, entry.getValue(), after, entry.getKey());
+                if (after > progressBefore.getOrDefault(entry.getKey(), 0)) {
+                    for (String holderId : entry.getValue()) {
+                        PlayerRef holderRef = playerRefOf(holderId);
                         if (holderRef != null) {
-                            sendChat(holderRef, "Haywire: rescuing... " + progressAfter + "/"
-                                    + config.rescueHoldSeconds + " seconds — keep holding F!");
+                            sendChat(holderRef, "Haywire: rescuing the "
+                                    + AnimalType.byIdOrDefault(entry.getKey())
+                                            .displayName().toLowerCase()
+                                    + "s... " + after + "/" + config.rescueHoldSeconds
+                                    + " seconds — keep holding F!");
                         }
-                    } catch (IllegalArgumentException notAUuid) {
-                        // A bad id: skip it.
                     }
                 }
             }
-        } else if (!rescueBarShown.isEmpty()) {
-            // Nobody penned (rescue finished) or no coop: the
-            // bar must not linger on the holders' screens.
-            updateRescueBars(universe, Set.of(), 0);
+            if (!rescueBarShown.isEmpty()) {
+                // Hide bars for anyone no longer holding.
+                Set<String> stale = new HashSet<>(rescueBarShown.keySet());
+                stale.removeAll(allHolders);
+                if (!stale.isEmpty()) {
+                    for (String staleId : stale) {
+                        rescueBarShown.remove(staleId);
+                        PlayerRef staleRef = playerRefOf(staleId);
+                        if (staleRef != null) withHud(staleRef, HaywireHud::hideRescueBar);
+                    }
+                }
+            }
         }
         // 3. (Rescue prompt is aim-only now — see pollAim.
         // No proximity prompts remain anywhere.)
@@ -2074,48 +2189,34 @@ public final class WorldBridge implements MatchListener {
         // inside — one placement, with a chat line. Only while
         // the gate is shut: during a rescue release nobody is
         // penned any more, so this never fights the run-out.
-        if (config.hasPenGateDirection() && !penGate.isOpen()) {
-            int pennedIndex = 0;
+        {
+            Map<String, Integer> pennedIndexByType = new HashMap<>();
             for (String animalId : game.getAnimalIds()) {
-                if (penManager.stateOf(animalId) != PenManager.AnimalState.PENNED) {
-                    continue;
-                }
-                int thisPennedIndex = pennedIndex++;
-                org.joml.Vector3d interior = config.penInteriorPosition(thisPennedIndex);
-                org.joml.Vector3d wanderCentre = config.penWanderPosition(thisPennedIndex);
+                if (penManager.stateOf(animalId) != PenManager.AnimalState.PENNED) continue;
+                AnimalType type = game.animalTypeOf(animalId);
+                if (!config.hasPenGateDirection(type.id()) || penGate(type.id()).isOpen()) continue;
+                int thisIndex = pennedIndexByType.merge(type.id(), 1, Integer::sum) - 1;
+                org.joml.Vector3d interior = config.penInteriorPosition(type.id(), thisIndex);
+                org.joml.Vector3d wanderCentre = config.penWanderPosition(type.id(), thisIndex);
                 if (game.isDummy(animalId)) {
-                    // A penned dummy wanders the pen freely
-                    // (Penned state, leash at the wander
-                    // centre deep inside the pen, off the
-                    // gate seam). Only if it somehow gets OUTSIDE
-                    // the gate plane while shut is it put back
-                    // inside — wandering inside is never
-                    // interrupted.
                     org.joml.Vector3d bodyPosition = dummySpawner.bodyPosition(animalId);
                     if (interior != null && bodyPosition != null
-                            && config.signedPenDistance(bodyPosition) < -0.25) {
-                        // Put it back at the wander centre,
-                        // not the seam set-down point, so the
-                        // reset does not recreate the wedge.
-                        org.joml.Vector3d putBack = wanderCentre != null
-                                ? wanderCentre : interior;
+                            && config.signedPenDistance(type.id(), bodyPosition) < -0.25) {
+                        org.joml.Vector3d putBack = wanderCentre != null ? wanderCentre : interior;
                         dummySpawner.moveBodyTo(animalId, putBack,
-                                penFacingRotation(config.penInteriorDirection()));
+                                penFacingRotation(config.penInteriorDirection(type.id())));
                         dummySpawner.setLeashPoint(animalId, putBack);
                     }
-                    // A lost Penned transition would leave the
-                    // chicken standing still; restore it only
-                    // if wrong (never restart a live wander).
                     dummySpawner.ensureBodyState(animalId, DummySpawner.STATE_PENNED);
                     continue;
                 }
                 org.joml.Vector3d animalPosition = playerPosition(animalId);
-                if (animalPosition != null && config.signedPenDistance(animalPosition) < -0.5) {
-                    if (interior != null) {
-                        teleportPlayerTo(animalId, interior);
-                        sendToPlayer(animalId, "Haywire: the pen gate is shut — "
-                                + "wait inside for a teammate to rescue you!");
-                    }
+                if (animalPosition != null
+                        && config.signedPenDistance(type.id(), animalPosition) < -0.5
+                        && interior != null) {
+                    teleportPlayerTo(animalId, interior);
+                    sendToPlayer(animalId, "Haywire: the " + type.displayName().toLowerCase()
+                            + " pen gate is shut — wait inside for a teammate to rescue you!");
                 }
             }
         }
@@ -2129,7 +2230,7 @@ public final class WorldBridge implements MatchListener {
                 int secondsLeft = escapingDummies.getOrDefault(dummyId, 0) - 1;
                 org.joml.Vector3d bodyPosition = dummySpawner.bodyPosition(dummyId);
                 double signed = bodyPosition == null ? Double.NaN
-                        : config.signedPenDistance(bodyPosition);
+                        : config.signedPenDistance(game.animalTypeOf(dummyId).id(), bodyPosition);
                 boolean out = !Double.isNaN(signed) && signed < -1.0;
                 if (out || secondsLeft <= 0) {
                     escapingDummies.remove(dummyId);
@@ -2474,11 +2575,16 @@ public final class WorldBridge implements MatchListener {
                         // set, that there is nowhere to take them
                         // yet (and how to set it).
                         String animalName = playerName(event.animalId());
+                        AnimalType grabbedType = game.animalTypeOf(event.animalId());
                         sendToPlayer(event.farmerId(), "Haywire: you grabbed " + animalName
-                                + "! Carry them to the coop to pen them (or right-click / G to put them down).");
-                        if (config.penPosition() == null) {
-                            sendToPlayer(event.farmerId(), "Haywire: the coop is not set yet — "
-                                    + "set it with /haywirepen set (operator only, standing where the coop should be).");
+                                + " (" + grabbedType.displayName() + ")! Carry them to the "
+                                + grabbedType.displayName().toLowerCase()
+                                + " pen to pen them (or right-click / G to put them down).");
+                        if (config.penPosition(grabbedType.id()) == null) {
+                            sendToPlayer(event.farmerId(), "Haywire: the "
+                                    + grabbedType.displayName().toLowerCase()
+                                    + " pen is not set yet — place its gate with /haywire pen gate --animal="
+                                    + grabbedType.id() + " (operator only, in the template editor).");
                         }
                         if (game.isDummy(event.animalId())) {
                             // A dummy body has no freeze effect to
@@ -2498,7 +2604,7 @@ public final class WorldBridge implements MatchListener {
                                     + event.struggleNeeded() + " good presses in a row break you free!");
                             applyEffect(event.animalId(), CARRY_FREEZE_EFFECT_ID);
                         }
-                        applyEffect(event.farmerId(), CARRY_SLOW_EFFECT_ID);
+                        applyEffect(event.farmerId(), carrySlowEffectId(game.animalTypeOf(event.animalId())));
                         // Hold pose: play the hold-a-block
                         // animation on the farmer while they
                         // carry (see playHoldPose) — directly,
@@ -2547,7 +2653,10 @@ public final class WorldBridge implements MatchListener {
                         // The slows come off even for a dummy
                         // carry, for the same reason as DROPPED.
                         String animalName = playerName(event.animalId());
-                        broadcastToMatch("Haywire: " + animalName + " was penned! "
+                        AnimalType pennedType = game.animalTypeOf(event.animalId());
+                        broadcastToMatch("Haywire: " + animalName + " ("
+                                + pennedType.displayName() + ") was penned in the "
+                                + pennedType.displayName().toLowerCase() + " pen! "
                                 + event.pennedCount() + "/" + event.animalCount() + " animals penned.");
                         // Inside the pen, BEHIND the gate — never
                         // inside the gate model (Alayna,
@@ -2570,8 +2679,10 @@ public final class WorldBridge implements MatchListener {
                         // the other side, facing INTO the pen
                         // so its first wander headings point
                         // away from the gate panels.
+                        int penIndex = Math.max(0,
+                                game.getPenManager().pennedCount(pennedType.id()) - 1);
                         org.joml.Vector3d interior = config.penInteriorPosition(
-                                event.pennedCount() - 1, approach);
+                                pennedType.id(), penIndex, approach);
                         removeCarryEffects(event.farmerId(), event.animalId());
                         if (interior != null) {
                             log.accept("Haywire: penned " + event.animalId()
@@ -2582,29 +2693,30 @@ public final class WorldBridge implements MatchListener {
                         if (game.isDummy(event.animalId())) {
                             if (interior != null) {
                                 dummySpawner.moveBodyTo(event.animalId(), interior,
-                                        penFacingRotation(config.penInteriorDirection()));
+                                        penFacingRotation(config.penInteriorDirection(pennedType.id())));
                                 // Leash at the wander centre deep
                                 // inside the pen, off the seam —
                                 // leashing at the set-down point
                                 // pulled the chicken back into
                                 // the double-gate seam.
                                 org.joml.Vector3d wanderCentre = config.penWanderPosition(
-                                        event.pennedCount() - 1);
+                                        pennedType.id(), penIndex);
                                 dummySpawner.setLeashPoint(event.animalId(),
                                         wanderCentre != null ? wanderCentre : interior);
                             }
                             // Wander the pen freely while trapped.
                             dummySpawner.setBodyState(event.animalId(), DummySpawner.STATE_PENNED);
                         } else {
-                            sendToPlayer(event.animalId(), "Haywire: you are penned in the coop — "
+                            sendToPlayer(event.animalId(), "Haywire: you are penned in the "
+                                    + pennedType.displayName().toLowerCase() + " pen — "
                                     + "wander the pen and wait for a teammate to rescue you "
                                     + "(they aim at the gate and hold F for 5 seconds)!");
                             org.joml.Vector3d animalPosition = playerPosition(event.animalId());
                             double signed = animalPosition == null ? Double.NaN
-                                    : config.signedPenDistance(animalPosition);
+                                    : config.signedPenDistance(pennedType.id(), animalPosition);
                             if (interior != null
                                     && (animalPosition == null
-                                            || !config.hasPenGateDirection()
+                                            || !config.hasPenGateDirection(pennedType.id())
                                             || Double.isNaN(signed) || signed < 0.35 || signed > 2.5)) {
                                 teleportPlayerTo(event.animalId(), interior);
                             }
@@ -2612,7 +2724,7 @@ public final class WorldBridge implements MatchListener {
                         // A new chicken penned closes the gate
                         // behind it (it stood open since the
                         // last rescue). Lock animation: future.
-                        penGate.close(stationMarkerWorld(event.farmerId()), config);
+                        penGate(pennedType.id()).close(stationMarkerWorld(event.farmerId()), config);
                     }
                     case BROKE_FREE -> {
                         // 4 struggle hits in a row: the animal is
@@ -2717,10 +2829,12 @@ public final class WorldBridge implements MatchListener {
                         List<String> rescued = event.rescuedIds();
                         String names = rescued.stream().map(this::playerName)
                                 .collect(java.util.stream.Collectors.joining(", "));
-                        broadcastToMatch("Haywire: the pen is open — " + names + " "
+                        AnimalType rescuedType = AnimalType.byIdOrDefault(event.animalType());
+                        broadcastToMatch("Haywire: the " + rescuedType.displayName().toLowerCase()
+                                + " pen is open — " + names + " "
                                 + (rescued.size() == 1 ? "is" : "are") + " free!");
-                        penGate.open(stationMarkerWorld(game.getFarmerId()), config);
-                        org.joml.Vector3d exitPoint = config.penExteriorPosition(3.5);
+                        penGate(rescuedType.id()).open(stationMarkerWorld(game.getFarmerId()), config);
+                        org.joml.Vector3d exitPoint = config.penExteriorPosition(rescuedType.id(), 3.5);
                         for (String rescuedId : rescued) {
                             if (game.isDummy(rescuedId)) {
                                 if (exitPoint != null && dummySpawner.isNpcBody(rescuedId)) {
@@ -2895,22 +3009,35 @@ public final class WorldBridge implements MatchListener {
     // vanilla gate (setup/testing). Match: nothing — rescue
     // is the 5-second hold, and a tap must never swing it.
     public void penGateUse(UUID playerId) {
-        log.accept("Haywire: pen gate Use handled (state=" + game.getState()
-                + ", gateOpen=" + penGate.isOpen() + ").");
         if (game.getState() != GameState.LOBBY) {
             return;
         }
-        // Lobby-state gate swing happens where the clicker is
-        // (template editor during setup) — there is no farm
-        // copy in the lobby any more.
+        // Lobby-state gate swing (template editor setup):
+        // toggle the NEAREST pen gate to the clicker, so each
+        // of the five gates can be checked where it stands.
         PlayerRef clicker = playerRefOf(playerId.toString());
         Universe universe = Universe.get();
         World world = clicker == null || universe == null ? null
                 : universe.getWorld(clicker.getWorldUuid());
-        if (penGate.isOpen()) {
-            penGate.close(world, config);
+        org.joml.Vector3d at = clicker == null ? null
+                : clicker.getTransform().getPosition();
+        AnimalType nearest = AnimalType.CHICKEN;
+        double best = Double.MAX_VALUE;
+        if (at != null) {
+            for (AnimalType type : AnimalType.ALL) {
+                org.joml.Vector3d pen = config.penPosition(type.id());
+                if (pen == null) continue;
+                double d = distance(at, pen.x(), pen.y(), pen.z());
+                if (d < best) { best = d; nearest = type; }
+            }
+        }
+        PenGate gate = penGate(nearest.id());
+        log.accept("Haywire: " + nearest.id() + " pen gate Use handled (state="
+                + game.getState() + ", gateOpen=" + gate.isOpen() + ").");
+        if (gate.isOpen()) {
+            gate.close(world, config);
         } else {
-            penGate.open(world, config);
+            gate.open(world, config);
         }
     }
 
@@ -3050,6 +3177,65 @@ public final class WorldBridge implements MatchListener {
     }
 
 
+    // Raycast the five selector spots with each animal's
+    // grab box; select on hit. Runs on the player's world
+    // thread for head rotation, like the aim poll.
+    private boolean trySelectorAim(PlayerRef playerRef) {
+        Universe universe = Universe.get();
+        if (universe == null) return false;
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        World lobby = resolveLobbyWorld(config, log);
+        if (world == null || lobby == null || !world.getName().equals(lobby.getName())) {
+            return false;
+        }
+        // Cheap distance gate first (sync): only queue the
+        // world-thread raycast when near a selector spot.
+        org.joml.Vector3d feet = playerRef.getTransform().getPosition();
+        boolean near = false;
+        for (AnimalType type : AnimalType.ALL) {
+            GameConfig.SelectorSpot spot = config.selectorSpot(type.id());
+            if (spot != null && spot.set
+                    && distance(feet, spot.x, spot.y, spot.z) <= 5.0) {
+                near = true;
+                break;
+            }
+        }
+        if (!near) return false;
+        safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                Store<EntityStore> store = ref != null && ref.isValid() ? ref.getStore() : null;
+                if (store == null) return;
+                TransformComponent transform = store.getComponent(ref,
+                        TransformComponent.getComponentType());
+                HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
+                if (transform == null || head == null) return;
+                org.joml.Vector3d pos = transform.getPosition();
+                org.joml.Vector3d look = head.getDirection();
+                AnimalType best = null;
+                double bestHit = Double.MAX_VALUE;
+                for (AnimalType type : AnimalType.ALL) {
+                    GameConfig.SelectorSpot spot = config.selectorSpot(type.id());
+                    if (spot == null || !spot.set) continue;
+                    AnimalConfig box = game.animalConfig(type.id());
+                    double hit = AimMath.rayBoxHit(pos.x(), pos.y() + 1.62, pos.z(),
+                            look.x(), look.y(), look.z(),
+                            spot.x, spot.y + box.grabCentreHeight, spot.z,
+                            Math.max(box.grabHalfWidth, 0.45),
+                            Math.max(box.grabHalfHeight, 0.55),
+                            Math.max(box.grabHalfWidth, 0.45), 5.0);
+                    if (hit >= 0 && hit < bestHit) { bestHit = hit; best = type; }
+                }
+                if (best != null) {
+                    selectAnimal(playerRef.getUuid(), best);
+                }
+            } catch (RuntimeException ignored) {
+                // Aim fallback is best-effort; command still works.
+            }
+        });
+        return true; // near a selector: press consumed either way
+    }
+
     private void pressForPlayer(PlayerRef playerRef, boolean explicitCommand) {
         pressForPlayer(playerRef, explicitCommand, -1);
     }
@@ -3065,6 +3251,14 @@ public final class WorldBridge implements MatchListener {
         String playerId = playerRef.getUuid().toString();
         boolean isFarmer = playerId.equals(game.getFarmerId());
         boolean inMatch = isFarmer || game.getAnimalIds().contains(playerId);
+        // Lobby animal picker fallback: F while looking at a
+        // selector body picks that animal, even if the
+        // entity Use event never fires for NPC bodies.
+        // Silent when not aiming at one (vanilla F untouched).
+        if (!explicitCommand && game.getState() == GameState.LOBBY
+                && !ownedElsewhere.test(playerId) && trySelectorAim(playerRef)) {
+            return;
+        }
         if (!shouldHandlePress(game.getState(), inMatch, isFarmer,
                 game.getPenManager().isPenned(playerId),
                 game.getPenManager().isCarried(playerId),
@@ -3252,13 +3446,14 @@ public final class WorldBridge implements MatchListener {
                 nearestDistance = distance;
                 nearestId = animalId;
             }
+            AnimalConfig grabBox = game.animalConfig(game.animalTypeOf(animalId).id());
             double hit = AimMath.rayBoxHit(
                     feet.x(), feet.y() + 1.62, feet.z(),
                     look.x(), look.y(), look.z(),
-                    animalPosition.x(), animalPosition.y() + AimMath.CHICKEN_CENTRE_HEIGHT,
+                    animalPosition.x(), animalPosition.y() + grabBox.grabCentreHeight,
                     animalPosition.z(),
-                    AimMath.CHICKEN_HALF_WIDTH, AimMath.CHICKEN_HALF_HEIGHT,
-                    AimMath.CHICKEN_HALF_WIDTH, config.farmerGrabRange);
+                    grabBox.grabHalfWidth, grabBox.grabHalfHeight,
+                    grabBox.grabHalfWidth, config.farmerGrabRange);
             if (hit >= 0 && hit < bestHit) {
                 bestHit = hit;
                 lookedAtId = animalId;
@@ -3288,12 +3483,12 @@ public final class WorldBridge implements MatchListener {
                     + ", look (" + String.format("%.2f, %.2f, %.2f", look.x(), look.y(), look.z()) + ").");
         }
         if (lookedAtId == null) {
-            sendChat(farmerRef, "Haywire: look directly at a chicken to grab it (within "
+            sendChat(farmerRef, "Haywire: look directly at an animal to grab it (within "
                     + trimNumber(config.farmerGrabRange) + " blocks).");
             return;
         }
         if (!game.grabAnimal(farmerId, lookedAtId)) {
-            sendChat(farmerRef, "Haywire: you could not grab that chicken — look directly at it and try again.");
+            sendChat(farmerRef, "Haywire: you could not grab that animal — look directly at it and try again.");
         }
     }
 
@@ -3753,7 +3948,7 @@ public final class WorldBridge implements MatchListener {
         sweepStaleFreecamOnline();
         // The coop starts shut, whatever state the gate was
         // left in last match.
-        penGate.close(stationMarkerWorld(farmerId), config);
+        for (PenGate gate : penGates.values()) gate.close(stationMarkerWorld(farmerId), config);
         exitGate.closeAll(stationMarkerWorld(farmerId), config);
         exitSetupOpen = false;
         // FINAL CAMERA SEQUENCE (live-proven 2026-12-14):
@@ -3865,7 +4060,7 @@ public final class WorldBridge implements MatchListener {
                 } else {
                     log.accept("Haywire: real player in farm copy — spawning dummy bodies now.");
                 }
-                dummySpawner.spawnBodiesInInstance(copy, farmerId, animalIds, dummyIds);
+                dummySpawner.spawnBodiesInInstance(copy, farmerId, animalIds, dummyIds, game.animalTypes());
                 return;
             }
             dummySpawnAttempt(farmerId, animalIds, dummyIds, gen, attempt + 1, playerInCopy);
@@ -3920,7 +4115,7 @@ public final class WorldBridge implements MatchListener {
                         EventTitleStyle.Major, "", 3.0f, 0.5f, 0.5f);
             } else {
                 EventTitleUtil.showEventTitleToPlayer(playerRef,
-                        Message.raw("You are a Chicken"),
+                        Message.raw("You are a " + game.animalTypeOf(playerId).displayName()),
                         Message.raw("Break things to escape!"),
                         EventTitleStyle.Major, "", 3.0f, 0.5f, 0.5f);
             }
@@ -3985,7 +4180,11 @@ public final class WorldBridge implements MatchListener {
     // tick thread or a command thread.
 
     // The morph effect's asset id (the file name above).
-    private static final String MORPH_EFFECT_ID = "Haywire_Chicken";
+    // Morph effect ids live on AnimalType (Haywire_Chicken,
+    // Haywire_Pig, ...); chicken keeps its original asset.
+    private static String morphEffectId(String playerId, HaywireGame game) {
+        return game.animalTypeOf(playerId).morphEffectId();
+    }
 
     // Escaped freecam (2026-12-16): the custom gamemode type
     // an escaped animal enters (Server/Entity/GameMode/
@@ -4095,13 +4294,15 @@ public final class WorldBridge implements MatchListener {
                     applyLobbyReturnCamera(playerRef, playerId);
                     return;
                 }
-                EntityEffect effect = EntityEffect.getAssetMap().getAsset(MORPH_EFFECT_ID);
+                AnimalType morphType = game.animalTypeOf(playerId);
+                String morphEffect = morphType.morphEffectId();
+                EntityEffect effect = EntityEffect.getAssetMap().getAsset(morphEffect);
                 if (effect == null) {
-                    if (!warnedMissingEffect) {
-                        warnedMissingEffect = true;
-                        log.accept("Haywire: the morph effect '" + MORPH_EFFECT_ID + "' is missing — animals "
+                    if (warnedMissingEffects.add(morphEffect)) {
+                        log.accept("Haywire: the morph effect '" + morphEffect + "' is missing — "
+                                + morphType.displayName().toLowerCase() + "s "
                                 + "will stay human this match. Check Server/Entity/Effects/Haywire/"
-                                + MORPH_EFFECT_ID + ".json in the plugin jar.");
+                                + morphEffect + ".json in the plugin jar.");
                     }
                     applyLobbyReturnCamera(playerRef, playerId);
                     return;
@@ -4119,7 +4320,7 @@ public final class WorldBridge implements MatchListener {
                     // saved model), then fall through to the normal
                     // addEffect call below, which swaps the model
                     // for real and logs "is now a chicken."
-                    int index = EntityEffect.getAssetMap().getIndex(MORPH_EFFECT_ID);
+                    int index = EntityEffect.getAssetMap().getIndex(morphEffect);
                     if (index != Integer.MIN_VALUE) {
                         effects.removeEffect(ref, index, store);
                     }
@@ -4128,7 +4329,7 @@ public final class WorldBridge implements MatchListener {
                 }
                 if (effects.addEffect(ref, effect, store)) {
                     morphTracker.markMorphed(playerId);
-                    log.accept("Haywire: " + playerRef.getUsername() + " is now a chicken.");
+                    log.accept("Haywire: " + playerRef.getUsername() + " is now a " + morphType.displayName().toLowerCase() + ".");
                     // Unlocked third after morph; caller locks
                     // after settle (final camera sequence).
                     primeThirdPersonCamera(playerRef, playerId);
@@ -4197,10 +4398,14 @@ public final class WorldBridge implements MatchListener {
                         ? store.getComponent(ref, EffectControllerComponent.getComponentType())
                         : null;
                 if (effects != null) {
-                    int index = EntityEffect.getAssetMap().getIndex(MORPH_EFFECT_ID);
-                    if (index != Integer.MIN_VALUE && effects.hasEffect(index)) {
-                        effects.removeEffect(ref, index, store);
-                        log.accept("Haywire: " + playerRef.getUsername() + " is human again.");
+                    // Strip whichever animal morph is on (all
+                    // five checked; hasEffect guards each).
+                    for (AnimalType type : AnimalType.ALL) {
+                        int index = EntityEffect.getAssetMap().getIndex(type.morphEffectId());
+                        if (index != Integer.MIN_VALUE && effects.hasEffect(index)) {
+                            effects.removeEffect(ref, index, store);
+                            log.accept("Haywire: " + playerRef.getUsername() + " is human again.");
+                        }
                     }
                 }
             } catch (RuntimeException error) {
@@ -4420,9 +4625,26 @@ public final class WorldBridge implements MatchListener {
     // Alayna can tune both numbers in farmer.json and
     // restart — no code change needed.
     private org.joml.Vector3f carryMountOffset() {
+        // Per-animal carry position (animals/<type>.json
+        // CarryHeight / CarryForwardDistance); a cow rides
+        // lower and further out than a chicken. Farmer.json
+        // values are the chicken-era defaults, kept in step
+        // by hand for chicken only.
+        String carried = mountedAnimalId != null ? mountedAnimalId
+                : game.getPenManager().carriedAnimalId();
+        AnimalConfig animal = game.animalConfig(
+                carried == null ? AnimalType.CHICKEN.id()
+                        : game.animalTypeOf(carried).id());
         return new org.joml.Vector3f(0f,
-                (float) game.getFarmerConfig().carryMountHeight,
-                (float) -game.getFarmerConfig().carryMountForwardDistance);
+                (float) animal.carryHeight,
+                (float) -animal.carryForwardDistance);
+    }
+
+    // Farmer carry-slow effect for this animal's weight
+    // (chicken keeps the original Haywire_Carry_Slow).
+    static String carrySlowEffectId(AnimalType type) {
+        return type == AnimalType.CHICKEN ? CARRY_SLOW_EFFECT_ID
+                : "Haywire_Carry_Slow_" + type.displayName();
     }
 
     // The rotation a carried animal should wear: the farmer's
@@ -5322,7 +5544,9 @@ public final class WorldBridge implements MatchListener {
         // ends up next (ground, coop, lobby).
         unmountCarry(animalId);
         if (farmerId != null) {
-            removeEffect(farmerId, CARRY_SLOW_EFFECT_ID);
+            for (AnimalType type : AnimalType.ALL) {
+                removeEffect(farmerId, carrySlowEffectId(type));
+            }
             removeEffect(farmerId, STRUGGLE_SLOW_EFFECT_ID);
             stopHoldPose(farmerId);
         }
@@ -5549,7 +5773,9 @@ public final class WorldBridge implements MatchListener {
     public void releaseAllCarryEffects() {
         for (String playerId : new HashSet<>(carryEffectPlayers)) {
             removeEffect(playerId, CARRY_FREEZE_EFFECT_ID);
-            removeEffect(playerId, CARRY_SLOW_EFFECT_ID);
+            for (AnimalType type : AnimalType.ALL) {
+                removeEffect(playerId, carrySlowEffectId(type));
+            }
             removeEffect(playerId, STRUGGLE_SLOW_EFFECT_ID);
             removeEffect(playerId, FARMER_SPEED_EFFECT_ID);
             // The hold pose stops here too (match end and
@@ -5944,8 +6170,10 @@ public final class WorldBridge implements MatchListener {
     private void stripMorphInBlock(PlayerRef playerRef, String playerId,
             Ref<EntityStore> ref, Store<EntityStore> store) {
         try {
-            if (removeEffectFromEntity(ref, store, MORPH_EFFECT_ID)) {
-                log.accept("Haywire: " + playerRef.getUsername() + " is human again.");
+            for (AnimalType type : AnimalType.ALL) {
+                if (removeEffectFromEntity(ref, store, type.morphEffectId())) {
+                    log.accept("Haywire: " + playerRef.getUsername() + " is human again.");
+                }
             }
         } catch (RuntimeException error) {
             log.accept("Haywire: could not unmorph " + playerRef.getUsername()
@@ -6274,7 +6502,8 @@ public final class WorldBridge implements MatchListener {
             if (row.playerId().startsWith("dummy-") || game.isDummy(row.playerId())) {
                 name = name + " (dummy)";
             }
-            String role = row.playerId().equals(game.getFarmerId()) ? "farmer" : "animal";
+            String role = row.playerId().equals(game.getFarmerId()) ? "Farmer"
+                    : game.animalTypeOf(row.playerId()).displayName();
             lines.add(rank + ". " + name + " (" + role + ") — " + row.total() + " points");
             rank++;
         }
@@ -6447,7 +6676,7 @@ public final class WorldBridge implements MatchListener {
         warnedPenUnset = false;
         escapingDummies.clear();
         staleClicksChecked.clear();
-        penGate.close(stationMarkerWorld(farmerId), config);
+        for (PenGate gate : penGates.values()) gate.close(stationMarkerWorld(farmerId), config);
         exitGate.closeAll(stationMarkerWorld(farmerId), config);
         // Unmount before bodies are removed, so no mount
         // invariant dangles on the farmer into the lobby.

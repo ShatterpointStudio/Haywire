@@ -1,0 +1,43 @@
+{
+  "$Comment": "Goat pen gate: exact copy of Haywire_PenGate (Parent Wood_Hardwood_Fence_Gate, redeclared door states, Haywire_PenUse) with goat name/hint keys only. Placing it registers the goat pen; only goats pen here.",
+  "Parent": "Wood_Hardwood_Fence_Gate",
+  "TranslationProperties": {
+    "Name": "server.items.Haywire_PenGate_Goat.name",
+    "Description": "server.items.Haywire_PenGate_Goat.description"
+  },
+  "BlockType": {
+    "InteractionHint": "server.haywire.hint.gate.goat.lobby",
+    "Interactions": {
+      "Use": "Haywire_PenUse"
+    },
+    "State": {
+      "Definitions": {
+        "CloseDoorIn": {
+          "InteractionSoundEventId": "SFX_Door_Desert_Close",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_In.blockyanim",
+          "Looping": false
+        },
+        "CloseDoorOut": {
+          "InteractionSoundEventId": "SFX_Door_Desert_Close",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Close_Out.blockyanim",
+          "Looping": false
+        },
+        "DoorBlocked": {},
+        "OpenDoorIn": {
+          "HitboxType": "Fence_Gate_Open_In",
+          "InteractionHitboxType": "Fence_Gate_Open_In_Interaction",
+          "InteractionSoundEventId": "SFX_Door_Desert_Open",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_In.blockyanim",
+          "Looping": false
+        },
+        "OpenDoorOut": {
+          "HitboxType": "Fence_Gate_Open_Out",
+          "InteractionHitboxType": "Fence_Gate_Open_Out_Interaction",
+          "InteractionSoundEventId": "SFX_Door_Desert_Open",
+          "CustomModelAnimation": "Blocks/Animations/Door/Door_Open_Out.blockyanim",
+          "Looping": false
+        }
+      }
+    }
+  }
+}

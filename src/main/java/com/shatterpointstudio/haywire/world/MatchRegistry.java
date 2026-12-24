@@ -9,7 +9,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
-import com.shatterpointstudio.haywire.config.ChickenConfig;
+import com.shatterpointstudio.haywire.config.AnimalConfig;
 import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.GameState;
@@ -133,7 +133,8 @@ public final class MatchRegistry {
     }
 
     private final GameConfig config;
-    private final ChickenConfig chickenConfig;
+    private final AnimalConfig chickenConfig;
+    private final java.util.Map<String, AnimalConfig> animalConfigs;
     private final FarmerConfig farmerConfig;
     private final Consumer<String> log;
 
@@ -159,14 +160,23 @@ public final class MatchRegistry {
     private String lastHeldReason = null;
     private int tickFailuresLogged = 0;
 
-    public MatchRegistry(GameConfig config, ChickenConfig chickenConfig,
+    public MatchRegistry(GameConfig config, AnimalConfig chickenConfig,
                          FarmerConfig farmerConfig, Consumer<String> log) {
+        this(config, chickenConfig, farmerConfig, log, null);
+    }
+
+    public MatchRegistry(GameConfig config, AnimalConfig chickenConfig,
+                         FarmerConfig farmerConfig, Consumer<String> log,
+                         java.util.Map<String, AnimalConfig> animalConfigs) {
         this.config = config;
         this.chickenConfig = chickenConfig;
+        this.animalConfigs = animalConfigs == null
+                ? java.util.Map.of() : java.util.Map.copyOf(animalConfigs);
         this.farmerConfig = farmerConfig;
         this.log = log;
-        this.lobbyGame = new HaywireGame(config, chickenConfig, farmerConfig, log);
-        this.lobbyDummySpawner = new DummySpawner(config, log);
+        this.lobbyGame = new HaywireGame(config, chickenConfig, farmerConfig,
+                new java.util.Random(), log, animalConfigs);
+        this.lobbyDummySpawner = new DummySpawner(config, log, animalConfigs);
         this.lobbyBridge = new WorldBridge(lobbyGame, config, lobbyDummySpawner, log);
         lobbyGame.setMatchListener(lobbyBridge);
         lobbyGame.setLaunchHandler(this::launchMatch);
@@ -388,8 +398,9 @@ public final class MatchRegistry {
             failures = consecutiveSpawnFailures;
             ecsActive = ecsRotationActive;
         }
-        HaywireGame matchGame = new HaywireGame(config, chickenConfig, farmerConfig, log);
-        DummySpawner matchSpawner = new DummySpawner(config, log);
+        HaywireGame matchGame = new HaywireGame(config, chickenConfig, farmerConfig,
+                new java.util.Random(), log, animalConfigs);
+        DummySpawner matchSpawner = new DummySpawner(config, log, animalConfigs);
         WorldBridge matchBridge = new WorldBridge(matchGame, config, matchSpawner, log);
         matchGame.markAsMatchContext();
         matchGame.setMatchListener(matchBridge);
@@ -793,6 +804,12 @@ public final class MatchRegistry {
         if (playerId == null) return;
         bridgeFor(playerId.toString())
                 .activateFromStationRightClickAtBlock(playerId, hasTargetBlock, blockX, blockY, blockZ);
+    }
+
+    // Lobby selector NPC clicked (F or right-click): only the
+    // lobby bridge owns selectors.
+    public void selectorUse(UUID playerId, UUID targetUuid) {
+        lobbyBridge.selectorUse(playerId, targetUuid);
     }
 
     public void penGateUse(UUID playerId) {

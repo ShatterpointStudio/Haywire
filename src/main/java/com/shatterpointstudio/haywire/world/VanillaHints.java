@@ -66,8 +66,11 @@ public final class VanillaHints {
     // sign/gate item ids (same ids as their blocks). The
     // legacy sign id is included with hint.none so an
     // unmigrated sign never shows a wrong station name.
-    private static final String[] GATE_IDS = {
-            SetupItems.PEN_GATE_ITEM, PenGate.OPEN_GATE_ID};
+    // Per-animal pen gate block ids, in AnimalType.ALL order
+    // (closed + open variant each).
+    private static String[] gateIdsFor(com.shatterpointstudio.haywire.game.AnimalType type) {
+        return new String[]{type.penGateItemId(), type.penGateOpenItemId()};
+    }
 
     private final Consumer<String> log;
     // playerId -> [sign1Key..sign6Key, gateKey] last sent,
@@ -87,24 +90,28 @@ public final class VanillaHints {
     // if anything changed.
     public synchronized void update(PlayerRef playerRef,
                                     Map<Integer, String> signKeysBySlot,
-                                    String gateKey) {
-        update(playerRef, signKeysBySlot, gateKey, null, null);
-    }
-    public synchronized void update(PlayerRef playerRef,
-                                    Map<Integer, String> signKeysBySlot,
-                                    String gateKey, String exit1Key, String exit2Key) {
-        if (playerRef == null || gateKey == null) {
+                                    Map<String, String> gateKeysByType,
+                                    String exit1Key, String exit2Key) {
+        if (playerRef == null || gateKeysByType == null) {
             return;
         }
-        String[] keys = new String[9];
+        // [sign1..6, gate(chicken,pig,cow,sheep,goat), exit1, exit2]
+        String[] keys = new String[13];
         for (int slot = 1; slot <= 6; slot++) {
             String key = signKeysBySlot == null ? null : signKeysBySlot.get(slot);
             keys[slot - 1] = key == null
                     ? com.shatterpointstudio.haywire.game.PromptHints.NONE : key;
         }
-        keys[6] = gateKey;
-        keys[7] = exit1Key == null ? com.shatterpointstudio.haywire.game.PromptHints.EXIT_LOBBY : exit1Key;
-        keys[8] = exit2Key == null ? com.shatterpointstudio.haywire.game.PromptHints.EXIT_LOBBY : exit2Key;
+        int gateIndex = 6;
+        for (com.shatterpointstudio.haywire.game.AnimalType type
+                : com.shatterpointstudio.haywire.game.AnimalType.ALL) {
+            String key = gateKeysByType.get(type.id());
+            keys[gateIndex++] = key == null
+                    ? com.shatterpointstudio.haywire.game.PromptHints.gateLobbyKey(type.id())
+                    : key;
+        }
+        keys[11] = exit1Key == null ? com.shatterpointstudio.haywire.game.PromptHints.EXIT_LOBBY : exit1Key;
+        keys[12] = exit2Key == null ? com.shatterpointstudio.haywire.game.PromptHints.EXIT_LOBBY : exit2Key;
         String playerId = playerRef.getUuid().toString();
         String[] previous = sentKeys.get(playerId);
         if (previous != null && sentTo.get(playerId) == playerRef
@@ -174,7 +181,10 @@ public final class VanillaHints {
                     collect(updates,
                             new String[]{SetupItems.taskSignItemForSlot(slot)}, null);
                 }
-                collect(updates, GATE_IDS, null);
+                for (com.shatterpointstudio.haywire.game.AnimalType type
+                        : com.shatterpointstudio.haywire.game.AnimalType.ALL) {
+                    collect(updates, gateIdsFor(type), null);
+                }
                 collect(updates, new String[]{SetupItems.exitGateItemForSlot(1)}, null);
                 collect(updates, new String[]{SetupItems.exitGateItemForSlot(2)}, null);
             } else {
@@ -186,9 +196,13 @@ public final class VanillaHints {
                             new String[]{SetupItems.taskSignItemForSlot(slot)},
                             keys[slot - 1]);
                 }
-                collect(updates, GATE_IDS, keys[6]);
-                collect(updates, new String[]{SetupItems.exitGateItemForSlot(1)}, keys[7]);
-                collect(updates, new String[]{SetupItems.exitGateItemForSlot(2)}, keys[8]);
+                int gateIndex = 6;
+                for (com.shatterpointstudio.haywire.game.AnimalType type
+                        : com.shatterpointstudio.haywire.game.AnimalType.ALL) {
+                    collect(updates, gateIdsFor(type), keys[gateIndex++]);
+                }
+                collect(updates, new String[]{SetupItems.exitGateItemForSlot(1)}, keys[11]);
+                collect(updates, new String[]{SetupItems.exitGateItemForSlot(2)}, keys[12]);
             }
             if (updates.isEmpty()) {
                 return false;

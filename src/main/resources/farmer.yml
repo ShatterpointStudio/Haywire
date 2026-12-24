@@ -26,15 +26,22 @@ speed: 1.15
 
 # How much slower the farmer moves while carrying an animal.
 # 0.75 means 75% of normal farmer speed while carrying.
+# NOTE (all-animals update): carry slow is now PER ANIMAL — each
+# animal's weight is carry_speed_multiplier in animals/<animal>.yml
+# (chicken 0.75, cow 0.58, ...), baked into its carry-slow effect
+# asset. This farmer value is the chicken-era original, kept for
+# reference; the per-animal values are the live ones.
 # Default: 0.75
 carry_speed_multiplier: 0.75
 
 # How high above the farmer's feet a carried animal rides in
 # their hands, in blocks. Lowered from 1.2 to 0.72, then to
 # 0.58, after live testing: it floated too high in first
-# person. The live key is "CarryMountHeight" in farmer.json;
-# restart to apply. A value already saved in farmer.json wins
-# over this default, so edit it there to change the height.
+# person. The live key is "CarryMountHeight" in farmer.json.
+# NOTE (all-animals update): carry position is now PER ANIMAL —
+# carry_height / carry_forward_distance in animals/<animal>.yml
+# (chicken keeps 0.58 / 0.45). These farmer values are the
+# chicken-era originals, kept for reference.
 # Default: 0.58
 carry_mount_height: 0.58
 

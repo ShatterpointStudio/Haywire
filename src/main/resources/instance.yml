@@ -159,3 +159,18 @@ template_end_screen_farmer_z: 0
 template_end_screen_farmer_yaw: 0
 template_end_screen_farmer_pitch: 0
 template_end_screen_farmer_set: false
+
+# Per-animal pens (all-animals update): each animal has its OWN
+# pen gate in the farm template, and the farmer can only pen an
+# animal in its own pen. The existing coop IS the chicken pen
+# (its template_pen_* keys above are unchanged — nothing to
+# re-place). Place the other four gates in the template editor:
+#   /haywire pen gate --animal=pig
+#   /haywire pen gate --animal=cow
+#   /haywire pen gate --animal=sheep
+#   /haywire pen gate --animal=goat
+# (stand OUTSIDE each pen facing in, two blocks of clear fence
+# line, like the coop). Matches refuse to start until all five
+# pens are set, naming the missing ones. Live keys in
+# instance.json: TemplatePen<Animal>* (15 keys per animal, same
+# shape as the chicken coop keys). Check with /haywire pen where.

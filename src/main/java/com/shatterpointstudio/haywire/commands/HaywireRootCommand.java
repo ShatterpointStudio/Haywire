@@ -147,6 +147,12 @@ public class HaywireRootCommand extends AbstractCommandCollection {
         endscreen.requirePermission(basePermission + ".haywireendscreen");
         addSubCommand(endscreen);
 
+        // Animal selector spots/pick: open command (anyone may
+        // select), set checks the operator node inside.
+        addSubCommand(new HaywireAnimalCommand("animal", "/haywire animal",
+                game, gameConfigFile, registry, worldBridge,
+                basePermission + ".haywireanimal"));
+
         HaywireInstanceCommand instance = new HaywireInstanceCommand(
                 "instance", "/haywire instance", game, instanceSpike, gameConfigFile);
         instance.requirePermission(basePermission + ".haywireinstance");

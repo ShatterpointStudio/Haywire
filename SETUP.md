@@ -267,6 +267,46 @@ restart the server, do not enter edit, then start from the lobby.
 
 ---
 
+### Step 6d — All five animals: selectors + pens (2026-12-24)
+
+Chicken, pig, cow, sheep and goat are playable. Two one-time
+setup jobs (matches refuse to start, naming what is missing,
+until the pens exist; your existing coop is already the
+chicken pen):
+
+**Pen gates** — in the template editor, stand OUTSIDE each
+new pen facing in with two blocks of clear fence line and
+place its double gate, exactly like the coop:
+
+```
+/haywire pen gate --animal=pig
+/haywire pen gate --animal=cow
+/haywire pen gate --animal=sheep
+/haywire pen gate --animal=goat
+/haywire pen where
+```
+
+**Lobby selectors** — stand in the Lobby where each animal
+should stand, facing the way it should face:
+
+```
+/haywire animal set --animal=chicken
+/haywire animal set --animal=pig
+/haywire animal set --animal=cow
+/haywire animal set --animal=sheep
+/haywire animal set --animal=goat
+/haywire animal where
+```
+
+Players press F or right-click a selector to pick that
+animal (several players may pick the same one; no pick =
+Chicken). The farmer can only pen an animal in its own pen,
+and rescuing at a pen gate frees only that pen's animals.
+Per-animal numbers (speed, carry height/weight, grab box,
+struggle hits) are in `animals/<animal>.yml` masters /
+`<animal>.json` live files — see `docs/CONFIG.md`. Full
+retest script: `docs/TESTING.md`, "all five animals".
+
 ## Step 7 — Make a change and save it (your first commit)
 
 1. Edit one small thing — for example, change `timer_minutes` in `src/main/resources/match.yml` from `10` to `9`, then change it back. The point is to practise, not to keep the change.

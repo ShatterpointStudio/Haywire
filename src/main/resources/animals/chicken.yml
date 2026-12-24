@@ -1,22 +1,58 @@
 # Haywire — chicken config file (animals/chicken.yml)
 # ======================================================
 # BEGINNER NOTE — how to use this file:
-# This file holds the numbers for ONE animal: the chicken.
-# Every animal gets its own file like this one, so when the pig
-# is added later, it will get animals/pig.yml and the chicken's
-# numbers will never get mixed up with the pig's.
+# This file holds the numbers for ONE animal: the chicken: fastest and smallest. Its numbers are the live-proven ones — do not retune lightly.
+# Every animal (chicken, pig, cow, sheep, goat) has its own file
+# like this one, so their numbers never get mixed up.
 #
 # IMPORTANT — READ docs/CONFIG.md FIRST:
 # This file is the human-readable master list. The LIVE file on the
-# server is chicken.json (Capitalised key "Speed"), which is what
+# server is chicken.json (Capitalised keys like "Speed"), which is what
 # Hytale actually reads. Change a number in chicken.json to change
 # the game, then make the same change here so the two stay in sync.
+# A value already saved in chicken.json wins over the default here.
 #
-# Every option is on its own line. Above each option is a comment
-# (lines starting with #) that explains what it does and lists its
-# default value.
+# TWO NUMBERS ALSO LIVE IN ASSET FILES (keep them in step by hand):
+# Speed is baked into the morph effect Haywire_Chicken.json (no speed effect: 1.0 is normal speed) and
+# carry_speed_multiplier into Haywire_Carry_Slow.json (both in
+# Server/Entity/Effects/Haywire/ in the plugin jar), because effect
+# files are static. Change one here and you must change its asset
+# too, or the config will lie.
 
 # How fast the chicken moves, compared to normal walking speed.
 # 1.0 means normal speed. Higher is faster, lower is slower.
 # Default: 1.0
 speed: 1.0
+
+# Size multiplier for NPC bodies of this animal (test dummies and
+# the lobby selector). 1.0 = the vanilla model's own size. This
+# does NOT resize a morphed player: player size comes from the
+# vanilla model itself (the morph effect has no scale setting).
+# Default: 1.0
+scale: 1.0
+
+# Where a carried chicken rides in the farmer's hands: blocks above
+# the farmer's feet, and blocks in front of them. Bigger animals
+# ride lower and further out. Draft values — first live carry
+# decides.
+# Default: 0.58 / 0.45
+carry_height: 0.58
+carry_forward_distance: 0.45
+
+# How much carrying this animal slows the farmer (its weight).
+# 0.75 means the farmer moves at 75% speed while carrying.
+# Default: 0.75
+carry_speed_multiplier: 0.75
+
+# The box the farmer must point at to grab this animal: half-width,
+# half-height, and centre height above its feet, in blocks. Bigger
+# animal, bigger box.
+# Default: 0.32 / 0.42 / 0.4
+grab_half_width: 0.32
+grab_half_height: 0.42
+grab_centre_height: 0.4
+
+# Good struggle presses (F on the STRUGGLE! prompt) in a row to
+# break free while carried. A wrong-moment press resets to 0.
+# Default: 4
+struggle_hits_to_break_free: 4

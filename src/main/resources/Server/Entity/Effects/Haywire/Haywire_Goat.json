@@ -1,0 +1,10 @@
+{
+  "$Comment": "Worn by a goat player for the whole round. Same proven pattern as Haywire_Chicken: ModelChange swaps the model, ApplicationEffects.HorizontalSpeedMultiplier is this animal's speed (0.98, matching goat.json Speed - keep in step). Model id \"Goat\" verified on hytalemodding.dev Entities list 2026-12-24; first live morph still to confirm.",
+  "Infinite": true,
+  "ModelChange": "Goat",
+  "ApplicationEffects": {
+    "HorizontalSpeedMultiplier": 0.98
+  },
+  "OverlapBehavior": "Ignore",
+  "RemovalBehavior": "Complete"
+}

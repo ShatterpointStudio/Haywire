@@ -58,3 +58,22 @@ lobby_return_spawn_z: 0
 # Default: false
 lobby_return_spawn_set: false
 
+
+# Lobby animal-picker spots (all-animals update): where each
+# selector animal stands in the lobby. Set in-game, standing where
+# the animal should stand and facing the way it should face:
+#   /haywire animal set --animal=chicken
+#   /haywire animal set --animal=pig
+#   /haywire animal set --animal=cow
+#   /haywire animal set --animal=sheep
+#   /haywire animal set --animal=goat
+# Players press F / right-click a selector to pick that animal
+# (same picks allowed; no pick = Chicken). Live keys in lobby.json:
+# LobbySelector<Animal>X/Y/Z/Yaw/Set. Unset = that selector does
+# not spawn (picking still works with /haywire animal select).
+# Default: 0 / false
+lobby_selector_chicken_set: false
+lobby_selector_pig_set: false
+lobby_selector_cow_set: false
+lobby_selector_sheep_set: false
+lobby_selector_goat_set: false

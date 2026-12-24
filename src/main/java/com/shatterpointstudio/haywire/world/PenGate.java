@@ -10,6 +10,7 @@ import com.hypixel.hytale.server.core.universe.world.chunk.BlockOperations;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.shatterpointstudio.haywire.config.GameConfig;
+import com.shatterpointstudio.haywire.game.AnimalType;
 
 import java.util.function.Consumer;
 
@@ -87,8 +88,26 @@ public final class PenGate {
     private int savedRotationIndex;
     private int savedFiller;
 
+    // Which animal's pen this gate belongs to. One PenGate per
+    // type in WorldBridge; the no-type constructor is the
+    // chicken coop gate, as before.
+    private final AnimalType animalType;
+
     public PenGate(Consumer<String> log) {
+        this(log, AnimalType.CHICKEN);
+    }
+
+    public PenGate(Consumer<String> log, AnimalType animalType) {
         this.log = log;
+        this.animalType = animalType == null ? AnimalType.CHICKEN : animalType;
+    }
+
+    public AnimalType animalType() {
+        return animalType;
+    }
+
+    private String openGateId() {
+        return animalType.penGateOpenItemId();
     }
 
     public boolean isOpen() {
@@ -114,12 +133,15 @@ public final class PenGate {
         // gate flags), the old code still visited the stale
         // cell every match and logged "pen gate cell holds
         // nothing" (Alayna's log, 2026-12-11).
-        if (world == null || !world.isAlive() || config == null || !config.isPenSet()
-                || !config.templatePenHasGateBlock) {
-            log.accept("Haywire: pen gate " + (wantOpen ? "open" : "close")
+        GameConfig.PenLayout layout = config == null ? null
+                : config.penLayout(animalType.id());
+        if (world == null || !world.isAlive() || layout == null || !layout.isSet()
+                || !layout.hasGateBlock) {
+            log.accept("Haywire: " + animalType.displayName().toLowerCase()
+                    + " pen gate " + (wantOpen ? "open" : "close")
                     + " skipped (world=" + (world != null)
-                    + ", penSet=" + (config != null && config.isPenSet())
-                    + ", gateBlock=" + (config != null && config.templatePenHasGateBlock) + ").");
+                    + ", penSet=" + (layout != null && layout.isSet())
+                    + ", gateBlock=" + (layout != null && layout.hasGateBlock) + ").");
             return;
         }
         // DOUBLE GATE (2026-12-12): swing BOTH panels
@@ -133,10 +155,10 @@ public final class PenGate {
         // state on a flipped panel swings it the same world
         // way as panel A, hinges at the outer posts, wide
         // centre pathway clear.
-        java.util.List<int[]> panelCells = config.penGatePanelCells();
+        java.util.List<int[]> panelCells = config.penGatePanelCells(animalType.id());
         for (int panel = 0; panel < panelCells.size(); panel++) {
             int[] cell = panelCells.get(panel);
-            boolean mirroredPanel = config.templatePenGateDouble && config.templatePenGateMirrored && panel == 1;
+            boolean mirroredPanel = layout.gateDouble && layout.gateMirrored && panel == 1;
             int blockX = cell[0];
             int blockY = cell[1];
             int blockZ = cell[2];
@@ -207,7 +229,7 @@ public final class PenGate {
     private boolean tryRealGateState(ChunkStore chunks, Ref<ChunkStore> section,
                                      int blockX, int blockY, int blockZ,
                                      BlockType current, boolean wantOpen, boolean mirroredPanel) {
-        if (OPEN_GATE_ID.equals(current.getId())) {
+        if (openGateId().equals(current.getId())) {
             return false; // Fallback variant standing open: restore path handles it.
         }
         String openIn = DoorBlockUtils.getInteractionState(
@@ -267,13 +289,13 @@ public final class PenGate {
                           int blockX, int blockY, int blockZ,
                           BlockType current, int rotationIndex, int filler,
                           boolean mirroredPanel) {
-        if (OPEN_GATE_ID.equals(current.getId())) {
+        if (openGateId().equals(current.getId())) {
             return; // Already standing open.
         }
-        int openIndex = BlockType.getAssetMap().getIndex(OPEN_GATE_ID);
+        int openIndex = BlockType.getAssetMap().getIndex(openGateId());
         BlockType openType = openIndex < 0 ? null : BlockType.getAssetMap().getAsset(openIndex);
         if (openType == null) {
-            log.accept("Haywire: open-gate block '" + OPEN_GATE_ID
+            log.accept("Haywire: open-gate block '" + openGateId()
                     + "' is missing from the asset pack — gate left shut visually.");
             return;
         }
@@ -296,7 +318,7 @@ public final class PenGate {
     private void closeGate(ChunkStore chunks, Ref<ChunkStore> section,
                            int blockX, int blockY, int blockZ,
                            BlockType current, int rotationIndex, boolean mirroredPanel) {
-        if (!OPEN_GATE_ID.equals(current.getId())) {
+        if (!openGateId().equals(current.getId())) {
             return; // Already the normal (shut) gate.
         }
         String restoreId = savedBlockId;
@@ -305,7 +327,7 @@ public final class PenGate {
         if (restoreId == null) {
             // Leftover open gate from a previous run: restore
             // the normal Haywire gate, turned back a quarter.
-            restoreId = SetupItems.PEN_GATE_ITEM;
+            restoreId = animalType.penGateItemId();
             RotationTuple rotation = RotationTuple.get(rotationIndex);
             int shutYaw = (rotation.yaw().getDegrees() + (mirroredPanel ? 90 : 270)) % 360;
             restoreRotation = RotationTuple.index(
@@ -327,8 +349,9 @@ public final class PenGate {
     // Is this block our gate (or a state variant of it)?
     static boolean looksLikeGate(BlockType type) {
         String id = type.getId();
-        if (SetupItems.PEN_GATE_ITEM.equals(id) || SetupItems.PEN_GATE_VANILLA.equals(id)
-                || OPEN_GATE_ID.equals(id)) {
+        if (SetupItems.isPenGate(id) || SetupItems.PEN_GATE_VANILLA.equals(id)
+                || (id != null && id.startsWith("Haywire_PenGate")
+                        && id.endsWith("_Open"))) {
             return true;
         }
         return type.getBlockForState(DoorBlockUtils.OPEN_DOOR_OUT) != null;

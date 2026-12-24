@@ -38,6 +38,86 @@ shipping any new block:
 6. Boot validation is the first retest step, before any
    placement or gameplay check.
 
+## Retest: all five animals (2026-12-24)
+
+Chicken, pig, cow, sheep and goat are all playable now (no
+abilities yet). Each animal has its own lobby selector, its
+own pen, and its own config file. **Setup needed before a
+match will start** (matches refuse with a message naming
+what is missing — your existing coop is already the chicken
+pen, nothing to re-place there):
+
+1. **Boot check first** (riskiest): server stays up, no
+   `Failed to validate asset` / `[NPC] FAIL` lines. New
+   assets: 4 morph effects, 4 carry-slow effects, 9 NPC
+   roles (dummy + selector per animal), 8 pen-gate blocks.
+2. **Place the four new pen gates** in the template editor
+   (`/haywire instance edit`), standing OUTSIDE each pen
+   facing in with two blocks of clear fence line, exactly
+   like the coop:
+   ```
+   /haywire pen gate --animal=pig
+   /haywire pen gate --animal=cow
+   /haywire pen gate --animal=sheep
+   /haywire pen gate --animal=goat
+   /haywire pen where
+   ```
+   Expected: each gives that animal's double gate; placing
+   sets that pen; `where` lists all five pens SET. Wrong
+   interior side? `/haywire pen flip --animal=pig` etc.
+3. **Place the five lobby selectors**: stand in the Lobby
+   where each animal should stand, facing the way it should
+   face, then:
+   ```
+   /haywire animal set --animal=chicken
+   /haywire animal set --animal=pig
+   /haywire animal set --animal=cow
+   /haywire animal set --animal=sheep
+   /haywire animal set --animal=goat
+   /haywire animal where
+   ```
+   Expected: one animal appears at each spot within a
+   second and stands still (no wandering, clicks cannot
+   hurt it). Restart the server once: still exactly one of
+   each (no duplicates).
+4. **Pick each animal**: press F on each selector, then
+   right-click each selector. Expected: chat + HUD confirm
+   "you picked the Pig!" etc. Fallback if a click does
+   nothing: `/haywire animal select --animal=pig`.
+   No pick at all = Chicken (by design, predictable).
+   Several players may pick the same animal.
+5. **Dummy mix + morph**: queue as Animal with a pick (try
+   Cow), add dummies and a farmer dummy, start a match:
+   ```
+   /haywire dummy add --role=animal --count=3
+   /haywire dummy add --role=farmer --count=1
+   ```
+   (or `--animal=pig` on the dummy command for specific
+   dummy pigs). Expected: dummy animals are a random mix
+   of the five, wandering; you morph into your pick, role
+   title names it ("You are a Cow"), cow feels slower.
+6. **Correct / wrong pen** (as farmer, or dummy farmer +
+   `/haywire pen testpen --animal=pig`): grab a pig dummy
+   (look directly at it, left-click — bigger animals have
+   bigger grab boxes), carry it to the CHICKEN coop.
+   Expected: "wrong pen" message + hover prompt, you keep
+   carrying. Carry to the pig pen: penned there, pig gate
+   shuts. Carry height/speed differ per animal (cow lowest
+   and slowest — draft numbers, say what feels wrong).
+7. **Rescue per pen**: pen a pig and a cow (testpen per
+   type works), then hold F aiming at the pig gate for 5s.
+   Expected: only the pig pen opens and only pigs run out;
+   cow stays penned. Approach/hover prompts name the
+   animal ("Hold F at the pig pen gate to rescue the pigs").
+8. **End screen**: ranked lines name each player's animal
+   ("Name (Pig) — N points").
+
+Unverified until this retest: pig/cow/sheep/goat model ids
+(listed in vanilla data, never live-morphed), selector
+click events (F-aim fallback + select command cover it),
+dummy/selector NPC roles for the new animals, carry
+offsets and grab boxes per animal.
+
 ## Retest: Haywire Corn (2026-12-24)
 
 Pull, `mvn package`, replace jar, restart. Boot check

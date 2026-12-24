@@ -20,7 +20,9 @@ import com.shatterpointstudio.haywire.commands.HaywireRootCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSkipCommand;
 import com.shatterpointstudio.haywire.commands.HaywireSpawnCommand;
 import com.shatterpointstudio.haywire.commands.HaywireTaskCommand;
+import com.shatterpointstudio.haywire.config.AnimalConfig;
 import com.shatterpointstudio.haywire.config.ChickenConfig;
+import com.shatterpointstudio.haywire.game.AnimalType;
 import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
@@ -126,12 +128,24 @@ public class HaywirePlugin extends JavaPlugin {
     private final Config<GameConfig> instanceConfigFile = withConfig("instance", GameConfig.INSTANCE_CODEC);
     private final Config<GameConfig> testingConfigFile = withConfig("testing", GameConfig.TESTING_CODEC);
     private GameConfigStore gameConfigFile;
-    private final Config<ChickenConfig> chickenConfigFile = withConfig("chicken", ChickenConfig.CODEC);
+    private final Config<AnimalConfig> chickenConfigFile = withConfig("chicken", ChickenConfig.CODEC);
+    // One config file per animal (2026-12-24): pig.json,
+    // cow.json, sheep.json, goat.json beside chicken.json.
+    private final Config<AnimalConfig> pigConfigFile =
+            withConfig("pig", AnimalConfig.codecFor(AnimalType.PIG));
+    private final Config<AnimalConfig> cowConfigFile =
+            withConfig("cow", AnimalConfig.codecFor(AnimalType.COW));
+    private final Config<AnimalConfig> sheepConfigFile =
+            withConfig("sheep", AnimalConfig.codecFor(AnimalType.SHEEP));
+    private final Config<AnimalConfig> goatConfigFile =
+            withConfig("goat", AnimalConfig.codecFor(AnimalType.GOAT));
     private final Config<FarmerConfig> farmerConfigFile = withConfig("farmer", FarmerConfig.CODEC);
 
     // The loaded config values, filled in by setup().
     private GameConfig gameConfig;
-    private ChickenConfig chickenConfig;
+    private AnimalConfig chickenConfig;
+    private final java.util.Map<String, AnimalConfig> animalConfigs =
+            new java.util.HashMap<>();
     private FarmerConfig farmerConfig;
 
     // Concurrent matches core (MatchRegistry): one permanent
@@ -226,14 +240,23 @@ public class HaywirePlugin extends JavaPlugin {
                 getDataDirectory(), log);
         gameConfig = gameConfigFile.load();
         chickenConfig = chickenConfigFile.load().join();
+        animalConfigs.put(AnimalType.CHICKEN.id(), chickenConfig);
+        animalConfigs.put(AnimalType.PIG.id(), pigConfigFile.load().join());
+        animalConfigs.put(AnimalType.COW.id(), cowConfigFile.load().join());
+        animalConfigs.put(AnimalType.SHEEP.id(), sheepConfigFile.load().join());
+        animalConfigs.put(AnimalType.GOAT.id(), goatConfigFile.load().join());
         farmerConfig = farmerConfigFile.load().join();
         // Clamp (and self-heal, e.g. a placed pen gate whose
         // PenSet flag was lost) BEFORE saving, so the healed
         // state is what lands on disk — saving first used to
         // cement a partial config across restarts.
-        chickenConfig.clampToSaneRanges();
+        animalConfigs.values().forEach(AnimalConfig::clampToSaneRanges);
         farmerConfig.clampToSaneRanges();
         chickenConfigFile.save().join();
+        pigConfigFile.save().join();
+        cowConfigFile.save().join();
+        sheepConfigFile.save().join();
+        goatConfigFile.save().join();
         farmerConfigFile.save().join();
 
         logInfo("Haywire config loaded from " + getDataDirectory()
@@ -242,7 +265,8 @@ public class HaywirePlugin extends JavaPlugin {
                 + "s, lobby countdown " + gameConfig.lobbyCountdownSeconds + "s, chicken speed "
                 + chickenConfig.speed + ", farmer speed " + farmerConfig.speed + ".");
         logInfo("Haywire: to change these numbers, edit lobby.json, match.json, tasks.json, "
-                + "camera.json, instance.json, testing.json, chicken.json and farmer.json "
+                + "camera.json, instance.json, testing.json, chicken.json, pig.json, "
+                + "cow.json, sheep.json, goat.json and farmer.json "
                 + "in the folder above (see docs/CONFIG.md), then restart the server.");
 
         // Create the concurrent-matches registry. It builds the
@@ -252,7 +276,7 @@ public class HaywirePlugin extends JavaPlugin {
         // lobby starts closed; start() opens it for real. The
         // game/bridge/dummySpawner fields are the lobby trio —
         // see the facade note on the fields above.
-        matchRegistry = new MatchRegistry(gameConfig, chickenConfig, farmerConfig, log);
+        matchRegistry = new MatchRegistry(gameConfig, chickenConfig, farmerConfig, log, animalConfigs);
         game = matchRegistry.lobbyGame();
         worldBridge = matchRegistry.lobbyBridge();
         dummySpawner = matchRegistry.lobbyDummySpawner();
@@ -321,6 +345,9 @@ public class HaywirePlugin extends JavaPlugin {
         // TEST ONLY /haywirepen testpen action, which pens one
         // free dummy animal so the rescue hold can be tested solo.
         getCommandRegistry().registerCommand(new HaywirePenCommand(game, gameConfigFile, matchRegistry));
+        getCommandRegistry().registerCommand(new com.shatterpointstudio.haywire.commands.HaywireAnimalCommand(
+                "haywireanimal", "/haywireanimal", game, gameConfigFile,
+                matchRegistry, worldBridge, getBasePermission() + ".haywireanimal"));
         getCommandRegistry().registerCommand(new HaywireExitCommand(game, gameConfigFile, matchRegistry));
         getCommandRegistry().registerCommand(new HaywireEndScreenCommand(game, gameConfigFile, worldBridge, matchRegistry));
 
@@ -401,6 +428,12 @@ public class HaywirePlugin extends JavaPlugin {
         // and /haywiretask sign.
         getEntityStoreRegistry().registerSystem(
                 new SetupPlacementSystem(matchRegistry, gameConfigFile, log));
+        // Lobby selector animals: F / right-click on a selector
+        // NPC picks that animal (UseEntityEvent). The F-press
+        // aim fallback in WorldBridge covers a click that never
+        // reaches this system.
+        getEntityStoreRegistry().registerSystem(
+                new com.shatterpointstudio.haywire.world.SelectorUseSystem(matchRegistry, log));
 
         // Block-break guard + capped diagnostic (Alayna,
         // 2026-12-11: offset blocks breaking around the pad):
@@ -684,6 +717,10 @@ public class HaywirePlugin extends JavaPlugin {
         try {
             if (gameConfigFile != null) gameConfigFile.save().join();
             if (chickenConfigFile != null) chickenConfigFile.save().join();
+            if (pigConfigFile != null) pigConfigFile.save().join();
+            if (cowConfigFile != null) cowConfigFile.save().join();
+            if (sheepConfigFile != null) sheepConfigFile.save().join();
+            if (goatConfigFile != null) goatConfigFile.save().join();
             if (farmerConfigFile != null) farmerConfigFile.save().join();
         } catch (RuntimeException error) {
             logInfo("Haywire: saving config on shutdown failed: " + error);
@@ -707,7 +744,7 @@ public class HaywirePlugin extends JavaPlugin {
         return gameConfig;
     }
 
-    public ChickenConfig getChickenConfig() {
+    public AnimalConfig getChickenConfig() {
         return chickenConfig;
     }
 

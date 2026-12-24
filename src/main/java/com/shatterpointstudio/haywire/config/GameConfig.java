@@ -77,6 +77,31 @@ public final class GameConfig {
             .append(new KeyedCodec<>("LobbyReturnSpawnY", Codec.DOUBLE), (config, value) -> config.lobbyReturnSpawnY = value, config -> config.lobbyReturnSpawnY).add()
             .append(new KeyedCodec<>("LobbyReturnSpawnZ", Codec.DOUBLE), (config, value) -> config.lobbyReturnSpawnZ = value, config -> config.lobbyReturnSpawnZ).add()
             .append(new KeyedCodec<>("LobbyReturnSpawnSet", Codec.BOOLEAN), (config, value) -> config.lobbyReturnSpawnSet = value, config -> config.lobbyReturnSpawnSet).add()
+            .append(new KeyedCodec<>("LobbySelectorChickenX", Codec.DOUBLE), (config, value) -> config.selectorSpots[0].x = value, config -> config.selectorSpots[0].x).add()
+            .append(new KeyedCodec<>("LobbySelectorChickenY", Codec.DOUBLE), (config, value) -> config.selectorSpots[0].y = value, config -> config.selectorSpots[0].y).add()
+            .append(new KeyedCodec<>("LobbySelectorChickenZ", Codec.DOUBLE), (config, value) -> config.selectorSpots[0].z = value, config -> config.selectorSpots[0].z).add()
+            .append(new KeyedCodec<>("LobbySelectorChickenYaw", Codec.DOUBLE), (config, value) -> config.selectorSpots[0].yaw = value, config -> config.selectorSpots[0].yaw).add()
+            .append(new KeyedCodec<>("LobbySelectorChickenSet", Codec.BOOLEAN), (config, value) -> config.selectorSpots[0].set = value, config -> config.selectorSpots[0].set).add()
+            .append(new KeyedCodec<>("LobbySelectorPigX", Codec.DOUBLE), (config, value) -> config.selectorSpots[1].x = value, config -> config.selectorSpots[1].x).add()
+            .append(new KeyedCodec<>("LobbySelectorPigY", Codec.DOUBLE), (config, value) -> config.selectorSpots[1].y = value, config -> config.selectorSpots[1].y).add()
+            .append(new KeyedCodec<>("LobbySelectorPigZ", Codec.DOUBLE), (config, value) -> config.selectorSpots[1].z = value, config -> config.selectorSpots[1].z).add()
+            .append(new KeyedCodec<>("LobbySelectorPigYaw", Codec.DOUBLE), (config, value) -> config.selectorSpots[1].yaw = value, config -> config.selectorSpots[1].yaw).add()
+            .append(new KeyedCodec<>("LobbySelectorPigSet", Codec.BOOLEAN), (config, value) -> config.selectorSpots[1].set = value, config -> config.selectorSpots[1].set).add()
+            .append(new KeyedCodec<>("LobbySelectorCowX", Codec.DOUBLE), (config, value) -> config.selectorSpots[2].x = value, config -> config.selectorSpots[2].x).add()
+            .append(new KeyedCodec<>("LobbySelectorCowY", Codec.DOUBLE), (config, value) -> config.selectorSpots[2].y = value, config -> config.selectorSpots[2].y).add()
+            .append(new KeyedCodec<>("LobbySelectorCowZ", Codec.DOUBLE), (config, value) -> config.selectorSpots[2].z = value, config -> config.selectorSpots[2].z).add()
+            .append(new KeyedCodec<>("LobbySelectorCowYaw", Codec.DOUBLE), (config, value) -> config.selectorSpots[2].yaw = value, config -> config.selectorSpots[2].yaw).add()
+            .append(new KeyedCodec<>("LobbySelectorCowSet", Codec.BOOLEAN), (config, value) -> config.selectorSpots[2].set = value, config -> config.selectorSpots[2].set).add()
+            .append(new KeyedCodec<>("LobbySelectorSheepX", Codec.DOUBLE), (config, value) -> config.selectorSpots[3].x = value, config -> config.selectorSpots[3].x).add()
+            .append(new KeyedCodec<>("LobbySelectorSheepY", Codec.DOUBLE), (config, value) -> config.selectorSpots[3].y = value, config -> config.selectorSpots[3].y).add()
+            .append(new KeyedCodec<>("LobbySelectorSheepZ", Codec.DOUBLE), (config, value) -> config.selectorSpots[3].z = value, config -> config.selectorSpots[3].z).add()
+            .append(new KeyedCodec<>("LobbySelectorSheepYaw", Codec.DOUBLE), (config, value) -> config.selectorSpots[3].yaw = value, config -> config.selectorSpots[3].yaw).add()
+            .append(new KeyedCodec<>("LobbySelectorSheepSet", Codec.BOOLEAN), (config, value) -> config.selectorSpots[3].set = value, config -> config.selectorSpots[3].set).add()
+            .append(new KeyedCodec<>("LobbySelectorGoatX", Codec.DOUBLE), (config, value) -> config.selectorSpots[4].x = value, config -> config.selectorSpots[4].x).add()
+            .append(new KeyedCodec<>("LobbySelectorGoatY", Codec.DOUBLE), (config, value) -> config.selectorSpots[4].y = value, config -> config.selectorSpots[4].y).add()
+            .append(new KeyedCodec<>("LobbySelectorGoatZ", Codec.DOUBLE), (config, value) -> config.selectorSpots[4].z = value, config -> config.selectorSpots[4].z).add()
+            .append(new KeyedCodec<>("LobbySelectorGoatYaw", Codec.DOUBLE), (config, value) -> config.selectorSpots[4].yaw = value, config -> config.selectorSpots[4].yaw).add()
+            .append(new KeyedCodec<>("LobbySelectorGoatSet", Codec.BOOLEAN), (config, value) -> config.selectorSpots[4].set = value, config -> config.selectorSpots[4].set).add()
             .build();
     public void copyLobbyFrom(GameConfig other) {
         this.lobbyCountdownSeconds = other.lobbyCountdownSeconds;
@@ -93,8 +118,11 @@ public final class GameConfig {
         this.lobbyReturnSpawnY = other.lobbyReturnSpawnY;
         this.lobbyReturnSpawnZ = other.lobbyReturnSpawnZ;
         this.lobbyReturnSpawnSet = other.lobbyReturnSpawnSet;
+            for (int i = 0; i < selectorSpots.length; i++) {
+            selectorSpots[i].copyFrom(other.selectorSpots[i]);
+        }
     }
-    public static final BuilderCodec<GameConfig> MATCH_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
+public static final BuilderCodec<GameConfig> MATCH_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("MaxConcurrentMatches", Codec.INTEGER), (config, value) -> config.maxConcurrentMatches = value, config -> config.maxConcurrentMatches).add()
             .append(new KeyedCodec<>("TimerMinutes", Codec.INTEGER), (config, value) -> config.timerMinutes = value, config -> config.timerMinutes).add()
             .append(new KeyedCodec<>("MinAnimals", Codec.INTEGER), (config, value) -> config.minAnimals = value, config -> config.minAnimals).add()
@@ -301,6 +329,66 @@ public final class GameConfig {
             .append(new KeyedCodec<>("TemplateEndScreenFarmerYaw", Codec.DOUBLE), (config, value) -> config.templateEndScreenFarmerYaw = value, config -> config.templateEndScreenFarmerYaw).add()
             .append(new KeyedCodec<>("TemplateEndScreenFarmerPitch", Codec.DOUBLE), (config, value) -> config.templateEndScreenFarmerPitch = value, config -> config.templateEndScreenFarmerPitch).add()
             .append(new KeyedCodec<>("TemplateEndScreenFarmerSet", Codec.BOOLEAN), (config, value) -> config.templateEndScreenFarmerSet = value, config -> config.templateEndScreenFarmerSet).add()
+            .append(new KeyedCodec<>("TemplatePenPigX", Codec.DOUBLE), (config, value) -> config.animalPens[0].x = value, config -> config.animalPens[0].x).add()
+            .append(new KeyedCodec<>("TemplatePenPigY", Codec.DOUBLE), (config, value) -> config.animalPens[0].y = value, config -> config.animalPens[0].y).add()
+            .append(new KeyedCodec<>("TemplatePenPigZ", Codec.DOUBLE), (config, value) -> config.animalPens[0].z = value, config -> config.animalPens[0].z).add()
+            .append(new KeyedCodec<>("TemplatePenPigSet", Codec.BOOLEAN), (config, value) -> config.animalPens[0].set = value, config -> config.animalPens[0].set).add()
+            .append(new KeyedCodec<>("TemplatePenPigGateYawDegrees", Codec.INTEGER), (config, value) -> config.animalPens[0].gateYawDegrees = value, config -> config.animalPens[0].gateYawDegrees).add()
+            .append(new KeyedCodec<>("TemplatePenPigInteriorSide", Codec.INTEGER), (config, value) -> config.animalPens[0].interiorSide = value, config -> config.animalPens[0].interiorSide).add()
+            .append(new KeyedCodec<>("TemplatePenPigHasGateBlock", Codec.BOOLEAN), (config, value) -> config.animalPens[0].hasGateBlock = value, config -> config.animalPens[0].hasGateBlock).add()
+            .append(new KeyedCodec<>("TemplatePenPigGateDouble", Codec.BOOLEAN), (config, value) -> config.animalPens[0].gateDouble = value, config -> config.animalPens[0].gateDouble).add()
+            .append(new KeyedCodec<>("TemplatePenPigGatePanelAX", Codec.INTEGER), (config, value) -> config.animalPens[0].panelAX = value, config -> config.animalPens[0].panelAX).add()
+            .append(new KeyedCodec<>("TemplatePenPigGatePanelAY", Codec.INTEGER), (config, value) -> config.animalPens[0].panelAY = value, config -> config.animalPens[0].panelAY).add()
+            .append(new KeyedCodec<>("TemplatePenPigGatePanelAZ", Codec.INTEGER), (config, value) -> config.animalPens[0].panelAZ = value, config -> config.animalPens[0].panelAZ).add()
+            .append(new KeyedCodec<>("TemplatePenPigGatePanelBX", Codec.INTEGER), (config, value) -> config.animalPens[0].panelBX = value, config -> config.animalPens[0].panelBX).add()
+            .append(new KeyedCodec<>("TemplatePenPigGatePanelBY", Codec.INTEGER), (config, value) -> config.animalPens[0].panelBY = value, config -> config.animalPens[0].panelBY).add()
+            .append(new KeyedCodec<>("TemplatePenPigGatePanelBZ", Codec.INTEGER), (config, value) -> config.animalPens[0].panelBZ = value, config -> config.animalPens[0].panelBZ).add()
+            .append(new KeyedCodec<>("TemplatePenPigGateMirrored", Codec.BOOLEAN), (config, value) -> config.animalPens[0].gateMirrored = value, config -> config.animalPens[0].gateMirrored).add()
+            .append(new KeyedCodec<>("TemplatePenCowX", Codec.DOUBLE), (config, value) -> config.animalPens[1].x = value, config -> config.animalPens[1].x).add()
+            .append(new KeyedCodec<>("TemplatePenCowY", Codec.DOUBLE), (config, value) -> config.animalPens[1].y = value, config -> config.animalPens[1].y).add()
+            .append(new KeyedCodec<>("TemplatePenCowZ", Codec.DOUBLE), (config, value) -> config.animalPens[1].z = value, config -> config.animalPens[1].z).add()
+            .append(new KeyedCodec<>("TemplatePenCowSet", Codec.BOOLEAN), (config, value) -> config.animalPens[1].set = value, config -> config.animalPens[1].set).add()
+            .append(new KeyedCodec<>("TemplatePenCowGateYawDegrees", Codec.INTEGER), (config, value) -> config.animalPens[1].gateYawDegrees = value, config -> config.animalPens[1].gateYawDegrees).add()
+            .append(new KeyedCodec<>("TemplatePenCowInteriorSide", Codec.INTEGER), (config, value) -> config.animalPens[1].interiorSide = value, config -> config.animalPens[1].interiorSide).add()
+            .append(new KeyedCodec<>("TemplatePenCowHasGateBlock", Codec.BOOLEAN), (config, value) -> config.animalPens[1].hasGateBlock = value, config -> config.animalPens[1].hasGateBlock).add()
+            .append(new KeyedCodec<>("TemplatePenCowGateDouble", Codec.BOOLEAN), (config, value) -> config.animalPens[1].gateDouble = value, config -> config.animalPens[1].gateDouble).add()
+            .append(new KeyedCodec<>("TemplatePenCowGatePanelAX", Codec.INTEGER), (config, value) -> config.animalPens[1].panelAX = value, config -> config.animalPens[1].panelAX).add()
+            .append(new KeyedCodec<>("TemplatePenCowGatePanelAY", Codec.INTEGER), (config, value) -> config.animalPens[1].panelAY = value, config -> config.animalPens[1].panelAY).add()
+            .append(new KeyedCodec<>("TemplatePenCowGatePanelAZ", Codec.INTEGER), (config, value) -> config.animalPens[1].panelAZ = value, config -> config.animalPens[1].panelAZ).add()
+            .append(new KeyedCodec<>("TemplatePenCowGatePanelBX", Codec.INTEGER), (config, value) -> config.animalPens[1].panelBX = value, config -> config.animalPens[1].panelBX).add()
+            .append(new KeyedCodec<>("TemplatePenCowGatePanelBY", Codec.INTEGER), (config, value) -> config.animalPens[1].panelBY = value, config -> config.animalPens[1].panelBY).add()
+            .append(new KeyedCodec<>("TemplatePenCowGatePanelBZ", Codec.INTEGER), (config, value) -> config.animalPens[1].panelBZ = value, config -> config.animalPens[1].panelBZ).add()
+            .append(new KeyedCodec<>("TemplatePenCowGateMirrored", Codec.BOOLEAN), (config, value) -> config.animalPens[1].gateMirrored = value, config -> config.animalPens[1].gateMirrored).add()
+            .append(new KeyedCodec<>("TemplatePenSheepX", Codec.DOUBLE), (config, value) -> config.animalPens[2].x = value, config -> config.animalPens[2].x).add()
+            .append(new KeyedCodec<>("TemplatePenSheepY", Codec.DOUBLE), (config, value) -> config.animalPens[2].y = value, config -> config.animalPens[2].y).add()
+            .append(new KeyedCodec<>("TemplatePenSheepZ", Codec.DOUBLE), (config, value) -> config.animalPens[2].z = value, config -> config.animalPens[2].z).add()
+            .append(new KeyedCodec<>("TemplatePenSheepSet", Codec.BOOLEAN), (config, value) -> config.animalPens[2].set = value, config -> config.animalPens[2].set).add()
+            .append(new KeyedCodec<>("TemplatePenSheepGateYawDegrees", Codec.INTEGER), (config, value) -> config.animalPens[2].gateYawDegrees = value, config -> config.animalPens[2].gateYawDegrees).add()
+            .append(new KeyedCodec<>("TemplatePenSheepInteriorSide", Codec.INTEGER), (config, value) -> config.animalPens[2].interiorSide = value, config -> config.animalPens[2].interiorSide).add()
+            .append(new KeyedCodec<>("TemplatePenSheepHasGateBlock", Codec.BOOLEAN), (config, value) -> config.animalPens[2].hasGateBlock = value, config -> config.animalPens[2].hasGateBlock).add()
+            .append(new KeyedCodec<>("TemplatePenSheepGateDouble", Codec.BOOLEAN), (config, value) -> config.animalPens[2].gateDouble = value, config -> config.animalPens[2].gateDouble).add()
+            .append(new KeyedCodec<>("TemplatePenSheepGatePanelAX", Codec.INTEGER), (config, value) -> config.animalPens[2].panelAX = value, config -> config.animalPens[2].panelAX).add()
+            .append(new KeyedCodec<>("TemplatePenSheepGatePanelAY", Codec.INTEGER), (config, value) -> config.animalPens[2].panelAY = value, config -> config.animalPens[2].panelAY).add()
+            .append(new KeyedCodec<>("TemplatePenSheepGatePanelAZ", Codec.INTEGER), (config, value) -> config.animalPens[2].panelAZ = value, config -> config.animalPens[2].panelAZ).add()
+            .append(new KeyedCodec<>("TemplatePenSheepGatePanelBX", Codec.INTEGER), (config, value) -> config.animalPens[2].panelBX = value, config -> config.animalPens[2].panelBX).add()
+            .append(new KeyedCodec<>("TemplatePenSheepGatePanelBY", Codec.INTEGER), (config, value) -> config.animalPens[2].panelBY = value, config -> config.animalPens[2].panelBY).add()
+            .append(new KeyedCodec<>("TemplatePenSheepGatePanelBZ", Codec.INTEGER), (config, value) -> config.animalPens[2].panelBZ = value, config -> config.animalPens[2].panelBZ).add()
+            .append(new KeyedCodec<>("TemplatePenSheepGateMirrored", Codec.BOOLEAN), (config, value) -> config.animalPens[2].gateMirrored = value, config -> config.animalPens[2].gateMirrored).add()
+            .append(new KeyedCodec<>("TemplatePenGoatX", Codec.DOUBLE), (config, value) -> config.animalPens[3].x = value, config -> config.animalPens[3].x).add()
+            .append(new KeyedCodec<>("TemplatePenGoatY", Codec.DOUBLE), (config, value) -> config.animalPens[3].y = value, config -> config.animalPens[3].y).add()
+            .append(new KeyedCodec<>("TemplatePenGoatZ", Codec.DOUBLE), (config, value) -> config.animalPens[3].z = value, config -> config.animalPens[3].z).add()
+            .append(new KeyedCodec<>("TemplatePenGoatSet", Codec.BOOLEAN), (config, value) -> config.animalPens[3].set = value, config -> config.animalPens[3].set).add()
+            .append(new KeyedCodec<>("TemplatePenGoatGateYawDegrees", Codec.INTEGER), (config, value) -> config.animalPens[3].gateYawDegrees = value, config -> config.animalPens[3].gateYawDegrees).add()
+            .append(new KeyedCodec<>("TemplatePenGoatInteriorSide", Codec.INTEGER), (config, value) -> config.animalPens[3].interiorSide = value, config -> config.animalPens[3].interiorSide).add()
+            .append(new KeyedCodec<>("TemplatePenGoatHasGateBlock", Codec.BOOLEAN), (config, value) -> config.animalPens[3].hasGateBlock = value, config -> config.animalPens[3].hasGateBlock).add()
+            .append(new KeyedCodec<>("TemplatePenGoatGateDouble", Codec.BOOLEAN), (config, value) -> config.animalPens[3].gateDouble = value, config -> config.animalPens[3].gateDouble).add()
+            .append(new KeyedCodec<>("TemplatePenGoatGatePanelAX", Codec.INTEGER), (config, value) -> config.animalPens[3].panelAX = value, config -> config.animalPens[3].panelAX).add()
+            .append(new KeyedCodec<>("TemplatePenGoatGatePanelAY", Codec.INTEGER), (config, value) -> config.animalPens[3].panelAY = value, config -> config.animalPens[3].panelAY).add()
+            .append(new KeyedCodec<>("TemplatePenGoatGatePanelAZ", Codec.INTEGER), (config, value) -> config.animalPens[3].panelAZ = value, config -> config.animalPens[3].panelAZ).add()
+            .append(new KeyedCodec<>("TemplatePenGoatGatePanelBX", Codec.INTEGER), (config, value) -> config.animalPens[3].panelBX = value, config -> config.animalPens[3].panelBX).add()
+            .append(new KeyedCodec<>("TemplatePenGoatGatePanelBY", Codec.INTEGER), (config, value) -> config.animalPens[3].panelBY = value, config -> config.animalPens[3].panelBY).add()
+            .append(new KeyedCodec<>("TemplatePenGoatGatePanelBZ", Codec.INTEGER), (config, value) -> config.animalPens[3].panelBZ = value, config -> config.animalPens[3].panelBZ).add()
+            .append(new KeyedCodec<>("TemplatePenGoatGateMirrored", Codec.BOOLEAN), (config, value) -> config.animalPens[3].gateMirrored = value, config -> config.animalPens[3].gateMirrored).add()
             .build();
     public void copyInstanceFrom(GameConfig other) {
         this.farmTemplateName = other.farmTemplateName;
@@ -397,8 +485,11 @@ public final class GameConfig {
         this.templateEndScreenFarmerYaw = other.templateEndScreenFarmerYaw;
         this.templateEndScreenFarmerPitch = other.templateEndScreenFarmerPitch;
         this.templateEndScreenFarmerSet = other.templateEndScreenFarmerSet;
+            for (int i = 0; i < animalPens.length; i++) {
+            animalPens[i].copyFrom(other.animalPens[i]);
+        }
     }
-    public static final BuilderCodec<GameConfig> TESTING_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
+public static final BuilderCodec<GameConfig> TESTING_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("DummyModelAsset", Codec.STRING), (config, value) -> config.dummyModelAsset = value, config -> config.dummyModelAsset).add()
             .append(new KeyedCodec<>("DummyAnimalModelAsset", Codec.STRING), (config, value) -> config.dummyAnimalModelAsset = value, config -> config.dummyAnimalModelAsset).add()
             .append(new KeyedCodec<>("DummyFarmerModelAsset", Codec.STRING), (config, value) -> config.dummyFarmerModelAsset = value, config -> config.dummyFarmerModelAsset).add()
@@ -869,6 +960,135 @@ public final class GameConfig {
     public int templatePenGatePanelBZ = 0;
     public boolean templatePenGateMirrored = false;
 
+    // PER-TYPE PENS (2026-12-24): the fields above are the
+    // CHICKEN coop exactly as before — an existing farm template
+    // migrates by simply becoming the chicken pen, nothing to
+    // re-place. Pig/cow/sheep/goat pens live in animalPens
+    // (registry order minus chicken) with the same shape, saved
+    // in instance.json as TemplatePenPig*, TemplatePenCow*, ...
+    // penLayout(typeId) reads any pen uniformly; setPenLayout
+    // writes it back to the right place.
+    public static final class PenLayout {
+        public double x = 0.0, y = 0.0, z = 0.0;
+        public boolean set = false;
+        public int gateYawDegrees = -1;
+        public int interiorSide = 0;
+        public boolean hasGateBlock = false;
+        public boolean gateDouble = false;
+        public int panelAX = 0, panelAY = 0, panelAZ = 0;
+        public int panelBX = 0, panelBY = 0, panelBZ = 0;
+        public boolean gateMirrored = false;
+        public PenLayout copy() { PenLayout c = new PenLayout(); c.copyFrom(this); return c; }
+        public void copyFrom(PenLayout o) {
+            x=o.x; y=o.y; z=o.z; set=o.set; gateYawDegrees=o.gateYawDegrees;
+            interiorSide=o.interiorSide; hasGateBlock=o.hasGateBlock;
+            gateDouble=o.gateDouble; panelAX=o.panelAX; panelAY=o.panelAY;
+            panelAZ=o.panelAZ; panelBX=o.panelBX; panelBY=o.panelBY;
+            panelBZ=o.panelBZ; gateMirrored=o.gateMirrored;
+        }
+        public boolean isSet() {
+            return set || (hasGateBlock && (x != 0.0 || y != 0.0 || z != 0.0));
+        }
+    }
+    // Pig, cow, sheep, goat pens (chicken = legacy fields above).
+    public final PenLayout[] animalPens = {
+            new PenLayout(), new PenLayout(), new PenLayout(), new PenLayout()};
+
+    // LOBBY SELECTOR SPOTS (2026-12-24): where each animal's
+    // selector NPC stands in the lobby, registry order
+    // (chicken, pig, cow, sheep, goat), saved in lobby.json as
+    // LobbySelector<Animal>*. Set in game with
+    // /haywire animal set --animal=pig (standing on the spot).
+    public static final class SelectorSpot {
+        public double x = 0.0, y = 0.0, z = 0.0, yaw = 0.0;
+        public boolean set = false;
+        public SelectorSpot copy() { SelectorSpot c = new SelectorSpot(); c.copyFrom(this); return c; }
+        public void copyFrom(SelectorSpot o) { x=o.x; y=o.y; z=o.z; yaw=o.yaw; set=o.set; }
+    }
+    public final SelectorSpot[] selectorSpots = {
+            new SelectorSpot(), new SelectorSpot(), new SelectorSpot(),
+            new SelectorSpot(), new SelectorSpot()};
+
+    // Registry index of an animal type id, or -1. Kept as plain
+    // strings here so config never imports the game package.
+    public static int animalIndex(String typeId) {
+        if (typeId == null) return -1;
+        return switch (typeId.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "chicken" -> 0;
+            case "pig" -> 1;
+            case "cow" -> 2;
+            case "sheep" -> 3;
+            case "goat" -> 4;
+            default -> -1;
+        };
+    }
+    public static final String[] ANIMAL_IDS = {"chicken", "pig", "cow", "sheep", "goat"};
+    public static final String[] ANIMAL_DISPLAY = {"Chicken", "Pig", "Cow", "Sheep", "Goat"};
+
+    // One pen's layout as a copy (chicken reads the legacy coop
+    // fields). Unknown type = chicken layout.
+    public PenLayout penLayout(String typeId) {
+        int index = animalIndex(typeId);
+        if (index <= 0) {
+            PenLayout layout = new PenLayout();
+            layout.x = templatePenX; layout.y = templatePenY; layout.z = templatePenZ;
+            layout.set = templatePenSet;
+            layout.gateYawDegrees = templatePenGateYawDegrees;
+            layout.interiorSide = templatePenInteriorSide;
+            layout.hasGateBlock = templatePenHasGateBlock;
+            layout.gateDouble = templatePenGateDouble;
+            layout.panelAX = templatePenGatePanelAX;
+            layout.panelAY = templatePenGatePanelAY;
+            layout.panelAZ = templatePenGatePanelAZ;
+            layout.panelBX = templatePenGatePanelBX;
+            layout.panelBY = templatePenGatePanelBY;
+            layout.panelBZ = templatePenGatePanelBZ;
+            layout.gateMirrored = templatePenGateMirrored;
+            return layout;
+        }
+        return animalPens[index - 1].copy();
+    }
+
+    // Write a pen layout back (chicken writes the legacy fields).
+    public void setPenLayout(String typeId, PenLayout layout) {
+        int index = animalIndex(typeId);
+        if (index <= 0) {
+            templatePenX = layout.x; templatePenY = layout.y; templatePenZ = layout.z;
+            templatePenSet = layout.set;
+            templatePenGateYawDegrees = layout.gateYawDegrees;
+            templatePenInteriorSide = layout.interiorSide;
+            templatePenHasGateBlock = layout.hasGateBlock;
+            templatePenGateDouble = layout.gateDouble;
+            templatePenGatePanelAX = layout.panelAX;
+            templatePenGatePanelAY = layout.panelAY;
+            templatePenGatePanelAZ = layout.panelAZ;
+            templatePenGatePanelBX = layout.panelBX;
+            templatePenGatePanelBY = layout.panelBY;
+            templatePenGatePanelBZ = layout.panelBZ;
+            templatePenGateMirrored = layout.gateMirrored;
+            return;
+        }
+        animalPens[index - 1].copyFrom(layout);
+    }
+
+    public boolean isPenSet(String typeId) {
+        return penLayout(typeId).isSet();
+    }
+
+    // Selector spot for a type (copy), or null when unset/unknown.
+    public SelectorSpot selectorSpot(String typeId) {
+        int index = animalIndex(typeId);
+        if (index < 0 || !selectorSpots[index].set) return null;
+        return selectorSpots[index].copy();
+    }
+
+    public void setSelectorSpot(String typeId, double x, double y, double z, double yaw) {
+        int index = animalIndex(typeId);
+        if (index < 0) return;
+        SelectorSpot spot = selectorSpots[index];
+        spot.x = x; spot.y = y; spot.z = z; spot.yaw = yaw; spot.set = true;
+    }
+
     // Exit gates in the farm template: TWO gates, each made
     // of two large Lost Civilization doors (each door two
     // blocks wide), mirrored opposite directions like the
@@ -1230,10 +1450,16 @@ public final class GameConfig {
     // Callers must check for null — a null means "do not pen",
     // never "pen at 0, 0, 0".
     public Vector3d penPosition() {
-        if (!isPenSet()) {
+        return penPosition("chicken");
+    }
+
+    // Where one animal type's pen gate centre is, or null unset.
+    public Vector3d penPosition(String typeId) {
+        PenLayout layout = penLayout(typeId);
+        if (!layout.isSet()) {
             return null;
         }
-        return new Vector3d(templatePenX, templatePenY, templatePenZ);
+        return new Vector3d(layout.x, layout.y, layout.z);
     }
 
     // How far from the coop's centre a player counts as "at the
@@ -1301,16 +1527,22 @@ public final class GameConfig {
     // for a double gate, the single placed cell for a legacy
     // gate, empty when no gate block is placed.
     public java.util.List<int[]> penGatePanelCells() {
-        if (!templatePenHasGateBlock) {
+        return penGatePanelCells("chicken");
+    }
+
+    public java.util.List<int[]> penGatePanelCells(String typeId) {
+        PenLayout layout = penLayout(typeId);
+        if (!layout.hasGateBlock) {
             return java.util.List.of();
         }
-        if (templatePenGateDouble) {
+        if (layout.gateDouble) {
             return java.util.List.of(
-                    new int[]{templatePenGatePanelAX, templatePenGatePanelAY, templatePenGatePanelAZ},
-                    new int[]{templatePenGatePanelBX, templatePenGatePanelBY, templatePenGatePanelBZ});
+                    new int[]{layout.panelAX, layout.panelAY, layout.panelAZ},
+                    new int[]{layout.panelBX, layout.panelBY, layout.panelBZ});
         }
         return java.util.List.of(new int[]{
-                (int) Math.floor(templatePenX), (int) Math.floor(templatePenY), (int) Math.floor(templatePenZ)});
+                (int) Math.floor(layout.x), (int) Math.floor(layout.y),
+                (int) Math.floor(layout.z)});
     }
 
     // Offset from panel A to panel B: one block to the
@@ -1357,7 +1589,13 @@ public final class GameConfig {
     // gate was placed (yaw + side captured). Without it, penned
     // animals go to the coop point itself, as before.
     public boolean hasPenGateDirection() {
-        return isPenSet() && templatePenHasGateBlock && templatePenGateYawDegrees >= 0 && templatePenInteriorSide != 0;
+        return hasPenGateDirection("chicken");
+    }
+
+    public boolean hasPenGateDirection(String typeId) {
+        PenLayout layout = penLayout(typeId);
+        return layout.isSet() && layout.hasGateBlock
+                && layout.gateYawDegrees >= 0 && layout.interiorSide != 0;
     }
 
     // Unit vector pointing from the gate INTO the coop, or
@@ -1369,12 +1607,17 @@ public final class GameConfig {
     // multiple of 90 degrees, so this is axis-aligned; snap
     // the tiny floating-point leftovers to exact 0 / ±1.
     public Vector3d penInteriorDirection() {
-        if (!hasPenGateDirection()) {
+        return penInteriorDirection("chicken");
+    }
+
+    public Vector3d penInteriorDirection(String typeId) {
+        if (!hasPenGateDirection(typeId)) {
             return null;
         }
-        double yawRadians = Math.toRadians(templatePenGateYawDegrees);
-        double x = Math.sin(yawRadians) * templatePenInteriorSide;
-        double z = Math.cos(yawRadians) * templatePenInteriorSide;
+        PenLayout layout = penLayout(typeId);
+        double yawRadians = Math.toRadians(layout.gateYawDegrees);
+        double x = Math.sin(yawRadians) * layout.interiorSide;
+        double z = Math.cos(yawRadians) * layout.interiorSide;
         return new Vector3d(Math.round(x), 0.0, Math.round(z));
     }
 
@@ -1385,7 +1628,11 @@ public final class GameConfig {
     // seam. Without a known gate direction this is just the
     // coop point (the old behaviour). Null when unset.
     public Vector3d penInteriorPosition(int spreadIndex) {
-        return penInteriorPosition(spreadIndex, null);
+        return penInteriorPosition("chicken", spreadIndex, null);
+    }
+
+    public Vector3d penInteriorPosition(String typeId, int spreadIndex) {
+        return penInteriorPosition(typeId, spreadIndex, null);
     }
 
     // Interior point, with an approach position (where the
@@ -1398,11 +1645,16 @@ public final class GameConfig {
     // falling directly on the other side, clear of the
     // gate panel but not deep into the pen.
     public Vector3d penInteriorPosition(int spreadIndex, Vector3d approachPosition) {
-        Vector3d gate = penPosition();
+        return penInteriorPosition("chicken", spreadIndex, approachPosition);
+    }
+
+    public Vector3d penInteriorPosition(String typeId, int spreadIndex,
+                                        Vector3d approachPosition) {
+        Vector3d gate = penPosition(typeId);
         if (gate == null) {
             return null;
         }
-        Vector3d direction = penInteriorDirection();
+        Vector3d direction = penInteriorDirection(typeId);
         if (direction == null && approachPosition != null) {
             double dx = gate.x() - approachPosition.x();
             double dz = gate.z() - approachPosition.z();
@@ -1436,8 +1688,12 @@ public final class GameConfig {
     // and wandering never pulls the chicken back into the
     // double-gate seam. Null without a known gate.
     public Vector3d penWanderPosition(int spreadIndex) {
-        Vector3d gate = penPosition();
-        Vector3d direction = penInteriorDirection();
+        return penWanderPosition("chicken", spreadIndex);
+    }
+
+    public Vector3d penWanderPosition(String typeId, int spreadIndex) {
+        Vector3d gate = penPosition(typeId);
+        Vector3d direction = penInteriorDirection(typeId);
         if (gate == null || direction == null) {
             return null;
         }
@@ -1455,8 +1711,12 @@ public final class GameConfig {
     // A point OUTSIDE the pen, in front of the gate — where a
     // rescued dummy chicken runs to. Null without a gate.
     public Vector3d penExteriorPosition(double distance) {
-        Vector3d gate = penPosition();
-        Vector3d direction = penInteriorDirection();
+        return penExteriorPosition("chicken", distance);
+    }
+
+    public Vector3d penExteriorPosition(String typeId, double distance) {
+        Vector3d gate = penPosition(typeId);
+        Vector3d direction = penInteriorDirection(typeId);
         if (gate == null || direction == null) {
             return null;
         }
@@ -1470,8 +1730,12 @@ public final class GameConfig {
     // positive = inside the pen, negative = outside, 0 = in
     // the gate itself. NaN when the direction is unknown.
     public double signedPenDistance(Vector3d position) {
-        Vector3d gate = penPosition();
-        Vector3d direction = penInteriorDirection();
+        return signedPenDistance("chicken", position);
+    }
+
+    public double signedPenDistance(String typeId, Vector3d position) {
+        Vector3d gate = penPosition(typeId);
+        Vector3d direction = penInteriorDirection(typeId);
         if (gate == null || direction == null || position == null) {
             return Double.NaN;
         }
@@ -1562,7 +1826,17 @@ public final class GameConfig {
             missing.add(stations + " task stations (only " + definedTemplateTaskStationCount()
                     + " set — place signs with /haywiretask sign in template editor)");
         }
-        if (!isPenSet()) missing.add("coop pen gate (/haywirepen gate in template editor)");
+        // All five pens required (2026-12-24): each animal pens
+        // only in its own pen, so a missing pen would strand that
+        // animal unpennable. The old coop counts as the chicken
+        // pen — only the new four need placing.
+        for (int i = 0; i < ANIMAL_IDS.length; i++) {
+            if (!isPenSet(ANIMAL_IDS[i])) {
+                missing.add(ANIMAL_DISPLAY[i].toLowerCase() + " pen gate (/haywire pen gate --animal="
+                        + ANIMAL_IDS[i] + " in template editor"
+                        + (i == 0 ? "; your existing coop is the chicken pen" : "") + ")");
+            }
+        }
         if (definedExitGateCount() < 2) missing.add("2 exit gates (only " + definedExitGateCount() + " set — place both with /haywireexit gate in template editor)");
         if (!lobbyReturnSpawnSet) missing.add("lobby return point (/haywirelobby set in lobby, not on a pad)");
         return String.join("; ", missing);
@@ -1592,6 +1866,19 @@ public final class GameConfig {
         endScreenFov = endScreenFov <= 0.0 ? 0.0 : clampRange(endScreenFov, 30.0, 120.0);
         if (!templatePenSet && templatePenHasGateBlock && (templatePenX != 0.0 || templatePenY != 0.0 || templatePenZ != 0.0)) {
             templatePenSet = true;
+        }
+        for (PenLayout layout : animalPens) {
+            if (!layout.set && layout.hasGateBlock
+                    && (layout.x != 0.0 || layout.y != 0.0 || layout.z != 0.0)) {
+                layout.set = true;
+            }
+            if (layout.gateYawDegrees < -1 || layout.gateYawDegrees > 270
+                    || (layout.gateYawDegrees >= 0 && layout.gateYawDegrees % 90 != 0)) {
+                layout.gateYawDegrees = -1;
+            }
+            if (layout.interiorSide < -1 || layout.interiorSide > 1) {
+                layout.interiorSide = 0;
+            }
         }
         if (maxConcurrentMatches < 1) {
             maxConcurrentMatches = 1;

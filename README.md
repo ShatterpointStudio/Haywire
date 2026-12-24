@@ -10,6 +10,8 @@ This repository is the plugin that makes that game happen. It is a Hytale server
 
 ## Status: V1 task stations + damage meter, countdown chat + skip-time
 
+**All five animals (2026-12-24, awaiting live retest):** chicken, pig, cow, sheep and goat are playable (no abilities yet) — lobby selector NPCs to pick your animal (no pick = Chicken, same picks allowed), a pen gate per animal (existing coop = chicken pen; farmer pens only in the correct pen, rescue frees one pen at a time), per-animal config files (`animals/<animal>.yml` / `<animal>.json`: speed, scale for NPC bodies, carry height/weight, grab box, struggle hits), and random-mix dummy animals. Setup + retest: `docs/TESTING.md` "all five animals".
+
 The scaffold is in, and it builds and loads (verified on Alayna's
 machine: `mvn package` works and the plugin loads on her local test
 server). This commit adds the lobby and game state on top of it:

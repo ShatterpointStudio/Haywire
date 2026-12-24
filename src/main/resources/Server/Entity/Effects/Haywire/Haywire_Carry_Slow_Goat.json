@@ -1,0 +1,9 @@
+{
+  "$Comment": "Worn by the farmer while carrying a goat: its weight. Same pattern as Haywire_Carry_Slow (chicken, 0.75); multiplier 0.72 matches goat.json CarrySpeedMultiplier - keep in step.",
+  "ApplicationEffects": {
+    "HorizontalSpeedMultiplier": 0.72
+  },
+  "Infinite": true,
+  "OverlapBehavior": "Ignore",
+  "RemovalBehavior": "Complete"
+}

@@ -5,6 +5,7 @@ import com.hypixel.hytale.server.core.command.system.arguments.system.DefaultArg
 import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
 import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.command.system.basecommands.CommandBase;
+import com.shatterpointstudio.haywire.game.AnimalType;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
 import com.shatterpointstudio.haywire.game.RolePreference;
@@ -108,6 +109,9 @@ public class HaywireDummyCommand extends CommandBase {
             withRequiredArg("action", "add, remove, clear, or list", ArgTypes.STRING);
     private final DefaultArg<String> roleArg =
             withDefaultArg("role", "animal or farmer (for add / remove)", ArgTypes.STRING, "animal", "animal");
+    private final DefaultArg<String> animalArg =
+            withDefaultArg("animal", "animal type for dummy animals (default: random mix)",
+                    ArgTypes.STRING, "", "");
     private final DefaultArg<Integer> countArg =
             withDefaultArg("count", "how many dummies (for add / remove)", ArgTypes.INTEGER, 1, "1");
 
@@ -176,7 +180,8 @@ public class HaywireDummyCommand extends CommandBase {
 
     private void sendUsage(CommandContext context) {
         CommandReplies.reply(context, "Haywire test dummies — usage:");
-        CommandReplies.reply(context, "  " + displayPrefix + " add --role=animal --count=3  — add dummy animals");
+        CommandReplies.reply(context, "  " + displayPrefix + " add --role=animal --count=3  — add dummy animals (random mix of chicken/pig/cow/sheep/goat)");
+        CommandReplies.reply(context, "  " + displayPrefix + " add --role=animal --count=2 --animal=pig  — add dummy pigs specifically");
         CommandReplies.reply(context, "  " + displayPrefix + " add --role=farmer --count=1  — add dummy farmers");
         CommandReplies.reply(context, "  " + displayPrefix + " remove --role=animal --count=1  — remove dummy animals");
         CommandReplies.reply(context, "  " + displayPrefix + " clear  — remove all dummies");
@@ -221,21 +226,40 @@ public class HaywireDummyCommand extends CommandBase {
             CommandReplies.reply(context, "Haywire: role must be 'animal' or 'farmer'.");
             return;
         }
+        String rawAnimal = context.get(animalArg);
+        AnimalType animalType = rawAnimal == null || rawAnimal.isBlank()
+                ? null : AnimalType.byId(rawAnimal);
+        if (rawAnimal != null && !rawAnimal.isBlank() && animalType == null) {
+            CommandReplies.reply(context, "Haywire: unknown animal '" + rawAnimal
+                    + "' — use --animal=<" + AnimalType.idList() + ">.");
+            return;
+        }
         int count = clampCount(context.get(countArg));
         LobbyManager lobby = game.getLobby();
         int added = 0;
+        java.util.List<String> addedTypes = new java.util.ArrayList<>();
         for (int i = 0; i < count; i++) {
-            String dummyId = lobby.addDummy(preference);
+            String dummyId = lobby.addDummy(preference,
+                    animalType == null ? null : animalType.id());
             if (dummyId == null) {
                 break;
             }
             added++;
+            String dummyType = null;
+            for (LobbyManager.LobbyEntry entry : lobby.queuedEntries()) {
+                if (entry.playerId().equals(dummyId)) {
+                    dummyType = entry.animalTypeId();
+                }
+            }
+            if (dummyType != null) {
+                addedTypes.add(dummyType);
+            }
             // Give the dummy a visible body at its pad, if bodies
             // are enabled (DummyModelAsset in config.json). If the
             // spawner is missing or bodies are off, this is a no-op
             // and the dummy is still queued exactly as before.
             if (dummySpawner != null) {
-                dummySpawner.spawnDummy(dummyId, preference);
+                dummySpawner.spawnDummy(dummyId, preference, dummyType);
             }
         }
         if (added == 0) {
@@ -243,7 +267,8 @@ public class HaywireDummyCommand extends CommandBase {
             return;
         }
         CommandReplies.reply(context, "Haywire: added " + added + " test dummy "
-                + (preference == RolePreference.FARMER ? "farmer(s)" : "animal(s)")
+                + (preference == RolePreference.FARMER ? "farmer(s)"
+                        : "animal(s) " + addedTypes)
                 + " to the lobby (" + lobby.queuedCount() + " queued).");
         if (lobby.isCountdownRunning()) {
             CommandReplies.reply(context, "Haywire: countdown is running — " + lobby.countdownSecondsRemaining() + " seconds left.");
@@ -308,6 +333,9 @@ public class HaywireDummyCommand extends CommandBase {
         } else {
             for (LobbyManager.LobbyEntry entry : entries) {
                 CommandReplies.reply(context, "  - " + entry.playerId() + " (" + entry.preference()
+                        + (entry.animalTypeId() != null
+                                ? ", " + AnimalType.byIdOrDefault(entry.animalTypeId()).displayName()
+                                : "")
                         + (entry.isDummy() ? ", TEST DUMMY" : ", real player") + ")");
             }
         }

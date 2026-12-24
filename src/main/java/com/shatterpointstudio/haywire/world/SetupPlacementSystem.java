@@ -20,6 +20,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.shatterpointstudio.haywire.config.GameConfig;
+import com.shatterpointstudio.haywire.game.AnimalType;
 import com.shatterpointstudio.haywire.game.TaskManager;
 import org.joml.Vector3i;
 
@@ -82,7 +83,8 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                 return;
             }
             String itemId = item.getItemId();
-            boolean penGate = SetupItems.isPenGate(itemId);
+            AnimalType penAnimal = SetupItems.penGateAnimalType(itemId);
+            boolean penGate = penAnimal != null;
             boolean taskSign = SetupItems.isTaskSign(itemId);
             boolean exitGate = SetupItems.isExitGate(itemId);
             if (!penGate && !taskSign && !exitGate) {
@@ -142,7 +144,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                         : new int[]{1, 0};
                 int panelBX = target.x() + right[0];
                 int panelBZ = target.z() + right[1];
-                if (!secondPanelCellFree(world, panelBX, target.y(), panelBZ, SetupItems.PEN_GATE_ITEM)) {
+                if (!secondPanelCellFree(world, panelBX, target.y(), panelBZ, itemId)) {
                     event.setCancelled(true);
                     tell(player, "Haywire: the pen gate is a DOUBLE gate now — it needs two "
                             + "blocks of clear fence line. The block to your right (as you face "
@@ -153,60 +155,43 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
                 }
                 double centreX = (target.x() + panelBX) / 2.0 + 0.5;
                 double centreZ = (target.z() + panelBZ) / 2.0 + 0.5;
-                if (template) {
-                    config.templatePenGateDouble = true;
-                    config.templatePenGateMirrored = true;
-                    config.templatePenGatePanelAX = target.x();
-                    config.templatePenGatePanelAY = target.y();
-                    config.templatePenGatePanelAZ = target.z();
-                    config.templatePenGatePanelBX = panelBX;
-                    config.templatePenGatePanelBY = target.y();
-                    config.templatePenGatePanelBZ = panelBZ;
-                    config.templatePenX = centreX;
-                    config.templatePenY = y;
-                    config.templatePenZ = centreZ;
-                    config.templatePenSet = true;
-                    config.templatePenHasGateBlock = true;
-                    config.templatePenGateYawDegrees = yawDegrees;
-                    config.templatePenInteriorSide = interiorSide;
-                } else {
-                    config.templatePenGateDouble = true;
-                    config.templatePenGateMirrored = true;
-                    config.templatePenGatePanelAX = target.x();
-                    config.templatePenGatePanelAY = target.y();
-                    config.templatePenGatePanelAZ = target.z();
-                    config.templatePenGatePanelBX = panelBX;
-                    config.templatePenGatePanelBY = target.y();
-                    config.templatePenGatePanelBZ = panelBZ;
-                    // Coop point = centre between the panels.
-                    config.templatePenX = centreX;
-                    config.templatePenY = y;
-                    config.templatePenZ = centreZ;
-                    config.templatePenSet = true;
-                    config.templatePenHasGateBlock = true;
-                    // Interior = side OPPOSITE where the placer
-                    // stood (place from outside). /haywirepen
-                    // flip swaps it if that was wrong.
-                    config.templatePenGateYawDegrees = yawDegrees;
-                    config.templatePenInteriorSide = interiorSide;
-                }
-                placeSecondPanel(world, panelBX, target.y(), panelBZ, event.getRotation(), yawDegrees, SetupItems.PEN_GATE_ITEM);
+                // Write THIS animal's pen layout (chicken writes
+                // the legacy coop fields — existing coop gates
+                // re-place exactly as before).
+                GameConfig.PenLayout penLayout = new GameConfig.PenLayout();
+                penLayout.gateDouble = true;
+                penLayout.gateMirrored = true;
+                penLayout.panelAX = target.x();
+                penLayout.panelAY = target.y();
+                penLayout.panelAZ = target.z();
+                penLayout.panelBX = panelBX;
+                penLayout.panelBY = target.y();
+                penLayout.panelBZ = panelBZ;
+                penLayout.x = centreX;
+                penLayout.y = y;
+                penLayout.z = centreZ;
+                penLayout.set = true;
+                penLayout.hasGateBlock = true;
+                penLayout.gateYawDegrees = yawDegrees;
+                penLayout.interiorSide = interiorSide;
+                config.setPenLayout(penAnimal.id(), penLayout);
+                placeSecondPanel(world, panelBX, target.y(), panelBZ, event.getRotation(), yawDegrees, itemId);
                 gameConfigFile.save().whenComplete((ignored, error) -> {
                     if (error != null) {
                         log.accept("Haywire: saving placed setup piece failed: " + error);
                     }
                 });
-                tell(player, "Haywire: DOUBLE pen gate placed in the "
+                tell(player, "Haywire: DOUBLE " + penAnimal.displayName().toLowerCase() + " pen gate placed in the "
                         + "FARM" + " layout — panels at ("
                         + target.x() + ", " + target.y() + ", " + target.z() + ") and ("
                         + panelBX + ", " + target.y() + ", " + panelBZ + "), coop centre ("
                         + centreX + ", " + y + ", " + centreZ + ") saved. "
                         + "Panel B is mirrored (faces the opposite way, like a vanilla double gate), "
                         + "so both panels swing outwards together on rescue, leaving the wide centre "
-                        + "pathway, and shut when a chicken is penned. "
+                        + "pathway, and shut when a " + penAnimal.displayName().toLowerCase() + " is penned. Only " + penAnimal.displayName().toLowerCase() + "s pen here. "
                         + "The coop interior is behind the gate from where you stood; "
-                        + "if that is the wrong side, run /haywirepen flip.");
-                log.accept("Haywire: double pen gate placed (" + "FARM"
+                        + "if that is the wrong side, run /haywire pen flip --animal=" + penAnimal.id() + ".");
+                log.accept("Haywire: double " + penAnimal.id() + " pen gate placed (" + "FARM"
                         + " layout) by " + (player == null ? "?" : player.getUsername())
                         + " — panels (" + target.x() + "," + target.y() + "," + target.z()
                         + ") + (" + panelBX + "," + target.y() + "," + panelBZ

@@ -11,10 +11,46 @@ file is easy to understand. There are two sets:
 | `camera.json` | `src/main/resources/camera.yml` | Lobby return camera view |
 | `instance.json` | `src/main/resources/instance.yml` | Farm template name, arrival, farm layout (spawns/stations/coop/exit gates/end screen shots) |
 | `testing.json` | `src/main/resources/testing.yml` | Test dummy bodies |
-| `chicken.json` | `src/main/resources/animals/chicken.yml` | Chicken speed |
+| `chicken.json` | `src/main/resources/animals/chicken.yml` | Chicken numbers (below) |
+| `pig.json` | `src/main/resources/animals/pig.yml` | Pig numbers |
+| `cow.json` | `src/main/resources/animals/cow.yml` | Cow numbers |
+| `sheep.json` | `src/main/resources/animals/sheep.yml` | Sheep numbers |
+| `goat.json` | `src/main/resources/animals/goat.yml` | Goat numbers |
 | `farmer.json` | `src/main/resources/farmer.yml` | Farmer speed/carry numbers |
 
 `src/main/resources/config.yml` is now just an index pointing here.
+
+## Animals (2026-12-24)
+
+Five playable animals — chicken, pig, cow, sheep, goat — each
+with its own live JSON + commented master above. Keys per
+animal: `Speed`, `Scale` (NPC dummy/selector bodies only;
+morphed players keep the vanilla model's size — the morph
+effect has no scale setting), `CarryHeight`,
+`CarryForwardDistance`, `CarrySpeedMultiplier` (how much
+carrying this animal slows the farmer — its weight),
+`GrabHalfWidth`, `GrabHalfHeight`, `GrabCentreHeight` (the
+box the farmer must point at to grab it), and
+`StruggleHitsToBreakFree`. Defaults: chicken fast/small
+(live-proven numbers), cow slow/big/heavy but breaks free
+in 3 hits, pig/sheep/goat in the middle. An existing
+`chicken.json` with only `Speed` keeps its saved speed and
+picks up the new keys at chicken defaults.
+
+Two numbers also live in asset files and must be kept in
+step by hand: `Speed` is baked into the morph effect
+(`Haywire_<Animal>.json`, chicken has none — 1.0 is normal)
+and `CarrySpeedMultiplier` into the carry-slow effect
+(`Haywire_Carry_Slow[_<Animal>].json`), both under
+`Server/Entity/Effects/Haywire/` in the jar.
+
+Lobby selector spots live in `lobby.json`
+(`LobbySelector<Animal>*`, set with
+`/haywire animal set --animal=<type>` in the Lobby).
+Per-animal pen gates live in `instance.json`
+(`TemplatePen<Animal>*`; the chicken coop keeps its original
+`TemplatePen*` keys). All five pens are required before a
+match starts. No animal pick in the lobby = Chicken.
 
 ## Changing a number
 

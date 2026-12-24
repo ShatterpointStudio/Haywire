@@ -3,6 +3,7 @@ package com.shatterpointstudio.haywire.game;
 import com.shatterpointstudio.haywire.config.GameConfig;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -147,11 +148,27 @@ public class LobbyManager {
         private final String playerId;
         private final RolePreference preference;
         private final boolean dummy;
+        // Preferred/assigned animal type id ("pig"), or null.
+        // Real players: their selector pick (null = no pick =
+        // chicken at assignment). Dummy animals: the type rolled
+        // when the dummy was added, so its lobby body already
+        // looks like the animal it will be in the match.
+        private final String animalTypeId;
 
         public LobbyEntry(String playerId, RolePreference preference, boolean dummy) {
+            this(playerId, preference, dummy, null);
+        }
+
+        public LobbyEntry(String playerId, RolePreference preference, boolean dummy,
+                          String animalTypeId) {
             this.playerId = playerId;
             this.preference = preference;
             this.dummy = dummy;
+            this.animalTypeId = animalTypeId;
+        }
+
+        public String animalTypeId() {
+            return animalTypeId;
         }
 
         public String playerId() {
@@ -178,14 +195,31 @@ public class LobbyManager {
         // this to mark the match as a test match (see there).
         private final boolean testMatch;
         private final List<String> dummyIds;
+        // Animal id -> animal type id for every animal in the
+        // match (selector pick, dummy roll, or chicken default).
+        private final Map<String, String> animalTypes;
 
         public RoleAssignment(String farmerId, List<String> animalIds, boolean testMatch, List<String> dummyIds) {
+            this(farmerId, animalIds, testMatch, dummyIds, Map.of());
+        }
+
+        public RoleAssignment(String farmerId, List<String> animalIds, boolean testMatch,
+                              List<String> dummyIds, Map<String, String> animalTypes) {
             this.farmerId = farmerId;
             // Copy the lists, so nobody can change our assignment
             // from outside after we hand it back.
             this.animalIds = List.copyOf(animalIds);
             this.testMatch = testMatch;
             this.dummyIds = List.copyOf(dummyIds);
+            this.animalTypes = animalTypes == null ? Map.of() : Map.copyOf(animalTypes);
+        }
+
+        public Map<String, String> animalTypes() {
+            return animalTypes;
+        }
+
+        public String animalTypeOf(String animalId) {
+            return animalTypes.getOrDefault(animalId, AnimalType.DEFAULT.id());
         }
 
         public String farmerId() {
@@ -219,6 +253,46 @@ public class LobbyManager {
     // and a player can only be in the queue once — joining again
     // just updates their preference (see join()).
     private final Map<String, LobbyEntry> queued = new LinkedHashMap<>();
+
+    // Selector picks, per real player id -> animal type id.
+    // Kept outside the queue on purpose: picking an animal at a
+    // lobby selector NPC is not queueing, and stepping off a pad
+    // must not forget the pick. Same picks are allowed — there
+    // is no limit per animal. A pick stays until the player
+    // picks a different animal (predictable, no silent reset).
+    private final Map<String, String> animalPreferences = new HashMap<>();
+
+    // Record a selector pick. Returns the type picked, or null
+    // for an unknown animal id (nothing is recorded then).
+    public synchronized AnimalType setAnimalPreference(String playerId, String typeId) {
+        AnimalType type = AnimalType.byId(typeId);
+        if (playerId == null || type == null) {
+            return null;
+        }
+        animalPreferences.put(playerId, type.id());
+        // If they are already queued, update their entry too so
+        // queue listings and a requeue keep the pick.
+        LobbyEntry entry = queued.get(playerId);
+        if (entry != null && !entry.isDummy()) {
+            queued.put(playerId, new LobbyEntry(playerId, entry.preference(),
+                    false, type.id()));
+        }
+        log.accept("Lobby: " + playerId + " picked the " + type.displayName()
+                + " at the selector (same picks allowed; no pick = Chicken).");
+        return type;
+    }
+
+    // A player's selector pick, or null when they never picked.
+    public synchronized String animalPreferenceOf(String playerId) {
+        return playerId == null ? null : animalPreferences.get(playerId);
+    }
+
+    // Roll a dummy animal's type: a random mix across all five
+    // animals, from the lobby's Random (seeded in tests, so the
+    // mix is deterministic there).
+    public synchronized AnimalType rollDummyAnimalType() {
+        return AnimalType.ALL.get(random.nextInt(AnimalType.ALL.size()));
+    }
 
     // Is the countdown running right now?
     private boolean countdownRunning = false;
@@ -346,13 +420,24 @@ public class LobbyManager {
     // no way for a dummy to appear in a match unless someone
     // explicitly added it for testing.
     public synchronized String addDummy(RolePreference preference) {
+        return addDummy(preference, null);
+    }
+
+    // Add a dummy, optionally as a specific animal
+    // (--animal=pig). Without a type, a dummy animal rolls a
+    // random type from the mix; a dummy farmer has no type.
+    public synchronized String addDummy(RolePreference preference, String animalTypeId) {
         if (preference == null) {
             preference = RolePreference.ANY;
         }
         String roleWord = preference == RolePreference.FARMER ? "farmer" : "animal";
         String dummyId = DUMMY_ID_PREFIX + roleWord + "-" + nextDummyNumber;
         nextDummyNumber++;
-        boolean added = joinEntry(dummyId, preference, true);
+        String typeId = preference == RolePreference.FARMER ? null
+                : animalTypeId != null && AnimalType.byId(animalTypeId) != null
+                        ? AnimalType.byId(animalTypeId).id()
+                        : rollDummyAnimalType().id();
+        boolean added = joinEntry(dummyId, preference, true, typeId);
         if (!added) {
             return null;
         }
@@ -367,7 +452,9 @@ public class LobbyManager {
         if (dummyId == null || !dummyId.startsWith(DUMMY_ID_PREFIX)) {
             throw new IllegalArgumentException("Dummy ids must start with \"" + DUMMY_ID_PREFIX + "\"");
         }
-        return joinEntry(dummyId, preference, true);
+        String typeId = preference == RolePreference.FARMER ? null
+                : rollDummyAnimalType().id();
+        return joinEntry(dummyId, preference, true, typeId);
     }
 
     // Shared join logic for real players and dummies. The only
@@ -378,6 +465,11 @@ public class LobbyManager {
     // is a dummy until role assignment, when the match is marked
     // as a test match.
     private boolean joinEntry(String playerId, RolePreference preference, boolean dummy) {
+        return joinEntry(playerId, preference, dummy, null);
+    }
+
+    private boolean joinEntry(String playerId, RolePreference preference, boolean dummy,
+                              String animalTypeId) {
         if (playerId == null || playerId.isBlank()) {
             throw new IllegalArgumentException("playerId must not be null or blank");
         }
@@ -410,7 +502,14 @@ public class LobbyManager {
         // original dummy flag — a real player can never turn into a
         // dummy (or the other way round) by re-joining.
         boolean keepDummy = alreadyQueued && queued.get(playerId).isDummy();
-        queued.put(playerId, new LobbyEntry(playerId, preference, dummy || keepDummy));
+        // Keep the animal type across pad switches/rejoins: a
+        // dummy keeps its rolled type, a real player keeps their
+        // selector pick.
+        String keepType = animalTypeId != null ? animalTypeId
+                : alreadyQueued ? queued.get(playerId).animalTypeId()
+                : animalPreferences.get(playerId);
+        queued.put(playerId, new LobbyEntry(playerId, preference,
+                dummy || keepDummy, keepType));
         log.accept("Lobby: " + playerId + (dummy ? " (test dummy)" : "") + " queued as " + preference
                 + " (" + queued.size() + "/" + config.maxTotalPlayers() + ").");
 
@@ -580,9 +679,18 @@ public class LobbyManager {
             log.accept("Lobby: nobody wanted to be the farmer; picked " + farmerId + " at random.");
         }
         List<String> animalIds = new ArrayList<>();
+        Map<String, String> animalTypes = new HashMap<>();
         for (String playerId : everyone) {
             if (!playerId.equals(farmerId)) {
                 animalIds.add(playerId);
+                LobbyEntry entry = queued.get(playerId);
+                String typeId = entry == null ? null : entry.animalTypeId();
+                if (typeId == null) {
+                    typeId = animalPreferences.get(playerId);
+                }
+                // No pick = chicken, every time (see AnimalType).
+                animalTypes.put(playerId,
+                        AnimalType.byIdOrDefault(typeId).id());
             }
         }
         boolean testMatch = !dummyIds.isEmpty();
@@ -595,7 +703,8 @@ public class LobbyManager {
         countdownRunning = false;
         countdownSecondsRemaining = 0;
         tenSecondAnnounced = false;
-        return new RoleAssignment(farmerId, animalIds, testMatch, dummyIds);
+        log.accept("Lobby: animal types " + animalTypes + ".");
+        return new RoleAssignment(farmerId, animalIds, testMatch, dummyIds, animalTypes);
     }
 
     // How many players are queued right now (real players + dummies).
