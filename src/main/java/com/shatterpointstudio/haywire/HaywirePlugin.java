@@ -435,6 +435,12 @@ public class HaywirePlugin extends JavaPlugin {
         // reaches this system.
         getEntityStoreRegistry().registerSystem(
                 new com.shatterpointstudio.haywire.world.SelectorUseSystem(matchRegistry, log));
+        // Cow dig/use/activate: the player swing whips the cow
+        // model, so a cow in play gets its own Hurt animation
+        // instead (Alayna, 2026-12-26). Cow only — see
+        // CowActionAnimationSystem.
+        getEntityStoreRegistry().registerSystem(
+                new com.shatterpointstudio.haywire.world.CowActionAnimationSystem(matchRegistry, log));
 
         // Block-break guard + capped diagnostic (Alayna,
         // 2026-12-11: offset blocks breaking around the pad):

@@ -11,7 +11,6 @@ import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.server.core.asset.type.model.config.Model;
 import com.hypixel.hytale.server.core.asset.type.model.config.ModelAsset;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
-import com.hypixel.hytale.server.core.entity.nameplate.NameColor;
 import com.hypixel.hytale.server.core.entity.nameplate.Nameplate;
 import com.hypixel.hytale.server.core.modules.entity.component.ActiveAnimationComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
@@ -44,8 +43,9 @@ import java.util.function.ToDoubleFunction;
 // sets with /haywire animal set --animal=pig. F or right-click
 // one and that animal becomes your pick for the next match
 // (WorldBridge.selectorUse / the F-press aim fallback). A
-// floating nameplate above each reads e.g. "Pig — F / click to
-// pick".
+// floating image label above each reads e.g. "PIG / F / click
+// to pick" (fixed facing at the selector's saved yaw — Alayna
+// chose fixed angle over billboarding, 2026-12-26).
 //
 // WHY PROPS, NOT NPCS (2026-12-26): these used to be real NPCs
 // kept standing by a once-a-second ensure() poll. While Alayna
@@ -75,12 +75,19 @@ import java.util.function.ToDoubleFunction;
 // animal so the live log shows the exact names if a model has
 // no idle set — that animal then stands still, honestly.
 //
-// NAMEPLATE (verified in the 0.8.3 JAR): the Nameplate
-// component carries floating text; NameplateSystems sends it
-// to newly-visible viewers the same way. Both lines ride tiny
-// tracked props above the model's bounding-box top (see
-// nameplateLineOffsets) — a nameplate on the animal itself
-// renders at bounding-box height, above the name line.
+// IMAGE LABELS (rolled out 2026-12-26 after the pig spike):
+// a flat quad model + PNG typography (generic placeholder art,
+// human artists replace the PNGs) floats above each selector,
+// replacing the two nameplate lines — nameplates have no
+// size/bold and billboard whether you want it or not. The quad
+// faces the selector's saved yaw (fixed angle, Alayna's call);
+// a second quad rotated 180 degrees carries the same texture
+// so the back reads correctly too (the first attempt, a -Z
+// normal quad with mirrored UV, rendered as an edge-on sliver
+// from behind — live screenshot 2026-12-26). Label model
+// assets ship only after their PNG is in the repo (snapshot
+// pushes are text-only); a missing asset means NO label and an
+// honest log line, never a silent nameplate fallback.
 //
 // LIFECYCLE — entry only, never a poll (Alayna, 2026-12-26:
 // a per-second check "sounds like it would cause lag"):
@@ -90,7 +97,7 @@ import java.util.function.ToDoubleFunction;
 //   - First entry per world also scans for leftovers and
 //     removes them: Haywire_Selector_* NPCs from the old design
 //     (the ~250 duplicates) and untracked nameplated props from
-//     a previous run. Tracked bodies are never touched.
+//     the nameplate era. Tracked bodies are never touched.
 //   - A tracked body that somehow died is respawned on the
 //     next lobby entry — and only then. Nothing checks while
 //     nobody is entering.
@@ -99,8 +106,6 @@ import java.util.function.ToDoubleFunction;
 public final class SelectorPropManager {
 
     private record Body(Ref<EntityStore> ref, World world, UUID uuid,
-                        Ref<EntityStore> textRef, UUID textUuid,
-                        Ref<EntityStore> hintRef, UUID hintUuid,
                         Ref<EntityStore> labelRef, UUID labelUuid,
                         double x, double y, double z, String idleSet) {
     }
@@ -125,6 +130,7 @@ public final class SelectorPropManager {
     private final Set<String> pendingSpawns = new HashSet<>();
     private final Set<String> scannedWorlds = new HashSet<>();
     private final Set<String> warnedSpawnFailure = new HashSet<>();
+    private final Set<String> warnedMissingLabel = new HashSet<>();
     private final Set<String> loggedAnimationSets = new HashSet<>();
 
     public SelectorPropManager(GameConfig config, Consumer<String> log,
@@ -142,33 +148,25 @@ public final class SelectorPropManager {
                 ? typeId -> 0.0 : nameplateOffsetFor;
     }
 
-    // Where the two floating lines sit, as entity Y offsets above
-    // the selector spot. Live lesson (2026-12-26 screenshot): a
-    // nameplate renders roughly 0.3 above its entity's bounding-
-    // box top, so the old fixed +0.45 name entity put the name
-    // INSIDE tall animals (cow/sheep/goat invisible) and below
-    // the animal's own hint line on small ones (pig/chicken).
-    // Both lines now ride tiny props anchored to the model's
-    // real bounding-box top: hint just above the head, name one
-    // line above the hint. Pure, for the harness. Returns
-    // {hintEntityOffset, nameEntityOffset}.
-    static final double NAMEPLATE_RENDER_LIFT = 0.30;
-    static final double NAMEPLATE_LINE_GAP = 0.42;
-    static final double NAMEPLATE_HEAD_CLEARANCE = 0.18;
+    // Where the image label sits: entity Y offset above the
+    // selector spot, anchored to the model's bounding-box top
+    // plus a small clearance and the per-animal config offset
+    // (SelectorNameplateOffset key kept so saved configs keep
+    // working). Pure, for the harness.
+    static final double LABEL_HEAD_CLEARANCE = 0.30;
 
-    public static double[] nameplateLineOffsets(double modelTopY, double configOffset) {
-        double hint = modelTopY + NAMEPLATE_HEAD_CLEARANCE + configOffset
-                - NAMEPLATE_RENDER_LIFT;
-        return new double[] {hint, hint + NAMEPLATE_LINE_GAP};
+    public static double labelOffset(double modelTopY, double configOffset) {
+        return modelTopY + LABEL_HEAD_CLEARANCE + configOffset;
     }
 
-    // Floating text above a selector, two lines (Alayna
-    // 2026-12-26): animal name on line 1, pick hint on line 2.
-    // Nameplate carries ONE text + ONE colour, no size/bold
-    // fields in 0.8.3 (verified in JAR), so line 1 rides its own
-    // tiny prop entity above the animal, coloured per animal and
-    // upper-case for emphasis; line 2 is the animal's own
-    // nameplate, plain. Pure, for the harness.
+    // Image-label model asset id per animal, e.g.
+    // "Haywire_Label_Pig". Pure, for the harness.
+    public static String labelAssetId(AnimalType type) {
+        return "Haywire_Label_" + type.displayName();
+    }
+
+    // Old nameplate texts, kept only so the leftover scan still
+    // recognises nameplate-era selector props.
     public static String nameplateNameText(AnimalType type) {
         return type.displayName().toUpperCase(java.util.Locale.ROOT);
     }
@@ -177,20 +175,8 @@ public final class SelectorPropManager {
         return "F / click to pick";
     }
 
-    // Old single-line text, kept so the leftover scan still
-    // recognises pre-two-line selector props.
     public static String nameplateText(AnimalType type) {
         return type.displayName() + " — F / click to pick";
-    }
-
-    public static NameColor nameplateColor(AnimalType type) {
-        return switch (type.id()) {
-            case "pig" -> NameColor.Rose;
-            case "cow" -> NameColor.Ember;
-            case "sheep" -> NameColor.Sky;
-            case "goat" -> NameColor.KweebecGreen;
-            default -> NameColor.Sunlit;
-        };
     }
 
     // Pick the idle set from a model's real set names. Pure, for
@@ -339,10 +325,6 @@ public final class SelectorPropManager {
                 // The F aim-ray fallback covers it if the event
                 // never fires for a prop; dedupe handles both firing.
                 holder.addComponent(Interactable.getComponentType(), Interactable.INSTANCE);
-                // No nameplate on the animal itself: its render
-                // height follows the bounding box, which put the
-                // hint above the name line. Both lines ride tiny
-                // props at computed heights below.
                 if (idleSet != null) {
                     ActiveAnimationComponent animations = new ActiveAnimationComponent();
                     animations.setPlayingAnimation(AnimationSlot.Movement, idleSet);
@@ -354,121 +336,64 @@ public final class SelectorPropManager {
                     warnOnce(type, "did not spawn");
                     return;
                 }
-                // Both floating lines ride tiny (near-invisible)
-                // props anchored to the model's bounding-box top:
-                // hint just above the head, coloured name above it.
+                // Image label above the head, fixed facing at
+                // the selector's saved yaw (Alayna: fixed angle
+                // is cleanest; no engine billboard in 0.8.3).
+                // Clean-room quad + PNG, generic placeholder art
+                // for human artists to replace. The label model
+                // asset ships only after its PNG is in the repo
+                // (snapshot pushes are text-only), so until then
+                // this selector honestly has NO label — logged
+                // once, no nameplate fallback.
                 double modelTop = model.getBoundingBox() == null ? 1.0
                         : model.getBoundingBox().max.y;
-                double[] lineOffsets = nameplateLineOffsets(modelTop,
-                        nameplateOffsetFor.applyAsDouble(type.id()));
-                Ref<EntityStore> hintRef = null;
-                UUID hintUuid = null;
-                Ref<EntityStore> textRef = null;
-                UUID textUuid = null;
-                try {
-                    Model tiny = Model.createScaledModel(asset, 0.01f);
-                    Holder<EntityStore> hintHolder = EntityStore.REGISTRY.newHolder();
-                    hintHolder.addComponent(TransformComponent.getComponentType(),
-                            new TransformComponent(new Vector3d(spot.x,
-                                    spot.y + lineOffsets[0], spot.z),
-                                    new Rotation3f()));
-                    hintHolder.addComponent(ModelComponent.getComponentType(),
-                            new ModelComponent(tiny));
-                    hintHolder.addComponent(BoundingBox.getComponentType(),
-                            new BoundingBox(tiny.getBoundingBox()));
-                    UUIDComponent hintUuidComponent = UUIDComponent.randomUUID();
-                    hintHolder.addComponent(UUIDComponent.getComponentType(), hintUuidComponent);
-                    hintHolder.addComponent(NetworkId.getComponentType(),
-                            new NetworkId(entityStore.takeNextNetworkId()));
-                    hintHolder.addComponent(PropComponent.getComponentType(), PropComponent.get());
-                    hintHolder.addComponent(Nameplate.getComponentType(),
-                            new Nameplate(nameplateHintText(type)));
-                    hintRef = store.addEntity(hintHolder, AddReason.SPAWN);
-                    if (hintRef != null && hintRef.isValid()) {
-                        hintUuid = hintUuidComponent.getUuid();
-                    } else {
-                        hintRef = null;
-                    }
-                    Holder<EntityStore> textHolder = EntityStore.REGISTRY.newHolder();
-                    textHolder.addComponent(TransformComponent.getComponentType(),
-                            new TransformComponent(new Vector3d(spot.x,
-                                    spot.y + lineOffsets[1], spot.z),
-                                    new Rotation3f()));
-                    textHolder.addComponent(ModelComponent.getComponentType(),
-                            new ModelComponent(tiny));
-                    textHolder.addComponent(BoundingBox.getComponentType(),
-                            new BoundingBox(tiny.getBoundingBox()));
-                    UUIDComponent textUuidComponent = UUIDComponent.randomUUID();
-                    textHolder.addComponent(UUIDComponent.getComponentType(), textUuidComponent);
-                    textHolder.addComponent(NetworkId.getComponentType(),
-                            new NetworkId(entityStore.takeNextNetworkId()));
-                    textHolder.addComponent(PropComponent.getComponentType(), PropComponent.get());
-                    Nameplate namePlate = new Nameplate(nameplateNameText(type));
-                    namePlate.setColor(nameplateColor(type));
-                    textHolder.addComponent(Nameplate.getComponentType(), namePlate);
-                    textRef = store.addEntity(textHolder, AddReason.SPAWN);
-                    if (textRef != null && textRef.isValid()) {
-                        textUuid = textUuidComponent.getUuid();
-                    } else {
-                        textRef = null;
-                    }
-                } catch (RuntimeException textError) {
-                    log.accept("Haywire: " + type.displayName()
-                            + " selector text lines failed (" + textError
-                            + ") — animal still pickable.");
-                }
-                // Image-label spike (2026-12-26, pig only, clean-room
-                // quad + PNG, generic placeholder art for human artists
-                // to replace): floats above the nameplate lines for a
-                // side-by-side compare. The model asset ships only
-                // after its PNG is uploaded to the repo (snapshot
-                // pushes are text-only), so a missing asset here is
-                // expected until then — skip silently, nameplates
-                // carry the label. No engine billboard flag exists in
-                // 0.8.3 (no billboard classes in the JAR), so the quad
-                // faces the selector's saved yaw; the model has two
-                // quads back-to-back so text reads from both sides.
                 Ref<EntityStore> labelRef = null;
                 UUID labelUuid = null;
-                if (type.id().equals("pig")) {
-                    try {
-                        ModelAsset labelAsset = ModelAsset.getAssetMap()
-                                .getAsset("Haywire_Label_Pig");
-                        if (labelAsset != null) {
-                            Model labelModel = Model.createScaledModel(labelAsset, 1.0f);
-                            Holder<EntityStore> labelHolder = EntityStore.REGISTRY.newHolder();
-                            labelHolder.addComponent(TransformComponent.getComponentType(),
-                                    new TransformComponent(new Vector3d(spot.x,
-                                            spot.y + lineOffsets[1] + 0.55, spot.z),
-                                            new Rotation3f(0.0f, (float) spot.yaw, 0.0f)));
-                            labelHolder.addComponent(ModelComponent.getComponentType(),
-                                    new ModelComponent(labelModel));
-                            labelHolder.addComponent(BoundingBox.getComponentType(),
-                                    new BoundingBox(labelModel.getBoundingBox()));
-                            UUIDComponent labelUuidComponent = UUIDComponent.randomUUID();
-                            labelHolder.addComponent(UUIDComponent.getComponentType(),
-                                    labelUuidComponent);
-                            labelHolder.addComponent(NetworkId.getComponentType(),
-                                    new NetworkId(entityStore.takeNextNetworkId()));
-                            labelHolder.addComponent(PropComponent.getComponentType(),
-                                    PropComponent.get());
-                            labelRef = store.addEntity(labelHolder, AddReason.SPAWN);
-                            if (labelRef != null && labelRef.isValid()) {
-                                labelUuid = labelUuidComponent.getUuid();
-                                log.accept("Haywire: pig image label standing above"
-                                        + " the selector (spike).");
-                            } else {
-                                labelRef = null;
-                            }
+                try {
+                    ModelAsset labelAsset = ModelAsset.getAssetMap()
+                            .getAsset(labelAssetId(type));
+                    if (labelAsset == null) {
+                        if (warnedMissingLabel.add(type.id())) {
+                            log.accept("Haywire: no image label for the "
+                                    + type.displayName() + " selector yet (asset '"
+                                    + labelAssetId(type) + "' not in the pack —"
+                                    + " its PNG upload is still pending); the"
+                                    + " animal stands unlabelled but pickable.");
                         }
-                    } catch (RuntimeException labelError) {
-                        log.accept("Haywire: pig image label failed (" + labelError
-                                + ") — nameplates still label the selector.");
+                    } else {
+                        Model labelModel = Model.createScaledModel(labelAsset, 1.0f);
+                        Holder<EntityStore> labelHolder = EntityStore.REGISTRY.newHolder();
+                        labelHolder.addComponent(TransformComponent.getComponentType(),
+                                new TransformComponent(new Vector3d(spot.x,
+                                        spot.y + labelOffset(modelTop,
+                                                nameplateOffsetFor.applyAsDouble(type.id())),
+                                        spot.z),
+                                        new Rotation3f(0.0f, (float) spot.yaw, 0.0f)));
+                        labelHolder.addComponent(ModelComponent.getComponentType(),
+                                new ModelComponent(labelModel));
+                        labelHolder.addComponent(BoundingBox.getComponentType(),
+                                new BoundingBox(labelModel.getBoundingBox()));
+                        UUIDComponent labelUuidComponent = UUIDComponent.randomUUID();
+                        labelHolder.addComponent(UUIDComponent.getComponentType(),
+                                labelUuidComponent);
+                        labelHolder.addComponent(NetworkId.getComponentType(),
+                                new NetworkId(entityStore.takeNextNetworkId()));
+                        labelHolder.addComponent(PropComponent.getComponentType(),
+                                PropComponent.get());
+                        labelRef = store.addEntity(labelHolder, AddReason.SPAWN);
+                        if (labelRef != null && labelRef.isValid()) {
+                            labelUuid = labelUuidComponent.getUuid();
+                        } else {
+                            labelRef = null;
+                        }
                     }
+                } catch (RuntimeException labelError) {
+                    log.accept("Haywire: " + type.displayName()
+                            + " image label failed (" + labelError
+                            + ") — animal still pickable.");
                 }
                 synchronized (this) {
                     bodies.put(type.id(), new Body(ref, lobby, uuidComponent.getUuid(),
-                            textRef, textUuid, hintRef, hintUuid,
                             labelRef, labelUuid,
                             spot.x, spot.y, spot.z, idleSet));
                 }
@@ -496,7 +421,7 @@ public final class SelectorPropManager {
     }
 
     // Entry check for a tracked body: still there -> re-assert
-    // idle + nameplate (cheap, entry-only); vanished -> respawn
+    // idle (cheap, entry-only); vanished -> respawn
     // once, here, instead of a poll noticing later.
     private void verifyAndAnimate(AnimalType type, World lobby,
                                   GameConfig.SelectorSpot spot, Body body) {
@@ -524,8 +449,6 @@ public final class SelectorPropManager {
                     store = ref.getStore();
                     synchronized (this) {
                         bodies.put(type.id(), new Body(fresh, lobby, body.uuid(),
-                                body.textRef(), body.textUuid(),
-                                body.hintRef(), body.hintUuid(),
                                 body.labelRef(), body.labelUuid(),
                                 body.x(), body.y(), body.z(), body.idleSet()));
                     }
@@ -540,26 +463,21 @@ public final class SelectorPropManager {
                     }
                     animations.setPlayingAnimation(AnimationSlot.Movement, body.idleSet());
                 }
-                if (store != null) {
-                    // Either text line vanished (chunk unload drops
-                    // non-persistent props): respawn the set so
-                    // exactly one of each stands.
-                    boolean textAlive = body.textUuid() != null
-                            && lobby.getEntityStore().getRefFromUUID(body.textUuid()) != null;
-                    boolean hintAlive = body.hintUuid() != null
-                            && lobby.getEntityStore().getRefFromUUID(body.hintUuid()) != null;
-                    if (!textAlive || !hintAlive) {
-                        synchronized (this) {
-                            bodies.remove(type.id());
-                        }
-                        removeBody(lobby, ref, body.uuid());
-                        removeBody(lobby, body.textRef(), body.textUuid());
-                        removeBody(lobby, body.hintRef(), body.hintUuid());
-                        removeBody(lobby, body.labelRef(), body.labelUuid());
-                        log.accept("Haywire: " + type.displayName()
-                                + " selector text line vanished — respawning selector.");
-                        spawn(type, lobby, spot);
+                if (store != null && body.labelUuid() != null
+                        && lobby.getEntityStore().getRefFromUUID(body.labelUuid()) == null) {
+                    // Label vanished (chunk unload drops
+                    // non-persistent props): respawn the pair so
+                    // exactly one of each stands. A selector whose
+                    // label asset is still pending has labelUuid
+                    // null and is left alone — no respawn loop.
+                    synchronized (this) {
+                        bodies.remove(type.id());
                     }
+                    removeBody(lobby, ref, body.uuid());
+                    removeBody(lobby, body.labelRef(), body.labelUuid());
+                    log.accept("Haywire: " + type.displayName()
+                            + " selector image label vanished — respawning selector.");
+                    spawn(type, lobby, spot);
                 }
             } catch (RuntimeException ignored) {
                 // Next lobby entry retries.
@@ -577,8 +495,6 @@ public final class SelectorPropManager {
         }
         safeExecute(body.world(), () -> {
             removeBody(body.world(), body.ref(), body.uuid());
-            removeBody(body.world(), body.textRef(), body.textUuid());
-            removeBody(body.world(), body.hintRef(), body.hintUuid());
             removeBody(body.world(), body.labelRef(), body.labelUuid());
         });
     }
@@ -610,8 +526,6 @@ public final class SelectorPropManager {
                 synchronized (this) {
                     bodies.values().forEach(body -> {
                         tracked.add(body.uuid());
-                        if (body.textUuid() != null) tracked.add(body.textUuid());
-                        if (body.hintUuid() != null) tracked.add(body.hintUuid());
                         if (body.labelUuid() != null) tracked.add(body.labelUuid());
                     });
                 }

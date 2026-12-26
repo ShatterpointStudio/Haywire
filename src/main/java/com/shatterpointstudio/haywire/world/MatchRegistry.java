@@ -12,6 +12,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.shatterpointstudio.haywire.config.AnimalConfig;
 import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
+import com.shatterpointstudio.haywire.game.AnimalType;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
@@ -337,6 +338,28 @@ public final class MatchRegistry {
 
     public boolean isInMatch(String playerId) {
         return contextForPlayer(playerId) != null;
+    }
+
+    // Is this player a COW animal in a live match right now
+    // (scramble or playing)? Used by CowActionAnimationSystem
+    // to swap the cow's dig/use/activate swing for its hurt
+    // animation. The animal-list check matters: animalTypeOf
+    // defaults to chicken for anyone not recorded, so the
+    // farmer must be excluded by list membership, not by type.
+    // Lobby/end-screen cows are not morphed in play, so they
+    // keep normal animations.
+    public boolean isCowInPlay(String playerId) {
+        MatchContext context = contextForPlayer(playerId);
+        if (context == null) {
+            return false;
+        }
+        HaywireGame game = context.game();
+        GameState state = game.getState();
+        if (state != GameState.SCRAMBLE && state != GameState.PLAYING) {
+            return false;
+        }
+        return game.getAnimalIds().contains(playerId)
+                && game.animalTypeOf(playerId) == AnimalType.COW;
     }
 
     // Bridge guards: a bridge may only touch its own match's

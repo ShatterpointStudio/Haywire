@@ -32,8 +32,8 @@ carrying this animal slows the farmer — its weight),
 `GrabHalfWidth`, `GrabHalfHeight`, `GrabCentreHeight` (the
 box the farmer must point at to grab it), and
 `StruggleHitsToBreakFree`, and
-`SelectorNameplateOffset` (extra blocks raising both floating
-lobby selector lines above that animal's model top; 0 = just
+`SelectorNameplateOffset` (extra blocks raising the floating
+lobby selector image label above that animal's model top; 0 = just
 above the head, cow/goat default 0.15, sheep 0.10 for
  horns/ears). Defaults: chicken fast/small
 (live-proven numbers), cow slow/big/heavy but breaks free

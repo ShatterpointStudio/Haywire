@@ -38,6 +38,57 @@ shipping any new block:
 6. Boot validation is the first retest step, before any
    placement or gameplay check.
 
+## Retest: selector image labels rollout + back fix (2026-12-26)
+
+Image labels replace nameplate lines on all five selectors,
+fixed facing at each selector's saved yaw (Alayna: fixed angle
+is cleanest). The label quad's back is now a copy of the front
+rotated 180 degrees, so the same image reads normally from
+behind — the first back quad (-Z normal, mirrored UV) showed
+as an edge-on sliver in Alayna's screenshot. Generic
+placeholder art; human artists replace the PNGs later.
+
+**Upload order matters.** Chicken/cow/sheep/goat label PNGs are
+not in the repo yet (snapshot pushes are text-only), so those
+four selectors stand unlabelled and log once until Alayna
+uploads the PNGs and Glorp pushes the held asset JSONs. Pig
+label is complete. No nameplate fallback by design.
+
+1. Pull, `mvn package`, replace jar, restart. **Boot check
+   first**: server stays up, no asset validation failure.
+2. Join lobby: pig label above the pig, NO nameplate lines on
+   any selector, other four unlabelled with one log line each
+   naming the pending PNG. Walk behind the pig: same label
+   image, readable normally (not mirrored, not a sliver).
+   Screenshot front and back.
+3. F / right-click each selector: pick still registers once.
+4. Return from a match: still one of each selector, pig label
+   back. Restart/join: same.
+5. After PNG upload + asset push: all five labelled, readable
+   front and back, clear of heads/horns/ears (raise
+   `SelectorNameplateOffset` per animal if a label touches).
+
+## Retest: cow dig/use/activate animation (2026-12-26)
+
+Per Alayna: the player
+dig/use/activate swing whips the cow model, so a cow in play
+now plays its own Hurt animation on Primary (dig), Secondary
+(right-click activate) and Use (F) chain starts. Cow only;
+other animals and the farmer unchanged.
+
+1. Pick Cow at the selector, queue as Animal with a dummy
+   farmer + animals to fill:
+   `/haywire dummy add --role=farmer --count=1` and
+   `/haywire dummy add --role=animal --count=7`
+2. As the cow: left-click dig a block, right-click a task
+   sign, press F at a sign/gate. Each should show the cow
+   hurt flinch, not the body-whip swing. Log shows
+   `cow Primary/Secondary/Use animation replaced with Hurt`
+   (first five only).
+3. Repeat as chicken/pig and as farmer: animations unchanged.
+4. If the whip still shows, send the log — it names the set
+   played, or lists the cow's sets if Hurt is missing.
+
 ## Retest: selector nameplate heights (2026-12-26)
 
 Screenshot showed the coloured name missing on sheep/goat/cow
