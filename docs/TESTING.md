@@ -50,9 +50,10 @@ anyone not in a match, with two bounded retries if still
 loading — no per-second poll.
 
 1. **Boot check**, replace jar, join frozen: on entering the
-   lobby you should unfreeze, wash gone, chat says a leftover
-   effect was cleared. Walk + V to confirm. Standing in the
-   lobby afterwards: no repeated checks/messages.
+   lobby you should unfreeze, wash gone, and **no chat
+   message** — the clear is logged to console only. Walk + V
+   to confirm. Standing in the lobby afterwards: no repeated
+   checks/messages.
 2. **Normal match + end screen**: recap still freezes the
    shot, F skip returns you moving normally.
 3. **Disconnect during recap, reconnect**: you rejoin the

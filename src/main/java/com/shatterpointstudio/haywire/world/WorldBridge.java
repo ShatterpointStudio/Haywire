@@ -6481,11 +6481,12 @@ public final class WorldBridge implements MatchListener {
                     // V works at once.
                     applyLobbyReturnCamera(playerRef, playerId);
                     hideHud(playerId);
+                    // Console log only, no player chat
+                    // (Alayna, 2026-12-26: don't spam
+                    // non-opped players with this).
                     log.accept("Haywire: cleared stale Haywire effect(s) " + cleared
                             + " from " + playerRef.getUsername()
                             + " in the lobby — movement and camera restored.");
-                    sendChat(playerRef, "Haywire: a leftover effect from the last "
-                            + "match was cleared — you can move again.");
                 }
             } catch (RuntimeException error) {
                 log.accept("Haywire: clearing stale Haywire effects failed: " + error);
