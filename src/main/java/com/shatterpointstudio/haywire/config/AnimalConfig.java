@@ -69,6 +69,9 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("GrabCentreHeight", Codec.DOUBLE),
                         (config, value) -> config.grabCentreHeight = value,
                         config -> config.grabCentreHeight).add()
+                .append(new KeyedCodec<>("SelectorNameplateOffset", Codec.DOUBLE),
+                        (config, value) -> config.selectorNameplateOffset = value,
+                        config -> config.selectorNameplateOffset).add()
                 .append(new KeyedCodec<>("StruggleHitsToBreakFree", Codec.INTEGER),
                         (config, value) -> config.struggleHitsToBreakFree = value,
                         config -> config.struggleHitsToBreakFree).add()
@@ -102,6 +105,7 @@ public class AnimalConfig {
                 config.grabHalfHeight = 0.75;
                 config.grabCentreHeight = 0.80;
                 config.struggleHitsToBreakFree = 3;
+                config.selectorNameplateOffset = 0.15;
             }
             case "sheep" -> {
                 config.speed = 0.93;
@@ -111,6 +115,7 @@ public class AnimalConfig {
                 config.grabHalfWidth = 0.50;
                 config.grabHalfHeight = 0.60;
                 config.grabCentreHeight = 0.60;
+                config.selectorNameplateOffset = 0.10;
             }
             case "goat" -> {
                 config.speed = 0.98;
@@ -120,6 +125,7 @@ public class AnimalConfig {
                 config.grabHalfWidth = 0.45;
                 config.grabHalfHeight = 0.60;
                 config.grabCentreHeight = 0.60;
+                config.selectorNameplateOffset = 0.15;
             }
             default -> {
                 // Chicken (and any future animal until it gets
@@ -162,6 +168,13 @@ public class AnimalConfig {
     // StruggleHitsToBreakFree is the legacy global this replaced.
     public int struggleHitsToBreakFree = 4;
 
+    // Extra blocks to raise BOTH floating selector lines (name +
+    // "F / click to pick") above this animal's model top in the
+    // lobby. 0 = just above the head; raise it if ears/horns
+    // poke into the text, lower it (negative) if the text floats
+    // too high. Per animal because model heights differ.
+    public double selectorNameplateOffset = 0.0;
+
     // Clamp into ranges that cannot break the game, in case a
     // silly value lands in the JSON. Runs after loading; fixes
     // memory for this run, not the file.
@@ -174,6 +187,7 @@ public class AnimalConfig {
         grabHalfWidth = clamp(grabHalfWidth, 0.05, 2.0);
         grabHalfHeight = clamp(grabHalfHeight, 0.05, 2.0);
         grabCentreHeight = clamp(grabCentreHeight, 0.0, 3.0);
+        selectorNameplateOffset = clamp(selectorNameplateOffset, -1.0, 3.0);
         if (struggleHitsToBreakFree < 1) {
             struggleHitsToBreakFree = 1;
         }

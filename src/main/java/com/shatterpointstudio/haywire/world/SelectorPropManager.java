@@ -77,9 +77,10 @@ import java.util.function.ToDoubleFunction;
 //
 // NAMEPLATE (verified in the 0.8.3 JAR): the Nameplate
 // component carries floating text; NameplateSystems sends it
-// to newly-visible viewers the same way. It rides on the prop
-// itself, so text and animal share one lifecycle — no second
-// entity to duplicate or clean up separately.
+// to newly-visible viewers the same way. Both lines ride tiny
+// tracked props above the model's bounding-box top (see
+// nameplateLineOffsets) — a nameplate on the animal itself
+// renders at bounding-box height, above the name line.
 //
 // LIFECYCLE — entry only, never a poll (Alayna, 2026-12-26:
 // a per-second check "sounds like it would cause lag"):
@@ -99,6 +100,7 @@ public final class SelectorPropManager {
 
     private record Body(Ref<EntityStore> ref, World world, UUID uuid,
                         Ref<EntityStore> textRef, UUID textUuid,
+                        Ref<EntityStore> hintRef, UUID hintUuid,
                         double x, double y, double z, String idleSet) {
     }
 
@@ -112,6 +114,7 @@ public final class SelectorPropManager {
     private final GameConfig config;
     private final Consumer<String> log;
     private final ToDoubleFunction<String> scaleFor;
+    private final ToDoubleFunction<String> nameplateOffsetFor;
     private final Map<String, Body> bodies = new HashMap<>();
     // Spawn reservations: entry checks are idempotent and global
     // (one manager per lobby world, shared by every bridge), but
@@ -125,9 +128,37 @@ public final class SelectorPropManager {
 
     public SelectorPropManager(GameConfig config, Consumer<String> log,
                                ToDoubleFunction<String> scaleFor) {
+        this(config, log, scaleFor, null);
+    }
+
+    public SelectorPropManager(GameConfig config, Consumer<String> log,
+                               ToDoubleFunction<String> scaleFor,
+                               ToDoubleFunction<String> nameplateOffsetFor) {
         this.config = config;
         this.log = log;
         this.scaleFor = scaleFor == null ? typeId -> 1.0 : scaleFor;
+        this.nameplateOffsetFor = nameplateOffsetFor == null
+                ? typeId -> 0.0 : nameplateOffsetFor;
+    }
+
+    // Where the two floating lines sit, as entity Y offsets above
+    // the selector spot. Live lesson (2026-12-26 screenshot): a
+    // nameplate renders roughly 0.3 above its entity's bounding-
+    // box top, so the old fixed +0.45 name entity put the name
+    // INSIDE tall animals (cow/sheep/goat invisible) and below
+    // the animal's own hint line on small ones (pig/chicken).
+    // Both lines now ride tiny props anchored to the model's
+    // real bounding-box top: hint just above the head, name one
+    // line above the hint. Pure, for the harness. Returns
+    // {hintEntityOffset, nameEntityOffset}.
+    static final double NAMEPLATE_RENDER_LIFT = 0.30;
+    static final double NAMEPLATE_LINE_GAP = 0.42;
+    static final double NAMEPLATE_HEAD_CLEARANCE = 0.18;
+
+    public static double[] nameplateLineOffsets(double modelTopY, double configOffset) {
+        double hint = modelTopY + NAMEPLATE_HEAD_CLEARANCE + configOffset
+                - NAMEPLATE_RENDER_LIFT;
+        return new double[] {hint, hint + NAMEPLATE_LINE_GAP};
     }
 
     // Floating text above a selector, two lines (Alayna
@@ -307,10 +338,10 @@ public final class SelectorPropManager {
                 // The F aim-ray fallback covers it if the event
                 // never fires for a prop; dedupe handles both firing.
                 holder.addComponent(Interactable.getComponentType(), Interactable.INSTANCE);
-                // Line 2 above the animal; line 1 (coloured name)
-                // rides the tiny text prop spawned below.
-                holder.addComponent(Nameplate.getComponentType(),
-                        new Nameplate(nameplateHintText(type)));
+                // No nameplate on the animal itself: its render
+                // height follows the bounding box, which put the
+                // hint above the name line. Both lines ride tiny
+                // props at computed heights below.
                 if (idleSet != null) {
                     ActiveAnimationComponent animations = new ActiveAnimationComponent();
                     animations.setPlayingAnimation(AnimationSlot.Movement, idleSet);
@@ -322,16 +353,45 @@ public final class SelectorPropManager {
                     warnOnce(type, "did not spawn");
                     return;
                 }
-                // Line 1: coloured upper-case name on its own
-                // tiny (near-invisible) prop 0.45 above the spot,
-                // so its nameplate floats above line 2.
+                // Both floating lines ride tiny (near-invisible)
+                // props anchored to the model's bounding-box top:
+                // hint just above the head, coloured name above it.
+                double modelTop = model.getBoundingBox() == null ? 1.0
+                        : model.getBoundingBox().max.y;
+                double[] lineOffsets = nameplateLineOffsets(modelTop,
+                        nameplateOffsetFor.applyAsDouble(type.id()));
+                Ref<EntityStore> hintRef = null;
+                UUID hintUuid = null;
                 Ref<EntityStore> textRef = null;
                 UUID textUuid = null;
                 try {
                     Model tiny = Model.createScaledModel(asset, 0.01f);
+                    Holder<EntityStore> hintHolder = EntityStore.REGISTRY.newHolder();
+                    hintHolder.addComponent(TransformComponent.getComponentType(),
+                            new TransformComponent(new Vector3d(spot.x,
+                                    spot.y + lineOffsets[0], spot.z),
+                                    new Rotation3f()));
+                    hintHolder.addComponent(ModelComponent.getComponentType(),
+                            new ModelComponent(tiny));
+                    hintHolder.addComponent(BoundingBox.getComponentType(),
+                            new BoundingBox(tiny.getBoundingBox()));
+                    UUIDComponent hintUuidComponent = UUIDComponent.randomUUID();
+                    hintHolder.addComponent(UUIDComponent.getComponentType(), hintUuidComponent);
+                    hintHolder.addComponent(NetworkId.getComponentType(),
+                            new NetworkId(entityStore.takeNextNetworkId()));
+                    hintHolder.addComponent(PropComponent.getComponentType(), PropComponent.get());
+                    hintHolder.addComponent(Nameplate.getComponentType(),
+                            new Nameplate(nameplateHintText(type)));
+                    hintRef = store.addEntity(hintHolder, AddReason.SPAWN);
+                    if (hintRef != null && hintRef.isValid()) {
+                        hintUuid = hintUuidComponent.getUuid();
+                    } else {
+                        hintRef = null;
+                    }
                     Holder<EntityStore> textHolder = EntityStore.REGISTRY.newHolder();
                     textHolder.addComponent(TransformComponent.getComponentType(),
-                            new TransformComponent(new Vector3d(spot.x, spot.y + 0.45, spot.z),
+                            new TransformComponent(new Vector3d(spot.x,
+                                    spot.y + lineOffsets[1], spot.z),
                                     new Rotation3f()));
                     textHolder.addComponent(ModelComponent.getComponentType(),
                             new ModelComponent(tiny));
@@ -353,12 +413,13 @@ public final class SelectorPropManager {
                     }
                 } catch (RuntimeException textError) {
                     log.accept("Haywire: " + type.displayName()
-                            + " selector name line failed (" + textError
-                            + ") — hint line still shows.");
+                            + " selector text lines failed (" + textError
+                            + ") — animal still pickable.");
                 }
                 synchronized (this) {
                     bodies.put(type.id(), new Body(ref, lobby, uuidComponent.getUuid(),
-                            textRef, textUuid, spot.x, spot.y, spot.z, idleSet));
+                            textRef, textUuid, hintRef, hintUuid,
+                            spot.x, spot.y, spot.z, idleSet));
                 }
                 warnedSpawnFailure.remove(type.id());
                 log.accept("Haywire: " + type.displayName()
@@ -413,6 +474,7 @@ public final class SelectorPropManager {
                     synchronized (this) {
                         bodies.put(type.id(), new Body(fresh, lobby, body.uuid(),
                                 body.textRef(), body.textUuid(),
+                                body.hintRef(), body.hintUuid(),
                                 body.x(), body.y(), body.z(), body.idleSet()));
                     }
                 }
@@ -427,25 +489,22 @@ public final class SelectorPropManager {
                     animations.setPlayingAnimation(AnimationSlot.Movement, body.idleSet());
                 }
                 if (store != null) {
-                    Nameplate hint = store.getComponent(ref, Nameplate.getComponentType());
-                    if (hint == null) {
-                        store.putComponent(ref, Nameplate.getComponentType(),
-                                new Nameplate(nameplateHintText(type)));
-                    } else if (!nameplateHintText(type).equals(hint.getText())) {
-                        hint.setText(nameplateHintText(type));
-                    }
-                    // Text line vanished (chunk unload drops
-                    // non-persistent props): respawn the pair so
+                    // Either text line vanished (chunk unload drops
+                    // non-persistent props): respawn the set so
                     // exactly one of each stands.
                     boolean textAlive = body.textUuid() != null
                             && lobby.getEntityStore().getRefFromUUID(body.textUuid()) != null;
-                    if (!textAlive) {
+                    boolean hintAlive = body.hintUuid() != null
+                            && lobby.getEntityStore().getRefFromUUID(body.hintUuid()) != null;
+                    if (!textAlive || !hintAlive) {
                         synchronized (this) {
                             bodies.remove(type.id());
                         }
                         removeBody(lobby, ref, body.uuid());
+                        removeBody(lobby, body.textRef(), body.textUuid());
+                        removeBody(lobby, body.hintRef(), body.hintUuid());
                         log.accept("Haywire: " + type.displayName()
-                                + " selector name line vanished — respawning selector.");
+                                + " selector text line vanished — respawning selector.");
                         spawn(type, lobby, spot);
                     }
                 }
@@ -466,6 +525,7 @@ public final class SelectorPropManager {
         safeExecute(body.world(), () -> {
             removeBody(body.world(), body.ref(), body.uuid());
             removeBody(body.world(), body.textRef(), body.textUuid());
+            removeBody(body.world(), body.hintRef(), body.hintUuid());
         });
     }
 
@@ -497,6 +557,7 @@ public final class SelectorPropManager {
                     bodies.values().forEach(body -> {
                         tracked.add(body.uuid());
                         if (body.textUuid() != null) tracked.add(body.textUuid());
+                        if (body.hintUuid() != null) tracked.add(body.hintUuid());
                     });
                 }
                 Set<String> selectorTexts = new HashSet<>();

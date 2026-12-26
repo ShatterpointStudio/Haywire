@@ -31,7 +31,11 @@ effect has no scale setting), `CarryHeight`,
 carrying this animal slows the farmer — its weight),
 `GrabHalfWidth`, `GrabHalfHeight`, `GrabCentreHeight` (the
 box the farmer must point at to grab it), and
-`StruggleHitsToBreakFree`. Defaults: chicken fast/small
+`StruggleHitsToBreakFree`, and
+`SelectorNameplateOffset` (extra blocks raising both floating
+lobby selector lines above that animal's model top; 0 = just
+above the head, cow/goat default 0.15, sheep 0.10 for
+ horns/ears). Defaults: chicken fast/small
 (live-proven numbers), cow slow/big/heavy but breaks free
 in 3 hits, pig/sheep/goat in the middle. An existing
 `chicken.json` with only `Speed` keeps its saved speed and

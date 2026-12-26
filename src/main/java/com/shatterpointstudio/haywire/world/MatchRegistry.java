@@ -181,7 +181,8 @@ public final class MatchRegistry {
                 new java.util.Random(), log, animalConfigs);
         this.lobbyDummySpawner = new DummySpawner(config, log, animalConfigs);
         this.selectorProps = new SelectorPropManager(config, log,
-                typeId -> lobbyGame.animalConfig(typeId).scale);
+                typeId -> lobbyGame.animalConfig(typeId).scale,
+                        typeId -> lobbyGame.animalConfig(typeId).selectorNameplateOffset);
         this.lobbyBridge = new WorldBridge(lobbyGame, config, lobbyDummySpawner, log, selectorProps);
         lobbyGame.setMatchListener(lobbyBridge);
         lobbyGame.setLaunchHandler(this::launchMatch);

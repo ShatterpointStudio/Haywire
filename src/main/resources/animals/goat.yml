@@ -56,3 +56,10 @@ grab_centre_height: 0.6
 # break free while carried. A wrong-moment press resets to 0.
 # Default: 4
 struggle_hits_to_break_free: 4
+
+# Extra blocks to raise both floating lobby selector lines
+# (animal name + "F / click to pick") above this animal's model
+# top. 0 = just above the head. Raise if ears/horns poke into
+# the text; negative lowers it. Live key: SelectorNameplateOffset.
+# Default: 0.15
+selector_nameplate_offset: 0.15

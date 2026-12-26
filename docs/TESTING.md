@@ -38,6 +38,27 @@ shipping any new block:
 6. Boot validation is the first retest step, before any
    placement or gameplay check.
 
+## Retest: selector nameplate heights (2026-12-26)
+
+Screenshot showed the coloured name missing on sheep/goat/cow
+(hidden inside the model — it sat at a fixed +0.45) and below
+the "F / click to pick" line on pig/chicken. Both lines now
+ride tiny props anchored to each model's bounding-box top:
+coloured NAME on top, "F / click to pick" under it, both
+above the head. Per-animal `SelectorNameplateOffset` in each
+animal JSON raises/lowers both lines (cow/goat 0.15, sheep
+0.10, chicken/pig 0).
+
+1. Pull, `mvn package`, replace jar, restart. Boot check first.
+2. Join lobby, screenshot all five selectors: NAME above
+   "F / click to pick", both clear of heads/horns/ears on
+   chicken, pig, cow, sheep, goat.
+3. If a line still touches a model, raise that animal's
+   `SelectorNameplateOffset` by 0.1 in its JSON, restart,
+   screenshot again — tell Glorp the value that looks right.
+4. Return from a match: still one of each, lines up, pick
+   still one message.
+
 ## Retest: dummy mix, countdown middle, selector nameplates (2026-12-26)
 
 Fix batch after the prop-selector build (verified perfect):

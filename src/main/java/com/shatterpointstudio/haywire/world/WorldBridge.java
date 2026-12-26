@@ -895,7 +895,8 @@ public final class WorldBridge implements MatchListener {
         }
         this.selectorProps = selectorProps != null ? selectorProps
                 : new SelectorPropManager(config, log,
-                        typeId -> game.animalConfig(typeId).scale);
+                        typeId -> game.animalConfig(typeId).scale,
+                        typeId -> game.animalConfig(typeId).selectorNameplateOffset);
         this.exitGate = new ExitGate(log);
         this.vanillaHints = new VanillaHints(log);
     }
