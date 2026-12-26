@@ -38,6 +38,45 @@ shipping any new block:
 6. Boot validation is the first retest step, before any
    placement or gameplay check.
 
+## Retest: dummy mix, countdown middle, selector nameplates (2026-12-26)
+
+Fix batch after the prop-selector build (verified perfect):
+dummy animals drew pure-random and could streak sheep/chickens
+only; countdown sat low; selector text was one long line;
+selectors vanished after a match (lobby chunk unload drops the
+non-persistent props, and the return entry check could fire
+while the player's world still read as the farm copy).
+
+1. **Boot check first**: server stays up, no asset validation
+   failure. Join lobby: exactly ONE of each selector, idle
+   moving, two text lines above each — coloured upper-case
+   animal name, then "F / click to pick" under it. Screenshot
+   the nameplates (nameplate has no size/bold setting in
+   0.8.3, so upper-case + colour is the emphasis; spacing of
+   the two lines is the thing to judge).
+2. **Dummy mix, several matches** — stand on Farmer pad:
+   ```
+   /haywire dummy add --role=animal --count=8
+   ```
+   Expected: all five animals among the eight (shuffled bag:
+   every set of five dummy animals contains each animal once;
+   console queue lines name each dummy's animal, and
+   "Lobby: animal types" logs the match mix). End with
+   `/haywire skip` twice, repeat once — mix again, no
+   sheep/chicken-only match.
+3. **Countdown middle** — animal run:
+   ```
+   /haywire dummy add --role=farmer --count=1
+   /haywire dummy add --role=animal --count=7
+   ```
+   Big 5-1 on the pads and scramble 15-1 now sit at screen
+   middle. Screenshot one number to judge exact height.
+4. **Selectors after a match**: return to lobby from step 2/3
+   — exactly one of each selector standing again, nameplates
+   up, F/right-click pick still one message. Restart server,
+   join: still one of each. Two players joining/returning at
+   once must not double them (global manager + reservations).
+
 ## Retest: on-screen countdowns (2026-12-26)
 
 Big centre-screen number, own HUD group: lobby final 5

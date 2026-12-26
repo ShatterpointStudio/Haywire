@@ -142,6 +142,9 @@ public final class MatchRegistry {
     private final HaywireGame lobbyGame;
     private final WorldBridge lobbyBridge;
     private final DummySpawner lobbyDummySpawner;
+    // Global selector lifecycle: ONE manager for the lobby
+    // world, shared by every bridge (see WorldBridge).
+    private final SelectorPropManager selectorProps;
 
     // Live match contexts by id, in launch order, plus the
     // player ownership map. Guarded by synchronizing on this.
@@ -177,7 +180,9 @@ public final class MatchRegistry {
         this.lobbyGame = new HaywireGame(config, chickenConfig, farmerConfig,
                 new java.util.Random(), log, animalConfigs);
         this.lobbyDummySpawner = new DummySpawner(config, log, animalConfigs);
-        this.lobbyBridge = new WorldBridge(lobbyGame, config, lobbyDummySpawner, log);
+        this.selectorProps = new SelectorPropManager(config, log,
+                typeId -> lobbyGame.animalConfig(typeId).scale);
+        this.lobbyBridge = new WorldBridge(lobbyGame, config, lobbyDummySpawner, log, selectorProps);
         lobbyGame.setMatchListener(lobbyBridge);
         lobbyGame.setLaunchHandler(this::launchMatch);
         lobbyGame.getLobby().setCountdownGate(this::countdownGateOpen);
@@ -408,7 +413,7 @@ public final class MatchRegistry {
         HaywireGame matchGame = new HaywireGame(config, chickenConfig, farmerConfig,
                 new java.util.Random(), log, animalConfigs);
         DummySpawner matchSpawner = new DummySpawner(config, log, animalConfigs);
-        WorldBridge matchBridge = new WorldBridge(matchGame, config, matchSpawner, log);
+        WorldBridge matchBridge = new WorldBridge(matchGame, config, matchSpawner, log, selectorProps);
         matchGame.markAsMatchContext();
         matchGame.setMatchListener(matchBridge);
         matchGame.setConsecutiveSpawnFailures(failures);

@@ -11,6 +11,7 @@ import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.server.core.asset.type.model.config.Model;
 import com.hypixel.hytale.server.core.asset.type.model.config.ModelAsset;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.entity.nameplate.NameColor;
 import com.hypixel.hytale.server.core.entity.nameplate.Nameplate;
 import com.hypixel.hytale.server.core.modules.entity.component.ActiveAnimationComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
@@ -97,6 +98,7 @@ import java.util.function.ToDoubleFunction;
 public final class SelectorPropManager {
 
     private record Body(Ref<EntityStore> ref, World world, UUID uuid,
+                        Ref<EntityStore> textRef, UUID textUuid,
                         double x, double y, double z, String idleSet) {
     }
 
@@ -111,6 +113,12 @@ public final class SelectorPropManager {
     private final Consumer<String> log;
     private final ToDoubleFunction<String> scaleFor;
     private final Map<String, Body> bodies = new HashMap<>();
+    // Spawn reservations: entry checks are idempotent and global
+    // (one manager per lobby world, shared by every bridge), but
+    // spawns land async on the world thread — without a
+    // reservation, two players entering together could both see
+    // "no body" and spawn two. Reserved under this monitor.
+    private final Set<String> pendingSpawns = new HashSet<>();
     private final Set<String> scannedWorlds = new HashSet<>();
     private final Set<String> warnedSpawnFailure = new HashSet<>();
     private final Set<String> loggedAnimationSets = new HashSet<>();
@@ -122,9 +130,35 @@ public final class SelectorPropManager {
         this.scaleFor = scaleFor == null ? typeId -> 1.0 : scaleFor;
     }
 
-    // The floating text above a selector. Pure, for the harness.
+    // Floating text above a selector, two lines (Alayna
+    // 2026-12-26): animal name on line 1, pick hint on line 2.
+    // Nameplate carries ONE text + ONE colour, no size/bold
+    // fields in 0.8.3 (verified in JAR), so line 1 rides its own
+    // tiny prop entity above the animal, coloured per animal and
+    // upper-case for emphasis; line 2 is the animal's own
+    // nameplate, plain. Pure, for the harness.
+    public static String nameplateNameText(AnimalType type) {
+        return type.displayName().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    public static String nameplateHintText(AnimalType type) {
+        return "F / click to pick";
+    }
+
+    // Old single-line text, kept so the leftover scan still
+    // recognises pre-two-line selector props.
     public static String nameplateText(AnimalType type) {
         return type.displayName() + " — F / click to pick";
+    }
+
+    public static NameColor nameplateColor(AnimalType type) {
+        return switch (type.id()) {
+            case "pig" -> NameColor.Rose;
+            case "cow" -> NameColor.Ember;
+            case "sheep" -> NameColor.Sky;
+            case "goat" -> NameColor.KweebecGreen;
+            default -> NameColor.Sunlit;
+        };
     }
 
     // Pick the idle set from a model's real set names. Pure, for
@@ -205,9 +239,13 @@ public final class SelectorPropManager {
                 remove(type.id());
                 body = null;
             }
-            if (body == null) {
+            boolean pending;
+            synchronized (this) {
+                pending = pendingSpawns.contains(type.id());
+            }
+            if (body == null && !pending) {
                 spawn(type, lobby, spot);
-            } else {
+            } else if (body != null) {
                 verifyAndAnimate(type, lobby, spot, body);
             }
         }
@@ -228,12 +266,13 @@ public final class SelectorPropManager {
     }
 
     private void spawn(AnimalType type, World lobby, GameConfig.SelectorSpot spot) {
-        safeExecute(lobby, () -> {
-            synchronized (this) {
-                if (bodies.containsKey(type.id())) {
-                    return; // Another entry beat us to it.
-                }
+        synchronized (this) {
+            if (bodies.containsKey(type.id()) || !pendingSpawns.add(type.id())) {
+                return; // Tracked, or another entry already reserved it.
             }
+        }
+        safeExecute(lobby, () -> {
+          try {
             try {
                 ModelAsset asset = ModelAsset.getAssetMap().getAsset(type.modelId());
                 if (asset == null) {
@@ -268,9 +307,10 @@ public final class SelectorPropManager {
                 // The F aim-ray fallback covers it if the event
                 // never fires for a prop; dedupe handles both firing.
                 holder.addComponent(Interactable.getComponentType(), Interactable.INSTANCE);
-                // Floating "Pig — F / click to pick" above the animal.
+                // Line 2 above the animal; line 1 (coloured name)
+                // rides the tiny text prop spawned below.
                 holder.addComponent(Nameplate.getComponentType(),
-                        new Nameplate(nameplateText(type)));
+                        new Nameplate(nameplateHintText(type)));
                 if (idleSet != null) {
                     ActiveAnimationComponent animations = new ActiveAnimationComponent();
                     animations.setPlayingAnimation(AnimationSlot.Movement, idleSet);
@@ -282,9 +322,43 @@ public final class SelectorPropManager {
                     warnOnce(type, "did not spawn");
                     return;
                 }
+                // Line 1: coloured upper-case name on its own
+                // tiny (near-invisible) prop 0.45 above the spot,
+                // so its nameplate floats above line 2.
+                Ref<EntityStore> textRef = null;
+                UUID textUuid = null;
+                try {
+                    Model tiny = Model.createScaledModel(asset, 0.01f);
+                    Holder<EntityStore> textHolder = EntityStore.REGISTRY.newHolder();
+                    textHolder.addComponent(TransformComponent.getComponentType(),
+                            new TransformComponent(new Vector3d(spot.x, spot.y + 0.45, spot.z),
+                                    new Rotation3f()));
+                    textHolder.addComponent(ModelComponent.getComponentType(),
+                            new ModelComponent(tiny));
+                    textHolder.addComponent(BoundingBox.getComponentType(),
+                            new BoundingBox(tiny.getBoundingBox()));
+                    UUIDComponent textUuidComponent = UUIDComponent.randomUUID();
+                    textHolder.addComponent(UUIDComponent.getComponentType(), textUuidComponent);
+                    textHolder.addComponent(NetworkId.getComponentType(),
+                            new NetworkId(entityStore.takeNextNetworkId()));
+                    textHolder.addComponent(PropComponent.getComponentType(), PropComponent.get());
+                    Nameplate namePlate = new Nameplate(nameplateNameText(type));
+                    namePlate.setColor(nameplateColor(type));
+                    textHolder.addComponent(Nameplate.getComponentType(), namePlate);
+                    textRef = store.addEntity(textHolder, AddReason.SPAWN);
+                    if (textRef != null && textRef.isValid()) {
+                        textUuid = textUuidComponent.getUuid();
+                    } else {
+                        textRef = null;
+                    }
+                } catch (RuntimeException textError) {
+                    log.accept("Haywire: " + type.displayName()
+                            + " selector name line failed (" + textError
+                            + ") — hint line still shows.");
+                }
                 synchronized (this) {
                     bodies.put(type.id(), new Body(ref, lobby, uuidComponent.getUuid(),
-                            spot.x, spot.y, spot.z, idleSet));
+                            textRef, textUuid, spot.x, spot.y, spot.z, idleSet));
                 }
                 warnedSpawnFailure.remove(type.id());
                 log.accept("Haywire: " + type.displayName()
@@ -296,7 +370,16 @@ public final class SelectorPropManager {
                         + type.displayName() + ".");
             } catch (RuntimeException error) {
                 warnOnce(type, "spawn failed (" + error + ")");
+            } finally {
+                synchronized (this) {
+                    pendingSpawns.remove(type.id());
+                }
             }
+          } catch (RuntimeException ignored) {
+            synchronized (this) {
+                pendingSpawns.remove(type.id());
+            }
+          }
         });
     }
 
@@ -329,6 +412,7 @@ public final class SelectorPropManager {
                     store = ref.getStore();
                     synchronized (this) {
                         bodies.put(type.id(), new Body(fresh, lobby, body.uuid(),
+                                body.textRef(), body.textUuid(),
                                 body.x(), body.y(), body.z(), body.idleSet()));
                     }
                 }
@@ -342,10 +426,28 @@ public final class SelectorPropManager {
                     }
                     animations.setPlayingAnimation(AnimationSlot.Movement, body.idleSet());
                 }
-                if (store != null
-                        && store.getComponent(ref, Nameplate.getComponentType()) == null) {
-                    store.putComponent(ref, Nameplate.getComponentType(),
-                            new Nameplate(nameplateText(type)));
+                if (store != null) {
+                    Nameplate hint = store.getComponent(ref, Nameplate.getComponentType());
+                    if (hint == null) {
+                        store.putComponent(ref, Nameplate.getComponentType(),
+                                new Nameplate(nameplateHintText(type)));
+                    } else if (!nameplateHintText(type).equals(hint.getText())) {
+                        hint.setText(nameplateHintText(type));
+                    }
+                    // Text line vanished (chunk unload drops
+                    // non-persistent props): respawn the pair so
+                    // exactly one of each stands.
+                    boolean textAlive = body.textUuid() != null
+                            && lobby.getEntityStore().getRefFromUUID(body.textUuid()) != null;
+                    if (!textAlive) {
+                        synchronized (this) {
+                            bodies.remove(type.id());
+                        }
+                        removeBody(lobby, ref, body.uuid());
+                        log.accept("Haywire: " + type.displayName()
+                                + " selector name line vanished — respawning selector.");
+                        spawn(type, lobby, spot);
+                    }
                 }
             } catch (RuntimeException ignored) {
                 // Next lobby entry retries.
@@ -362,18 +464,22 @@ public final class SelectorPropManager {
             return;
         }
         safeExecute(body.world(), () -> {
-            try {
-                Ref<EntityStore> ref = body.ref();
-                if (ref == null || !ref.isValid()) {
-                    ref = body.world().getEntityStore().getRefFromUUID(body.uuid());
-                }
-                if (ref != null && ref.isValid()) {
-                    ref.getStore().removeEntity(ref, RemoveReason.REMOVE);
-                }
-            } catch (RuntimeException error) {
-                log.accept("Haywire: could not remove a selector body: " + error);
-            }
+            removeBody(body.world(), body.ref(), body.uuid());
+            removeBody(body.world(), body.textRef(), body.textUuid());
         });
+    }
+
+    private void removeBody(World world, Ref<EntityStore> ref, UUID uuid) {
+        try {
+            if ((ref == null || !ref.isValid()) && uuid != null) {
+                ref = world.getEntityStore().getRefFromUUID(uuid);
+            }
+            if (ref != null && ref.isValid()) {
+                ref.getStore().removeEntity(ref, RemoveReason.REMOVE);
+            }
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not remove a selector body: " + error);
+        }
     }
 
     // First-entry cleanup: remove everything selector-shaped that
@@ -388,11 +494,16 @@ public final class SelectorPropManager {
             try {
                 Set<UUID> tracked = new HashSet<>();
                 synchronized (this) {
-                    bodies.values().forEach(body -> tracked.add(body.uuid()));
+                    bodies.values().forEach(body -> {
+                        tracked.add(body.uuid());
+                        if (body.textUuid() != null) tracked.add(body.textUuid());
+                    });
                 }
                 Set<String> selectorTexts = new HashSet<>();
                 for (AnimalType type : AnimalType.ALL) {
                     selectorTexts.add(nameplateText(type));
+                    selectorTexts.add(nameplateNameText(type));
+                    selectorTexts.add(nameplateHintText(type));
                 }
                 Store<EntityStore> store = lobby.getEntityStore().getStore();
                 List<Ref<EntityStore>> leftovers = new ArrayList<>();

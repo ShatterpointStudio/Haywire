@@ -874,6 +874,17 @@ public final class WorldBridge implements MatchListener {
     }
 
     public WorldBridge(HaywireGame game, GameConfig config, DummySpawner dummySpawner, Consumer<String> log) {
+        this(game, config, dummySpawner, log, null);
+    }
+
+    // selectorProps is GLOBAL: one manager per lobby world,
+    // shared by the lobby bridge and every match bridge
+    // (MatchRegistry owns it). Selector lifecycle must never be
+    // per-player or per-match — multiple players joining or
+    // returning run the same idempotent entry check against the
+    // same tracked singleton per animal.
+    public WorldBridge(HaywireGame game, GameConfig config, DummySpawner dummySpawner,
+                       Consumer<String> log, SelectorPropManager selectorProps) {
         this.game = game;
         this.config = config;
         this.dummySpawner = dummySpawner;
@@ -882,8 +893,9 @@ public final class WorldBridge implements MatchListener {
         for (AnimalType type : AnimalType.ALL) {
             penGates.put(type.id(), new PenGate(log, type));
         }
-        this.selectorProps = new SelectorPropManager(config, log,
-                typeId -> game.animalConfig(typeId).scale);
+        this.selectorProps = selectorProps != null ? selectorProps
+                : new SelectorPropManager(config, log,
+                        typeId -> game.animalConfig(typeId).scale);
         this.exitGate = new ExitGate(log);
         this.vanillaHints = new VanillaHints(log);
     }
@@ -6641,11 +6653,17 @@ public final class WorldBridge implements MatchListener {
         if (lobbyWorld != null && world != null
                 && world.getName().equals(lobbyWorld.getName())) {
             selectorProps.ensureOnLobbyEntry();
-            return;
         }
-        if (world != null && lobbyWorld != null) {
-            return; // Entered some other world; lobby entry fires its own.
-        }
+        // Bounded retries even when the first check sees another
+        // world: on return-from-match the ready event can fire
+        // while the player's world still reads as the farm copy,
+        // and no second ready fires after the transfer lands —
+        // selectors then never respawned after a match (Alayna
+        // 2026-12-26). Retrying the idempotent global check a
+        // bounded few times covers the transfer window; it is
+        // still entry-only, never a standing poll, and the
+        // shared manager's reservations stop duplicates however
+        // many players enter at once.
         List<Long> retries = lobbyEntryRetryDelaysMs();
         if (attempt >= retries.size()) return;
         java.util.concurrent.CompletableFuture.delayedExecutor(
@@ -7312,6 +7330,12 @@ public final class WorldBridge implements MatchListener {
                             + "return — handing camera back anyway.");
                 }
                 applyLobbyReturnCamera(ref, playerId);
+                if (inLobby) {
+                    // Back in the lobby: selectors may have been
+                    // dropped with the unloaded lobby chunk during
+                    // the match. Idempotent global entry check.
+                    selectorProps.ensureOnLobbyEntry();
+                }
                 return;
             }
             applyLobbyCameraOnArrival(playerId, attempt + 1);

@@ -4,7 +4,9 @@ import com.shatterpointstudio.haywire.config.GameConfig;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -302,11 +304,20 @@ public class LobbyManager {
         return playerId == null ? null : animalPreferences.get(playerId);
     }
 
-    // Roll a dummy animal's type: a random mix across all five
-    // animals, from the lobby's Random (seeded in tests, so the
-    // mix is deterministic there).
+    // Shuffled bag of dummy animal types. Pure random rolls can
+    // streak (Alayna saw only sheep + chickens in a match,
+    // 2026-12-26); drawing from a shuffled bag of all five
+    // guarantees every animal appears once in each set of five
+    // dummy animals, equally weighted, order still random.
+    private final Deque<AnimalType> dummyAnimalBag = new ArrayDeque<>();
+
     public synchronized AnimalType rollDummyAnimalType() {
-        return AnimalType.ALL.get(random.nextInt(AnimalType.ALL.size()));
+        if (dummyAnimalBag.isEmpty()) {
+            List<AnimalType> bag = new ArrayList<>(AnimalType.ALL);
+            Collections.shuffle(bag, random);
+            dummyAnimalBag.addAll(bag);
+        }
+        return dummyAnimalBag.removeFirst();
     }
 
     // Is the countdown running right now?
@@ -537,6 +548,7 @@ public class LobbyManager {
         queued.put(playerId, new LobbyEntry(playerId, preference,
                 dummy || keepDummy, keepType));
         log.accept("Lobby: " + playerId + (dummy ? " (test dummy)" : "") + " queued as " + preference
+                + (keepType != null ? " (" + AnimalType.byIdOrDefault(keepType).displayName() + ")" : "")
                 + " (" + queued.size() + "/" + config.maxTotalPlayers() + ").");
 
         // After every join, check whether the countdown should start
