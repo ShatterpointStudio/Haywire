@@ -1274,6 +1274,19 @@ public final class WorldBridge implements MatchListener {
             if (staleFreecamChecked.add(playerId)) {
                 clearStaleFreecam(playerRef);
             }
+            // Same for stale Haywire effects (freeze / slows /
+            // morph / ghost): the end screen freezes real bodies
+            // with the infinite carry-freeze (Stun parent — that
+            // is also the painterly screen wash), and that effect
+            // is saved with the player. A disconnect or server
+            // stop during the recap can therefore leave someone
+            // frozen at spawn on next launch, camera rotating
+            // fine, movement dead (Alayna, 2026-12-26). Unlike
+            // the click/freecam checks this runs EVERY second,
+            // not once: a join still loading can miss the first
+            // sweep, and the check is a cheap hasEffect lookup
+            // that only logs/chats when something is removed.
+            clearStaleHaywireEffects(playerRef, lobbyWorld.getName());
             World playerWorld = universe.getWorld(playerRef.getWorldUuid());
             if (playerWorld == null || !playerWorld.getName().equals(lobbyWorld.getName())) {
                 // Not in the lobby world: if they were queued from a
@@ -6377,6 +6390,79 @@ public final class WorldBridge implements MatchListener {
         });
     }
 
+    // Every Haywire effect that must never be worn in the
+    // lobby. Pure list (no world code) so the harness can
+    // assert the freeze/morph/ghost ids stay covered.
+    public static List<String> staleLobbyEffectIds() {
+        List<String> ids = new ArrayList<>();
+        ids.add(CARRY_FREEZE_EFFECT_ID);
+        for (AnimalType type : AnimalType.ALL) {
+            ids.add(carrySlowEffectId(type));
+            ids.add(type.morphEffectId());
+        }
+        ids.add(STRUGGLE_SLOW_EFFECT_ID);
+        ids.add(FARMER_SPEED_EFFECT_ID);
+        ids.add(ESCAPED_GHOST_EFFECT_ID);
+        return ids;
+    }
+
+    // Clear STALE Haywire effects from a lobby player (see the
+    // pollPads call site). Lobby world only, so the instance
+    // spike's deliberate morph in its farm copy is never
+    // stripped, and match-owned players never reach here
+    // (pollPads skips them; a reconnect into a live match or
+    // end screen keeps its freeze until that match returns
+    // them). Only Haywire's own effect ids are removed.
+    private void clearStaleHaywireEffects(PlayerRef playerRef, String lobbyWorldName) {
+        if (playerRef == null) {
+            return;
+        }
+        String playerId = playerRef.getUuid().toString();
+        if (ownedElsewhere.test(playerId)) {
+            return;
+        }
+        Universe universe = Universe.get();
+        if (universe == null) {
+            return;
+        }
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null || !world.getName().equals(lobbyWorldName)) {
+            return;
+        }
+        safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid() || ref.getStore() == null) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                List<String> cleared = new ArrayList<>();
+                for (String effectId : staleLobbyEffectIds()) {
+                    if (removeEffectFromEntity(ref, store, effectId)) {
+                        cleared.add(effectId);
+                    }
+                }
+                if (!cleared.isEmpty()) {
+                    morphTracker.markUnmorphed(playerId);
+                    carryEffectPlayers.remove(playerId);
+                    // The freeze's Stun wash / end-screen shot
+                    // may still be on the client: explicit
+                    // unlocked lobby-return view clears it and
+                    // V works at once.
+                    applyLobbyReturnCamera(playerRef, playerId);
+                    hideHud(playerId);
+                    log.accept("Haywire: cleared stale Haywire effect(s) " + cleared
+                            + " from " + playerRef.getUsername()
+                            + " in the lobby — movement and camera restored.");
+                    sendChat(playerRef, "Haywire: a leftover effect from the last "
+                            + "match was cleared — you can move again.");
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: clearing stale Haywire effects failed: " + error);
+            }
+        });
+    }
+
     // Stale-freecam sweep over everyone online (scramble
     // start): tracked ghosts are exitAllFreecam's job; this
     // catches the untracked type persisted on a saved player.
@@ -6533,6 +6619,12 @@ public final class WorldBridge implements MatchListener {
     private void showEndScreenFor(String playerId) {
         PlayerRef ref = playerRefOf(playerId);
         if (ref == null) return;
+        // Reconnect during the recap: the lobby stale-effect
+        // sweep never touches match-owned players, but a body
+        // saved without the freeze (disconnect before it was
+        // applied) must still hold still for the shot. Applying
+        // an effect already worn is a no-op (Ignore overlap).
+        applyEffect(playerId, CARRY_FREEZE_EFFECT_ID);
         GameConfig.EndScreenShot shot = config.endScreenShot(endScreenAnimalsWon);
         if (shot != null) {
             applyEndScreenShot(ref, shot);

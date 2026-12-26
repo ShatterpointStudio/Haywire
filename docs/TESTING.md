@@ -38,6 +38,24 @@ shipping any new block:
 6. Boot validation is the first retest step, before any
    placement or gameplay check.
 
+## Retest: frozen-at-spawn recovery (2026-12-26)
+
+The end screen freezes bodies with the infinite carry-freeze
+effect, which is saved with the player — disconnecting or
+stopping the server during the recap could leave you frozen
+at spawn next launch (camera rotates, movement dead, painterly
+Stun wash). The lobby now sweeps stale Haywire effects
+(freeze/slows/morph/ghost) off anyone in the lobby world who
+is not in a match, every second.
+
+1. **Boot check**, replace jar, join: within a second you
+   should unfreeze, wash gone, chat says a leftover effect
+   was cleared. Walk + V to confirm.
+2. **Normal match + end screen**: recap still freezes the
+   shot, F skip returns you moving normally.
+3. **Disconnect during recap, reconnect**: you rejoin the
+   recap frozen in the shot, not freed in the lobby.
+
 ## Retest: all five animals (2026-12-24)
 
 Chicken, pig, cow, sheep and goat are all playable now (no
