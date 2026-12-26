@@ -65,6 +65,7 @@ public final class GameConfig {
     public static final BuilderCodec<GameConfig> LOBBY_CODEC = BuilderCodec.builder(GameConfig.class, GameConfig::new)
             .append(new KeyedCodec<>("LobbyCountdownSeconds", Codec.INTEGER), (config, value) -> config.lobbyCountdownSeconds = value, config -> config.lobbyCountdownSeconds).add()
             .append(new KeyedCodec<>("LobbyCountdownFullSeconds", Codec.INTEGER), (config, value) -> config.lobbyCountdownFullSeconds = value, config -> config.lobbyCountdownFullSeconds).add()
+            .append(new KeyedCodec<>("LobbyCountdownDisplaySeconds", Codec.INTEGER), (config, value) -> config.lobbyCountdownDisplaySeconds = value, config -> config.lobbyCountdownDisplaySeconds).add()
             .append(new KeyedCodec<>("LobbyPadWorld", Codec.STRING), (config, value) -> config.lobbyPadWorld = value, config -> config.lobbyPadWorld).add()
             .append(new KeyedCodec<>("LobbyAnimalPadX", Codec.DOUBLE), (config, value) -> config.lobbyAnimalPadX = value, config -> config.lobbyAnimalPadX).add()
             .append(new KeyedCodec<>("LobbyAnimalPadY", Codec.DOUBLE), (config, value) -> config.lobbyAnimalPadY = value, config -> config.lobbyAnimalPadY).add()
@@ -106,6 +107,7 @@ public final class GameConfig {
     public void copyLobbyFrom(GameConfig other) {
         this.lobbyCountdownSeconds = other.lobbyCountdownSeconds;
         this.lobbyCountdownFullSeconds = other.lobbyCountdownFullSeconds;
+        this.lobbyCountdownDisplaySeconds = other.lobbyCountdownDisplaySeconds;
         this.lobbyPadWorld = other.lobbyPadWorld;
         this.lobbyAnimalPadX = other.lobbyAnimalPadX;
         this.lobbyAnimalPadY = other.lobbyAnimalPadY;
@@ -128,6 +130,7 @@ public static final BuilderCodec<GameConfig> MATCH_CODEC = BuilderCodec.builder(
             .append(new KeyedCodec<>("MinAnimals", Codec.INTEGER), (config, value) -> config.minAnimals = value, config -> config.minAnimals).add()
             .append(new KeyedCodec<>("MaxAnimals", Codec.INTEGER), (config, value) -> config.maxAnimals = value, config -> config.maxAnimals).add()
             .append(new KeyedCodec<>("ScrambleSeconds", Codec.INTEGER), (config, value) -> config.scrambleSeconds = value, config -> config.scrambleSeconds).add()
+            .append(new KeyedCodec<>("ScrambleCountdownDisplaySeconds", Codec.INTEGER), (config, value) -> config.scrambleCountdownDisplaySeconds = value, config -> config.scrambleCountdownDisplaySeconds).add()
             .append(new KeyedCodec<>("RescueHoldSeconds", Codec.INTEGER), (config, value) -> config.rescueHoldSeconds = value, config -> config.rescueHoldSeconds).add()
             .append(new KeyedCodec<>("AimPromptRange", Codec.DOUBLE), (config, value) -> config.aimPromptRange = value, config -> config.aimPromptRange).add()
             .append(new KeyedCodec<>("ApproachPromptRange", Codec.DOUBLE), (config, value) -> config.approachPromptRange = value, config -> config.approachPromptRange).add()
@@ -159,6 +162,7 @@ public static final BuilderCodec<GameConfig> MATCH_CODEC = BuilderCodec.builder(
         this.minAnimals = other.minAnimals;
         this.maxAnimals = other.maxAnimals;
         this.scrambleSeconds = other.scrambleSeconds;
+        this.scrambleCountdownDisplaySeconds = other.scrambleCountdownDisplaySeconds;
         this.rescueHoldSeconds = other.rescueHoldSeconds;
         this.aimPromptRange = other.aimPromptRange;
         this.approachPromptRange = other.approachPromptRange;
@@ -527,6 +531,17 @@ public static final BuilderCodec<GameConfig> TESTING_CODEC = BuilderCodec.builde
     // From config.yml: scramble_seconds. Default: 15.
     public int scrambleSeconds = 15;
 
+    // Big centre-screen scramble countdown: show it for the
+    // final this-many seconds of the scramble. 0 (the default)
+    // means the WHOLE scramble, however long scrambleSeconds
+    // is — so tuning the scramble length never silently cuts
+    // the countdown short. A positive number shows only that
+    // final stretch; -1 turns the on-screen scramble countdown
+    // off. Live key: ScrambleCountdownDisplaySeconds in
+    // match.json. Clamped to -1..120, and never wider than
+    // the scramble itself (see scrambleCountdownDisplayWindow).
+    public int scrambleCountdownDisplaySeconds = 0;
+
     // How long a teammate must hold interact on a pen to rescue a penned animal, in seconds.
     // From config.yml: rescue_hold_seconds. Default: 5.
     public int rescueHoldSeconds = 5;
@@ -538,6 +553,15 @@ public static final BuilderCodec<GameConfig> TESTING_CODEC = BuilderCodec.builde
     // How many seconds the lobby countdown jumps to when the lobby fills to max players.
     // From config.yml: lobby_countdown_full_seconds. Default: 10.
     public int lobbyCountdownFullSeconds = 10;
+
+    // Big centre-screen lobby countdown: show it for the final
+    // this-many seconds while queued players stand on the pads
+    // (default 5, so 5-4-3-2-1). 0 turns the on-screen lobby
+    // countdown off; chat messages are unaffected. Live key:
+    // LobbyCountdownDisplaySeconds in lobby.json. Clamped to
+    // 0..lobbyCountdownSeconds — a window wider than the
+    // countdown itself would just mean "the whole countdown".
+    public int lobbyCountdownDisplaySeconds = 5;
 
     // How many task stations are on the map, and how many tasks must be
     // completed to fill the damage meter, for each lobby size.
@@ -1792,6 +1816,33 @@ public static final BuilderCodec<GameConfig> TESTING_CODEC = BuilderCodec.builde
         return minAnimals + 1;
     }
 
+    // The lobby countdown's on-screen window, after clamping:
+    // show the big number while this many seconds or fewer
+    // remain. 0 = never show. Safe to call before clamping
+    // (the harness sets fields directly), so it re-applies the
+    // same bounds clampToSaneRanges() does.
+    public int lobbyCountdownDisplayWindow() {
+        if (lobbyCountdownDisplaySeconds <= 0) {
+            return 0;
+        }
+        return Math.min(lobbyCountdownDisplaySeconds,
+                Math.max(0, lobbyCountdownSeconds));
+    }
+
+    // The scramble countdown's on-screen window: the configured
+    // final stretch, where 0 means the whole scramble and -1
+    // (or any negative) means off. Never wider than the
+    // scramble itself, and a 0-second scramble shows nothing.
+    public int scrambleCountdownDisplayWindow() {
+        if (scrambleSeconds <= 0 || scrambleCountdownDisplaySeconds < 0) {
+            return 0;
+        }
+        if (scrambleCountdownDisplaySeconds == 0) {
+            return scrambleSeconds;
+        }
+        return Math.min(scrambleCountdownDisplaySeconds, scrambleSeconds);
+    }
+
     // How many animals must escape for the animals to win: OVER half.
     // From the plan: 8 animals need 5 escapes, 7 animals need 4.
     // (animalCount / 2) + 1 gives exactly that for both even and odd counts.
@@ -1921,6 +1972,22 @@ public static final BuilderCodec<GameConfig> TESTING_CODEC = BuilderCodec.builde
         }
         if (lobbyCountdownFullSeconds > lobbyCountdownSeconds) {
             lobbyCountdownFullSeconds = lobbyCountdownSeconds;
+        }
+        // On-screen countdown windows (see the field comments):
+        // lobby 0 = off, never wider than the countdown;
+        // scramble 0 = whole scramble, -1 = off, capped at the
+        // same 120s ceiling as the scramble itself.
+        if (lobbyCountdownDisplaySeconds < 0) {
+            lobbyCountdownDisplaySeconds = 0;
+        }
+        if (lobbyCountdownDisplaySeconds > lobbyCountdownSeconds) {
+            lobbyCountdownDisplaySeconds = lobbyCountdownSeconds;
+        }
+        if (scrambleCountdownDisplaySeconds < -1) {
+            scrambleCountdownDisplaySeconds = -1;
+        }
+        if (scrambleCountdownDisplaySeconds > 120) {
+            scrambleCountdownDisplaySeconds = 120;
         }
         if (taskStations3To4Animals < 1) {
             taskStations3To4Animals = 1;

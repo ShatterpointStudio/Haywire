@@ -9,6 +9,7 @@ import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.math.vector.Transform;
 import com.hypixel.hytale.server.core.Message;
+import com.shatterpointstudio.haywire.chat.HaywireChat;
 import com.hypixel.hytale.server.core.asset.type.entityeffect.config.EntityEffect;
 import com.hypixel.hytale.server.core.entity.effect.EffectControllerComponent;
 import com.hypixel.hytale.server.core.entity.entities.Player;
@@ -42,6 +43,7 @@ import com.shatterpointstudio.haywire.config.AnimalConfig;
 import com.shatterpointstudio.haywire.game.AnimalType;
 import com.shatterpointstudio.haywire.game.AimMath;
 import com.shatterpointstudio.haywire.game.CameraTracker;
+import com.shatterpointstudio.haywire.game.CountdownDisplay;
 import com.shatterpointstudio.haywire.game.FreecamTracker;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
@@ -313,7 +315,13 @@ public final class WorldBridge implements MatchListener {
     private final Map<String, PenGate> penGates = new HashMap<>();
     // Lobby animal-picker NPC bodies (lobby bridge only in
     // practice; match bridges never poll pads).
-    private final SelectorNpcManager selectorNpcs;
+    private final SelectorPropManager selectorProps;
+    // Selector pick dedupe (player id -> "typeId@ms"): one F
+    // press fires BOTH UseEntityEvent and the Haywire Press
+    // aim fallback, so the same pick arrived twice (live
+    // 2026-12-26: "you picked the Chicken!" x2). Same player +
+    // same animal inside the window = one pick, one message.
+    private final Map<String, String> lastSelectorPick = new HashMap<>();
     // Wrong-pen chat throttle (farmer id -> last warned ms).
     private final Map<String, Long> wrongPenWarned = new HashMap<>();
     private final ExitGate exitGate;
@@ -393,10 +401,10 @@ public final class WorldBridge implements MatchListener {
         return gate != null ? gate : penGates.get(AnimalType.CHICKEN.id());
     }
 
-    // ---- Lobby animal picker (selector NPCs) ----
+    // ---- Lobby animal picker (selector props) ----
     // Which animal a selector body picks, or null.
     public AnimalType selectorTypeOf(UUID entityUuid) {
-        String id = selectorNpcs.typeOfBody(entityUuid);
+        String id = selectorProps.typeOfBody(entityUuid);
         return id == null ? null : AnimalType.byId(id);
     }
 
@@ -405,7 +413,7 @@ public final class WorldBridge implements MatchListener {
     // pick and confirm in chat + HUD. Same picks allowed by
     // design; no pick at all = chicken (documented default).
     public void selectorUse(UUID playerUuid, UUID targetUuid) {
-        String id = selectorNpcs.typeOfBody(targetUuid);
+        String id = selectorProps.typeOfBody(targetUuid);
         AnimalType type = id == null ? null : AnimalType.byId(id);
         if (type != null) {
             selectAnimal(playerUuid, type);
@@ -414,6 +422,22 @@ public final class WorldBridge implements MatchListener {
 
     public void selectAnimal(UUID playerUuid, AnimalType type) {
         if (playerUuid == null || type == null) return;
+        // Dedupe the double-fire (see lastSelectorPick): the
+        // second arrival of the same pick within 1s is dropped
+        // silently. A different animal, or the same one after
+        // the window, picks (and messages) normally.
+        synchronized (lastSelectorPick) {
+            long now = System.currentTimeMillis();
+            String previous = lastSelectorPick.get(playerUuid.toString());
+            if (previous != null) {
+                int at = previous.lastIndexOf('@');
+                if (previous.substring(0, at).equals(type.id())
+                        && now - Long.parseLong(previous.substring(at + 1)) < 1000) {
+                    return;
+                }
+            }
+            lastSelectorPick.put(playerUuid.toString(), type.id() + "@" + now);
+        }
         PlayerRef ref = playerRefOf(playerUuid.toString());
         if (ref == null) return;
         if (ownedElsewhere.test(playerUuid.toString())) {
@@ -430,11 +454,11 @@ public final class WorldBridge implements MatchListener {
     }
 
     public void respawnSelector(String typeId) {
-        selectorNpcs.respawn(typeId);
+        selectorProps.respawn(typeId);
     }
 
     public void clearSelectors() {
-        selectorNpcs.clearAll();
+        selectorProps.clearAll();
     }
 
     // Forget these players' pad entries (lobby bridge, called by
@@ -527,6 +551,27 @@ public final class WorldBridge implements MatchListener {
     // is no real player behind a dummy id to show one to.
     // Cleared when a match starts and ends.
     private final Map<String, HaywireHud> huds = new HashMap<>();
+
+    // Big centre-screen countdown, desired state per player
+    // ("detail|seconds"): what their HUD should be showing
+    // right now, lobby final seconds or scramble. Remembered
+    // separately from the HUD object because the two race: the
+    // scramble countdown's first number is decided in the same
+    // breath as the HUD add (which runs later, on the player's
+    // world thread), and a player can disconnect mid-scramble
+    // and reconnect to a fresh client. showHud applies the
+    // desired countdown the moment an add lands, and every
+    // per-second update re-sends it, so neither race can lose
+    // more than the current second. Cleared on hide, match
+    // end, and scramble start. Dummies never get an entry.
+    private final Map<String, String> countdownDesired = new HashMap<>();
+    // Players whose HUD add is queued but has not run yet
+    // (player id -> queued-at millis), so a second showHud in
+    // the same second cannot queue a duplicate add, and a hide
+    // in that gap still removes it. An entry older than a few
+    // seconds is stale (its world died before running it) and
+    // no longer blocks a fresh add.
+    private final Map<String, Long> hudAddPending = new HashMap<>();
 
     // End screen recap (Alayna, 2026-12-16): ranked rows as
     // handed over at recap start, who already skipped back
@@ -837,7 +882,8 @@ public final class WorldBridge implements MatchListener {
         for (AnimalType type : AnimalType.ALL) {
             penGates.put(type.id(), new PenGate(log, type));
         }
-        this.selectorNpcs = new SelectorNpcManager(config, log);
+        this.selectorProps = new SelectorPropManager(config, log,
+                typeId -> game.animalConfig(typeId).scale);
         this.exitGate = new ExitGate(log);
         this.vanillaHints = new VanillaHints(log);
     }
@@ -854,7 +900,7 @@ public final class WorldBridge implements MatchListener {
         for (PenGate gate : penGates.values()) {
             gate.close(stationMarkerWorld(null), config);
         }
-        selectorNpcs.clearAll();
+        selectorProps.clearAll();
         exitGate.closeAll(stationMarkerWorld(null), config);
     }
 
@@ -1060,6 +1106,13 @@ public final class WorldBridge implements MatchListener {
 
     @Override
     public void onPrepareFailed(String reason, boolean requeued, List<String> realPlayerIds) {
+        // No scramble ever started, and the lobby number came
+        // off at countdown FINISHED (before preparing). Clear
+        // any desired countdown anyway, so a requeue's fresh
+        // countdown is the only thing that can show a number.
+        for (String playerId : realPlayerIds) {
+            countdownDesired.remove(playerId);
+        }
         sessionWorld = null;
         sessionGeneration = -1;
         if (!requeued) {
@@ -1241,10 +1294,10 @@ public final class WorldBridge implements MatchListener {
         if (lobbyWorld == null) {
             return;
         }
-        // Keep the five animal-picker bodies standing at
-        // their saved lobby spots (spawn on boot, respawn if
-        // killed/moved, remove duplicates/unset).
-        selectorNpcs.ensure();
+        // Selector props are entry-only (2026-12-26): spawned/
+        // verified when a player enters the lobby, never polled
+        // here — the per-second NPC ensure duplicated ~50 bodies
+        // per spot while the lobby chunk was unloaded.
         Set<String> seenOnline = new HashSet<>();
         for (PlayerRef playerRef : universe.getPlayers()) {
             if (playerRef == null) {
@@ -2454,32 +2507,139 @@ public final class WorldBridge implements MatchListener {
     // countdown starting, 10 seconds left, and the match starting
     // — plus a cancellation message, so a cancelled countdown
     // does not leave queued players wondering why nothing
-    // happened. No message every second, and no big on-screen
-    // countdown: that is a FINAL-version piece, not V1.
+    // happened. No chat message every second; the final
+    // seconds also get the big on-screen number (DISPLAY).
     // The message goes out on the direct path (sendChat, below),
     // the same one the pad messages and the role card use.
     @Override
     public void onLobbyCountdown(LobbyManager.CountdownEvent event) {
+        // The big on-screen number (final seconds on the pads):
+        // HUD only, no chat. Only the event's real queued
+        // players are named — nobody else in the lobby, nobody
+        // in a running match, and never a dummy.
+        if (event.kind() == LobbyManager.CountdownKind.DISPLAY) {
+            for (String playerId : event.realPlayerIds()) {
+                showCountdownFor(playerId, CountdownDisplay.lobbyDetail(),
+                        event.secondsRemaining());
+            }
+            return;
+        }
+        if (event.kind() == LobbyManager.CountdownKind.DISPLAY_HIDDEN) {
+            for (String playerId : event.realPlayerIds()) {
+                // The lobby HUD exists only for this countdown,
+                // so hiding takes the whole HUD away — the match
+                // bridge adds its own under the same key later.
+                hideCountdownFor(playerId, true);
+            }
+            return;
+        }
         String text = switch (event.kind()) {
             case STARTED -> "Haywire: match starting in " + event.secondsRemaining() + " seconds!";
             case TEN_SECONDS_LEFT -> "Haywire: 10 seconds left!";
             case FINISHED -> "Haywire: match starting!";
             case CANCELLED -> "Haywire: countdown cancelled — not enough players. Queue up again to start a match!";
+            case DISPLAY, DISPLAY_HIDDEN -> null; // handled above
         };
         Universe universe = Universe.get();
         if (universe == null) {
             return;
         }
         for (String playerId : event.realPlayerIds()) {
+            // Finished (match preparing) and cancelled both take
+            // the big number away, whoever is still queued. A
+            // player who stepped off and caused the cancel was
+            // already hidden by their DISPLAY_HIDDEN.
+            if (event.kind() == LobbyManager.CountdownKind.FINISHED
+                    || event.kind() == LobbyManager.CountdownKind.CANCELLED) {
+                hideCountdownFor(playerId, true);
+            }
             try {
                 PlayerRef playerRef = universe.getPlayer(UUID.fromString(playerId));
-                if (playerRef != null) {
+                if (playerRef != null && text != null) {
                     sendChat(playerRef, text);
                 }
             } catch (IllegalArgumentException notAUuid) {
                 // A bad id: skip it, so one bad id never blocks
                 // the message for the rest of the queue.
             }
+        }
+    }
+
+    // The scramble's big on-screen countdown, for THIS match's
+    // real players only (concurrent matches each have their own
+    // bridge, so numbers can never cross between farms). The
+    // wording differs per role; dummies get nothing. An offline
+    // player's desired number is still remembered, so a
+    // reconnect mid-scramble shows the current second.
+    @Override
+    public void onScrambleCountdown(int secondsRemaining, String farmerId,
+                                    List<String> animalIds, List<String> dummyIds) {
+        if (farmerId != null && (dummyIds == null || !dummyIds.contains(farmerId))) {
+            showCountdownFor(farmerId, CountdownDisplay.scrambleDetail(true),
+                    secondsRemaining);
+        }
+        if (animalIds != null) {
+            for (String animalId : animalIds) {
+                if (dummyIds != null && dummyIds.contains(animalId)) {
+                    continue;
+                }
+                showCountdownFor(animalId, CountdownDisplay.scrambleDetail(false),
+                        secondsRemaining);
+            }
+        }
+    }
+
+    // Farmer released / scramble skipped / match ended during
+    // the scramble: the number comes off, the match HUD stays.
+    @Override
+    public void onScrambleCountdownHidden(String farmerId,
+                                          List<String> animalIds, List<String> dummyIds) {
+        if (farmerId != null && (dummyIds == null || !dummyIds.contains(farmerId))) {
+            hideCountdownFor(farmerId, false);
+        }
+        if (animalIds != null) {
+            for (String animalId : animalIds) {
+                if (dummyIds == null || !dummyIds.contains(animalId)) {
+                    hideCountdownFor(animalId, false);
+                }
+            }
+        }
+    }
+
+    // Remember + show one player's countdown number. Adds
+    // their HUD first if this bridge has none for them (lobby
+    // final seconds; scramble start races the add — see
+    // countdownDesired).
+    private void showCountdownFor(String playerId, String detail, int secondsRemaining) {
+        if (playerId == null || playerId.startsWith("dummy-")) {
+            return;
+        }
+        countdownDesired.put(playerId, detail + "|" + secondsRemaining);
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) {
+            return; // offline: desired state applies on reconnect
+        }
+        if (huds.containsKey(playerId)) {
+            withHud(playerRef, hud -> hud.showCountdown(detail, secondsRemaining));
+        } else {
+            showHud(playerRef);
+        }
+    }
+
+    // Forget + hide one player's countdown number.
+    // removeHud=true also takes the whole HUD away (lobby:
+    // it existed only for the countdown).
+    private void hideCountdownFor(String playerId, boolean removeHud) {
+        if (playerId == null) {
+            return;
+        }
+        countdownDesired.remove(playerId);
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef != null && huds.containsKey(playerId)) {
+            withHud(playerRef, HaywireHud::hideCountdown);
+        }
+        if (removeHud) {
+            hideHud(playerId);
         }
     }
 
@@ -3702,7 +3862,16 @@ public final class WorldBridge implements MatchListener {
             return;
         }
         String playerId = playerRef.getUuid().toString();
+        long queuedAt = System.currentTimeMillis();
+        Long pendingSince = hudAddPending.get(playerId);
+        if (pendingSince != null && queuedAt - pendingSince < 5000) {
+            // An add is already queued; it applies the latest
+            // desired countdown when it lands.
+            return;
+        }
+        hudAddPending.put(playerId, queuedAt);
         safeExecute(world, () -> {
+            HaywireHud hud = null;
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 Store<EntityStore> store = ref.getStore();
@@ -3712,11 +3881,28 @@ public final class WorldBridge implements MatchListener {
                             + " — no Player component.");
                     return;
                 }
-                HaywireHud hud = new HaywireHud(playerRef);
+                hud = new HaywireHud(playerRef);
                 huds.put(playerId, hud);
                 player.getHudManager().addCustomHud(playerRef, hud);
+                // A countdown decided before this add landed
+                // (scramble's first second, lobby display,
+                // reconnect mid-scramble) shows immediately.
+                String desired = countdownDesired.get(playerId);
+                if (desired != null) {
+                    int at = desired.lastIndexOf('|');
+                    hud.showCountdown(desired.substring(0, at),
+                            Integer.parseInt(desired.substring(at + 1)));
+                }
             } catch (RuntimeException error) {
+                // Never leave a half-added HUD in the map: a
+                // later countdown update would write to a HUD
+                // the client does not have.
+                if (hud != null) {
+                    huds.remove(playerId, hud);
+                }
                 log.accept("Haywire: could not show the HUD to " + playerRef.getUsername() + ": " + error);
+            } finally {
+                hudAddPending.remove(playerId, queuedAt);
             }
         });
     }
@@ -3726,9 +3912,18 @@ public final class WorldBridge implements MatchListener {
     // same player is a no-op; the removal itself runs on the
     // player's world thread, like the add.
     private void hideHud(String playerId) {
-        if (playerId == null || huds.remove(playerId) == null) {
+        if (playerId == null) {
             return;
         }
+        countdownDesired.remove(playerId);
+        boolean hadHud = huds.remove(playerId) != null;
+        if (!hadHud && !hudAddPending.containsKey(playerId)) {
+            return;
+        }
+        // Even with no HUD object yet, a queued add may land
+        // after this call (stepped off the pad in the same
+        // second the number appeared): queue the removal too,
+        // so it runs after the add on the same world thread.
         Universe universe = Universe.get();
         if (universe == null) {
             return;
@@ -3913,7 +4108,7 @@ public final class WorldBridge implements MatchListener {
     // queue change itself has already happened.
     private void sendChat(PlayerRef playerRef, String text) {
         try {
-            playerRef.sendMessage(Message.raw(text));
+            playerRef.sendMessage(HaywireChat.message(text));
         } catch (RuntimeException error) {
             log.accept("Haywire: could not send a chat message to " + playerRef.getUsername() + ": " + error);
         }
@@ -3929,6 +4124,8 @@ public final class WorldBridge implements MatchListener {
         clearAimState();
         vanillaHints.clear();
         huds.clear();
+        countdownDesired.clear();
+        hudAddPending.clear();
         inputActionPressesLogged = 0;
         holdingRescue.clear();
         lastTaskPressMillis.clear();
@@ -6409,7 +6606,51 @@ public final class WorldBridge implements MatchListener {
     }
 
     public void onLobbyEntryCheck(PlayerRef playerRef) {
+        // Reconnect (or transfer back) into the lobby while the
+        // big lobby number should be showing for this queued
+        // player: their client may have lost the HUD, so add it
+        // fresh — showHud applies the desired countdown. Lobby
+        // world only, and never for a match-owned player (their
+        // own bridge owns their HUD).
+        if (playerRef != null
+                && countdownDesired.containsKey(playerRef.getUuid().toString())
+                && !ownedElsewhere.test(playerRef.getUuid().toString())) {
+            Universe universe = Universe.get();
+            World lobbyWorld = resolveLobbyWorld(config, log);
+            World world = universe == null ? null
+                    : universe.getWorld(playerRef.getWorldUuid());
+            if (lobbyWorld != null && world != null
+                    && world.getName().equals(lobbyWorld.getName())) {
+                showHud(playerRef);
+            }
+        }
         attemptLobbyEntryCheck(playerRef, 0);
+        // Selector props share the entry-only lifecycle: spawn/
+        // verify/idle-reassert when someone enters the lobby,
+        // never on a poll. Bounded retries ride the same loading
+        // window as the stale-effect check.
+        attemptSelectorEntry(playerRef, 0);
+    }
+
+    private void attemptSelectorEntry(PlayerRef playerRef, int attempt) {
+        if (playerRef == null) return;
+        World lobbyWorld = resolveLobbyWorld(config, log);
+        Universe universe = Universe.get();
+        World world = universe == null ? null
+                : universe.getWorld(playerRef.getWorldUuid());
+        if (lobbyWorld != null && world != null
+                && world.getName().equals(lobbyWorld.getName())) {
+            selectorProps.ensureOnLobbyEntry();
+            return;
+        }
+        if (world != null && lobbyWorld != null) {
+            return; // Entered some other world; lobby entry fires its own.
+        }
+        List<Long> retries = lobbyEntryRetryDelaysMs();
+        if (attempt >= retries.size()) return;
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                retries.get(attempt), java.util.concurrent.TimeUnit.MILLISECONDS)
+                .execute(() -> attemptSelectorEntry(playerRef, attempt + 1));
     }
 
     private void attemptLobbyEntryCheck(PlayerRef playerRef, int attempt) {
@@ -6869,6 +7110,8 @@ public final class WorldBridge implements MatchListener {
             returnFromEndScreen(playerId);
         }
         huds.clear();
+        countdownDesired.clear();
+        hudAddPending.clear();
         // Remove the farm copy once everyone is back in the
         // lobby (verified empty first; never yank a populated
         // world). Generation guard: a new match's copy is a
@@ -7017,7 +7260,7 @@ public final class WorldBridge implements MatchListener {
                 // context path was unreliable in the live test.
                 // Sent inside execute(), like the role card, so it
                 // runs on the world thread with the teleport.
-                playerRef.sendMessage(Message.raw("Haywire: the match is over — welcome back to the lobby!"));
+                playerRef.sendMessage(HaywireChat.message("Haywire: the match is over — welcome back to the lobby!"));
             } catch (RuntimeException error) {
                 log.accept("Haywire: return to the lobby failed for " + playerRef.getUsername() + ": " + error);
             }
@@ -7116,11 +7359,11 @@ public final class WorldBridge implements MatchListener {
             log.accept("Haywire: farm spawn for " + (isFarmer ? "the farmer" : "animals")
                     + " is NOT set yet — " + playerRef.getUsername() + " was NOT teleported. "
                     + "Set it with /haywirespawn set --role=" + (isFarmer ? "farmer" : "animal") + " (operator only).");
-            playerRef.sendMessage(Message.raw("Haywire: you are " + roleName + "! "
+            playerRef.sendMessage(HaywireChat.message("Haywire: you are " + roleName + "! "
                     + (isFarmer
                             ? "Catch the animals and walk them back to the coop."
                             : "Break things, fill the damage meter, and escape!")));
-            playerRef.sendMessage(Message.raw("Haywire: the farm spawn for "
+            playerRef.sendMessage(HaywireChat.message("Haywire: the farm spawn for "
                     + (isFarmer ? "the farmer" : "animals")
                     + " has not been set yet, so you were not teleported. An operator needs to set it with "
                     + "/haywirespawn set --role=" + (isFarmer ? "farmer" : "animal") + "."));
@@ -7134,7 +7377,7 @@ public final class WorldBridge implements MatchListener {
         if (targetWorld == null) {
             log.accept("Haywire: no live farm copy — " + playerRef.getUsername()
                     + " was NOT teleported (fail closed).");
-            playerRef.sendMessage(Message.raw("Haywire: the farm copy is not ready, "
+            playerRef.sendMessage(HaywireChat.message("Haywire: the farm copy is not ready, "
                     + "so you were not teleported. Tell an operator to check /haywireinstance status."));
             return;
         }
@@ -7165,7 +7408,7 @@ public final class WorldBridge implements MatchListener {
                 // CommandReplies for why the direct path is used:
                 // context.sendMessage() replies were not reaching
                 // players in the live test).
-                playerRef.sendMessage(Message.raw("Haywire: you are " + roleName + "! "
+                playerRef.sendMessage(HaywireChat.message("Haywire: you are " + roleName + "! "
                         + (isFarmer
                                 ? "Catch the animals and walk them back to the coop."
                                 : "Break things, fill the damage meter, and escape!")));

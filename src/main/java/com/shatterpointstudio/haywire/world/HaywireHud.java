@@ -72,7 +72,7 @@ public final class HaywireHud extends CustomUIHud {
     private static final String CONTAINER = "Haywire/HaywireHud.ui";
     private static final String ROOT = "#HaywireRoot";
     // INDEPENDENT groups (damage / PRESS NOW / grab aim /
-    // approach hint / task bar), like the EntitysRealm
+    // approach hint / task bar / countdown), like the EntitysRealm
     // TrialHud's separate element groups: updating or hiding
     // one can never hide another. The old build shared one
     // group between the proximity prompt and PRESS NOW, so
@@ -86,7 +86,8 @@ public final class HaywireHud extends CustomUIHud {
             "Haywire/HaywireApproach.ui",
             "Haywire/HaywireTaskBar.ui",
             "Haywire/HaywireRescueBar.ui",
-            "Haywire/HaywireEndScreen.ui"
+            "Haywire/HaywireEndScreen.ui",
+            "Haywire/HaywireCountdown.ui"
     };
 
     // What the HUD last showed, so only changes are sent (the
@@ -106,6 +107,8 @@ public final class HaywireHud extends CustomUIHud {
     private String rescueLabelShown;
     private float rescueValueShown = -1.0f;
     private float damageValueShown = -1.0f;
+    private boolean countdownShown;
+    private String countdownTextShown;
 
     // Creates one player's HUD. WorldBridge adds it with
     // HudManager.addCustomHud — this constructor alone does not
@@ -122,6 +125,49 @@ public final class HaywireHud extends CustomUIHud {
         for (String element : ELEMENTS) {
             commands.append(ROOT, element);
         }
+    }
+
+    // Show the big centre-screen countdown: a detail line
+    // ("Match starting in", "Hide! Farmer released in", ...)
+    // over the huge number. Own group above PRESS NOW, so it
+    // can never hide — or be hidden by — PRESS NOW, damage,
+    // approach, task/rescue bars, aim, or the end screen.
+    // Plain String Text, never Message.raw (crash fix above).
+    void showCountdown(String detail, int secondsRemaining) {
+        String shown = detail + "|" + secondsRemaining;
+        UICommandBuilder commands = new UICommandBuilder();
+        boolean changed = false;
+        if (!countdownShown) {
+            countdownShown = true;
+            changed = true;
+        }
+        // Assert Visible on every update, not only the first:
+        // a reconnect can leave the client unsure of the group
+        // state while this object still thinks it is showing,
+        // and one extra field once a second is cheap insurance.
+        commands.set("#HaywireCountdownGroup.Visible", true);
+        if (!Objects.equals(shown, countdownTextShown)) {
+            countdownTextShown = shown;
+            commands.set("#HaywireCountdownDetail.Text", detail);
+            commands.set("#HaywireCountdownLabel.Text",
+                    String.valueOf(secondsRemaining));
+            changed = true;
+        }
+        if (changed) {
+            update(false, commands);
+        }
+    }
+
+    // Hide ONLY the countdown group.
+    void hideCountdown() {
+        if (!countdownShown) {
+            return;
+        }
+        countdownShown = false;
+        countdownTextShown = null;
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireCountdownGroup.Visible", false);
+        update(false, commands);
     }
 
     // Show the damage meter number: "Damage 0/3", "Damage 2/3",
@@ -366,6 +412,7 @@ public final class HaywireHud extends CustomUIHud {
 
     // Hide every gameplay element for the end screen shot.
     void hideGameplayForEndScreen() {
+        hideCountdown();
         hidePressPrompt();
         hideAimPrompt();
         hideApproach();

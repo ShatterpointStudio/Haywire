@@ -101,8 +101,10 @@ public class LobbyManager {
     // countdown starts, when 10 seconds are left, and when it
     // ends. CANCELLED is a fourth, so a cancelled countdown does
     // not leave queued players wondering why nothing happened.
-    // The big on-screen countdown in the middle of the screen is
-    // a FINAL-version piece, not V1 — chat is the V1 version.
+    // DISPLAY / DISPLAY_HIDDEN are the big centre-screen number
+    // (final seconds on the pads, config
+    // LobbyCountdownDisplaySeconds): show/update it, or take it
+    // away. They carry no chat — WorldBridge only touches the HUD.
     public enum CountdownKind {
         // The countdown just started (minimum reached).
         STARTED,
@@ -112,7 +114,20 @@ public class LobbyManager {
         FINISHED,
         // The countdown was cancelled — the queue dropped below
         // the minimum while it was running.
-        CANCELLED
+        CANCELLED,
+        // Show (or update) the big on-screen number: the
+        // countdown is inside its display window. Fires when
+        // the window is entered (ticking in, a full-lobby jump
+        // landing inside it, a short countdown starting inside
+        // it, joining while it is showing) and on each new
+        // second inside it — never twice for the same number
+        // and audience.
+        DISPLAY,
+        // Take the big on-screen number away from the listed
+        // players: they left the queue while it was showing, or
+        // it stopped showing without a FINISHED/CANCELLED (those
+        // two hide it themselves). No chat goes with this.
+        DISPLAY_HIDDEN
     }
 
     // One countdown moment, as handed to the listener: what
@@ -346,6 +361,17 @@ public class LobbyManager {
     // cleared whenever a countdown starts, finishes, or cancels.
     private boolean tenSecondAnnounced = false;
 
+    // On-screen countdown tracking: is the big number showing
+    // right now, with what seconds and to which real players?
+    // Remembering all three is what stops duplicate DISPLAY
+    // events (the registry refreshes the countdown every
+    // second; a refresh that changed nothing must stay silent)
+    // and lets a player who steps off a pad mid-display be
+    // hidden individually while everyone else keeps counting.
+    private boolean displayShowing = false;
+    private int lastDisplaySeconds = 0;
+    private List<String> lastDisplayAudience = List.of();
+
     // Register (or clear, with null) the countdown listener.
     // Called once by HaywireGame's constructor.
     public synchronized void setCountdownListener(CountdownListener listener) {
@@ -517,6 +543,10 @@ public class LobbyManager {
         // or jump. Starting and jumping live in one helper so join()
         // and leave() cannot drift apart.
         updateCountdownAfterQueueChange();
+        // Joining inside the display window (or filling the
+        // lobby so the jump lands inside it) shows the number
+        // to the whole queue at once, joiner included.
+        refreshCountdownDisplay();
         return true;
     }
 
@@ -535,6 +565,17 @@ public class LobbyManager {
         }
         log.accept("Lobby: " + playerId + (removed.isDummy() ? " (test dummy)" : "") + " left the queue ("
                 + queued.size() + "/" + config.maxTotalPlayers() + ").");
+        // Stepping off a pad while the big number is showing
+        // hides it for the leaver only — they are no longer
+        // queued, so no later event would ever name them. The
+        // rest of the queue keeps counting (or gets CANCELLED
+        // below, which hides it for them).
+        if (!removed.isDummy() && displayShowing) {
+            List<String> audience = new ArrayList<>(lastDisplayAudience);
+            audience.remove(playerId);
+            lastDisplayAudience = List.copyOf(audience);
+            fireCountdownEvent(CountdownKind.DISPLAY_HIDDEN, 0, List.of(playerId));
+        }
         cancelCountdownIfBelowMinimum();
         return true;
     }
@@ -597,6 +638,9 @@ public class LobbyManager {
             countdownRunning = false;
             countdownSecondsRemaining = 0;
             tenSecondAnnounced = false;
+            // FINISHED hides the big number (WorldBridge); just
+            // forget it was showing so no DISPLAY_HIDDEN follows.
+            clearDisplayTracking();
             log.accept("Lobby countdown finished — starting the match.");
             fireCountdownEvent(CountdownKind.FINISHED, 0);
             return TickResult.COUNTDOWN_FINISHED;
@@ -611,6 +655,10 @@ public class LobbyManager {
             tenSecondAnnounced = true;
             fireCountdownEvent(CountdownKind.TEN_SECONDS_LEFT, 10);
         }
+        // Entering the display window, and each second inside
+        // it, updates the big number. (A held countdown returns
+        // above without ticking, so its number simply stays.)
+        refreshCountdownDisplay();
         return TickResult.TICKING;
     }
 
@@ -632,6 +680,7 @@ public class LobbyManager {
         countdownRunning = false;
         countdownSecondsRemaining = 0;
         tenSecondAnnounced = false;
+        clearDisplayTracking();
         log.accept("Lobby countdown finished early (skipped by operator, test only) — starting the match.");
         fireCountdownEvent(CountdownKind.FINISHED, 0);
         return true;
@@ -699,6 +748,10 @@ public class LobbyManager {
                     + ". Dummies do nothing in-game and earn no points.");
         }
         log.accept("Lobby: match starting with farmer " + farmerId + " and " + animalIds.size() + " animal(s).");
+        // Normally FINISHED already hid the big number; if
+        // roles are ever assigned without it, hide it now while
+        // the audience is still known.
+        hideCountdownDisplayNow();
         queued.clear();
         countdownRunning = false;
         countdownSecondsRemaining = 0;
@@ -816,6 +869,7 @@ public class LobbyManager {
         }
         open = true;
         updateCountdownAfterQueueChange();
+        refreshCountdownDisplay();
         return overflow;
     }
 
@@ -824,6 +878,7 @@ public class LobbyManager {
     // second by MatchRegistry; joins already do this themselves.
     public synchronized void refreshCountdown() {
         updateCountdownAfterQueueChange();
+        refreshCountdownDisplay();
     }
 
     // Put a finished countdown back on hold at the given seconds
@@ -842,11 +897,15 @@ public class LobbyManager {
         tenSecondAnnounced = countdownSecondsRemaining <= 10;
         log.accept("Lobby countdown held at " + countdownSecondsRemaining
                 + "s — waiting for a free farm slot.");
+        // Held inside the display window: the number shows and
+        // stays until the gate opens and ticking resumes.
+        refreshCountdownDisplay();
     }
 
     // Clear the whole queue and stop the countdown. Used when a
     // match ends and the lobby resets for the next match.
     public synchronized void clear() {
+        hideCountdownDisplayNow();
         queued.clear();
         countdownRunning = false;
         countdownSecondsRemaining = 0;
@@ -861,6 +920,7 @@ public class LobbyManager {
             countdownRunning = false;
             countdownSecondsRemaining = 0;
             tenSecondAnnounced = false;
+            clearDisplayTracking();
             log.accept("Lobby countdown cancelled — below the minimum of " + config.minTotalPlayers() + " players.");
             fireCountdownEvent(CountdownKind.CANCELLED, 0);
         }
@@ -906,6 +966,50 @@ public class LobbyManager {
         }
     }
 
+    // Show/update/hide the big on-screen number to match the
+    // countdown right now. Called after every change that could
+    // move the countdown into, through, or out of its display
+    // window: a tick, a join (including the full-lobby jump), a
+    // requeue, a held re-arm, the registry's per-second refresh.
+    // Fires DISPLAY only when the number or the audience really
+    // changed, and DISPLAY_HIDDEN only on the showing -> hidden
+    // edge, so callers may refresh freely.
+    private void refreshCountdownDisplay() {
+        List<String> audience = realQueuedIds();
+        if (countdownRunning && CountdownDisplay.shouldShow(
+                countdownSecondsRemaining, config.lobbyCountdownDisplayWindow())) {
+            if (!displayShowing
+                    || lastDisplaySeconds != countdownSecondsRemaining
+                    || !lastDisplayAudience.equals(audience)) {
+                displayShowing = true;
+                lastDisplaySeconds = countdownSecondsRemaining;
+                lastDisplayAudience = audience;
+                fireCountdownEvent(CountdownKind.DISPLAY,
+                        countdownSecondsRemaining, audience);
+            }
+        } else if (displayShowing) {
+            clearDisplayTracking();
+            fireCountdownEvent(CountdownKind.DISPLAY_HIDDEN, 0, audience);
+        }
+    }
+
+    // Hide the big number now, if it is showing, naming the
+    // current real queue. For paths that clear the queue
+    // without a FINISHED/CANCELLED (assignRoles, clear).
+    private void hideCountdownDisplayNow() {
+        if (displayShowing) {
+            List<String> audience = realQueuedIds();
+            clearDisplayTracking();
+            fireCountdownEvent(CountdownKind.DISPLAY_HIDDEN, 0, audience);
+        }
+    }
+
+    private void clearDisplayTracking() {
+        displayShowing = false;
+        lastDisplaySeconds = 0;
+        lastDisplayAudience = List.of();
+    }
+
     // Hand one countdown moment to the listener (if any). The ids
     // are the REAL players queued right now — dummies are left
     // out, because there is nobody to send the chat message to.
@@ -916,11 +1020,16 @@ public class LobbyManager {
     // try/catch is cheap insurance against a future listener
     // that does something less careful.)
     private void fireCountdownEvent(CountdownKind kind, int secondsRemaining) {
+        fireCountdownEvent(kind, secondsRemaining, realQueuedIds());
+    }
+
+    private void fireCountdownEvent(CountdownKind kind, int secondsRemaining,
+                                    List<String> realPlayerIds) {
         if (countdownListener == null) {
             return;
         }
         try {
-            countdownListener.onCountdownEvent(new CountdownEvent(kind, secondsRemaining, realQueuedIds()));
+            countdownListener.onCountdownEvent(new CountdownEvent(kind, secondsRemaining, realPlayerIds));
         } catch (RuntimeException error) {
             log.accept("Lobby: countdown listener failed (" + kind + " not announced in chat): " + error);
         }

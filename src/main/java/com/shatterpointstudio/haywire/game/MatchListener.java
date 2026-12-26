@@ -84,9 +84,30 @@ public interface MatchListener {
     // does not care about the countdown can ignore them. The
     // event already carries only the REAL queued player ids —
     // dummies are left out by LobbyManager, so a listener never
-    // has to filter them. The big on-screen countdown is a
-    // FINAL-version piece; chat is the V1 version.
+    // has to filter them. DISPLAY / DISPLAY_HIDDEN are the big
+    // centre-screen number for the final seconds on the pads.
     default void onLobbyCountdown(LobbyManager.CountdownEvent event) {
+    }
+
+    // The scramble's big centre-screen countdown: show/update
+    // the number (secondsRemaining, inside the configured
+    // display window — the whole scramble by default). Fires
+    // once at scramble start if the scramble starts inside the
+    // window, then on each second inside it. Farmer and animal
+    // ids include dummies (dummyIds lists them); a listener
+    // must skip dummies and word the line per role. Default:
+    // nothing (harness listeners that do not care).
+    default void onScrambleCountdown(int secondsRemaining, String farmerId,
+                                     java.util.List<String> animalIds,
+                                     java.util.List<String> dummyIds) {
+    }
+
+    // The scramble countdown comes off screen: the farmer was
+    // released (timer or operator skip), or the match ended
+    // during the scramble. Fires at most once per showing.
+    default void onScrambleCountdownHidden(String farmerId,
+                                           java.util.List<String> animalIds,
+                                           java.util.List<String> dummyIds) {
     }
 
     // The same moment, but with the match's players attached: who

@@ -14,7 +14,7 @@ This repository is the plugin that makes that game happen. It is a Hytale server
 
 ## Status: V1 task stations + damage meter, countdown chat + skip-time
 
-**All five animals (2026-12-24, awaiting live retest):** chicken, pig, cow, sheep and goat are playable (no abilities yet) — lobby selector NPCs to pick your animal (no pick = Chicken, same picks allowed), a pen gate per animal (existing coop = chicken pen; farmer pens only in the correct pen, rescue frees one pen at a time), per-animal config files (`animals/<animal>.yml` / `<animal>.json`: speed, scale for NPC bodies, carry height/weight, grab box, struggle hits), and random-mix dummy animals. Setup + retest: `docs/TESTING.md` "all five animals".
+**All five animals (2026-12-24, awaiting live retest):** chicken, pig, cow, sheep and goat are playable (no abilities yet) — lobby selector prop animals (idle animation + nameplate) to pick your animal (no pick = Chicken, same picks allowed), a pen gate per animal (existing coop = chicken pen; farmer pens only in the correct pen, rescue frees one pen at a time), per-animal config files (`animals/<animal>.yml` / `<animal>.json`: speed, scale for NPC bodies, carry height/weight, grab box, struggle hits), and random-mix dummy animals. Setup + retest: `docs/TESTING.md` "all five animals".
 
 The scaffold is in, and it builds and loads (verified on Alayna's
 machine: `mvn package` works and the plugin loads on her local test
@@ -81,8 +81,13 @@ server). This commit adds the lobby and game state on top of it:
   seconds!"), when 10 seconds are left, and when the match starts
   — plus a message if the countdown is cancelled. Dummies get
   nothing. The 10-seconds message fires exactly once, even when
-  the lobby fills and the countdown jumps to 10. The big on-screen
-  countdown is a final-version piece; chat is the V1 version.
+  the lobby fills and the countdown jumps to 10. Queued players also
+  get a big centre-screen countdown for the final 5 seconds on
+  the pads (`LobbyCountdownDisplaySeconds` in `lobby.json`, 0 =
+  off), and everyone in the match gets one for the whole
+  scramble (`ScrambleCountdownDisplaySeconds` in `match.json`,
+  0 = whole scramble, -1 = off) — "Hide! Farmer released in"
+  for animals, "Farmer released in" for the farmer.
 - **Skip time while testing:** `/haywire skip` (operator only, test
   only, no arguments) skips the timed stage that is running — the
   lobby countdown, the scramble, or the match timer — so a match

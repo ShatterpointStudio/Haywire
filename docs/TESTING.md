@@ -38,6 +38,112 @@ shipping any new block:
 6. Boot validation is the first retest step, before any
    placement or gameplay check.
 
+## Retest: on-screen countdowns (2026-12-26)
+
+Big centre-screen number, own HUD group: lobby final 5
+seconds on the pads (queued real players only), scramble
+whole 15 seconds ("Hide! Farmer released in" for animals,
+"Farmer released in" for the farmer). Config:
+`LobbyCountdownDisplaySeconds` in lobby.json (default 5,
+0 = off), `ScrambleCountdownDisplaySeconds` in match.json
+(default 0 = whole scramble, -1 = off). Chat countdown
+messages unchanged.
+
+1. **Boot check first** (new HUD layout file): server stays
+   up, no asset validation failure. After boot, lobby.json
+   has `LobbyCountdownDisplaySeconds: 5` and match.json has
+   `ScrambleCountdownDisplaySeconds: 0`; your saved values
+   elsewhere are unchanged.
+2. **Animal run** — stand on the Animal pad, then paste:
+   ```
+   /haywire dummy add --role=farmer --count=1
+   /haywire dummy add --role=animal --count=7
+   ```
+   Lobby fills, countdown jumps to 10 (chat). Expected: NO
+   big number at 10-6; big "Match starting in" 5-4-3-2-1
+   centre screen; number gone while the farm copy prepares;
+   in the farm, "Hide! Farmer released in" 15 down to 1;
+   at release the number disappears and the damage meter
+   appears. Work a station: PRESS NOW / task bar / approach
+   hint all still show normally.
+3. **Step off / back on** — repeat step 2's queue. When the
+   big 5 appears, step off the pad: number gone at once
+   (countdown keeps running for the dummies). Step back on:
+   number returns at the current second. Optional cancel:
+   with the number showing, paste
+   `/haywire dummy remove --role=animal --count=6`
+   — below minimum, cancel chat, number gone.
+4. **Farmer run + scramble skip** — stand on the Farmer pad:
+   ```
+   /haywire dummy add --role=animal --count=8
+   ```
+   Expected: lobby 5-1, then "Farmer released in" 15-1.
+   Mid-scramble paste `/haywire skip`: number gone at once,
+   damage meter appears, tasks unlock.
+5. **Lobby skip** — queue minimum only (you on a pad plus):
+   ```
+   /haywire dummy add --role=animal --count=2
+   /haywire dummy add --role=farmer --count=1
+   /haywire skip
+   ```
+   Expected: no stuck lobby number; scramble countdown
+   still shows 15-1.
+6. **Not queued = no number** — stand OFF both pads:
+   ```
+   /haywire dummy add --role=animal --count=8
+   /haywire dummy add --role=farmer --count=1
+   ```
+   Expected: no big number for you in the final 5, and none
+   during their scramble. Cleanup:
+   ```
+   /haywire skip
+   /haywire skip
+   ```
+7. Optional: disconnect mid-scramble, reconnect within a
+   few seconds — number shows the current second, not 15.
+
+## Retest: chat colours (2026-12-26)
+
+All Haywire chat: gold bold "Haywire:" prefix, green body
+for good news, red body for warnings, plain otherwise.
+Console logging unchanged.
+
+1. Pick a selector animal: gold prefix, green pick message,
+   exactly once.
+2. Run a command wrong (e.g. `/haywire dummy add --role=cat`):
+   gold prefix, red warning.
+3. `/haywire dummy` usage: gold first line, plain indented
+   detail lines.
+4. Step on/off a pad: joined queue green, left queue red.
+
+## Retest: selector props + idle + nameplate (2026-12-26)
+
+Selectors are now prop display animals (no NPC behaviour):
+non-persistent, spawned/verified only when a player enters
+the lobby (no per-second check), idle animation playing,
+floating "Pig — F / click to pick" nameplate above each.
+First lobby entry removes the old duplicated NPC selectors
+(~50 per spot) — watch the log line counting them.
+
+1. Boot clean, join lobby: exactly ONE of each selector,
+   nameplate above each, idle animation moving (not statues).
+   Log lists each model's animation sets + chosen idle set.
+2. F once / right-click once: exactly one pick message each.
+3. Run a match, return to lobby: still exactly one of each.
+4. Restart server, join: still one of each (props do not
+   persist; entry respawns them).
+
+## Retest: selector pick message once (2026-12-26)
+
+One F press fired both the entity-use event and the press
+aim fallback, so "you picked the Chicken!" arrived twice.
+Same player + same animal within 1 second is now one pick.
+
+1. F on a selector animal once: exactly one pick message.
+2. Right-click a selector animal once: exactly one message.
+3. Pick a different animal straight after: message shows.
+4. Pick the same animal again after a second: message shows.
+
 ## Retest: frozen-at-spawn recovery (2026-12-26)
 
 The end screen freezes bodies with the infinite carry-freeze
@@ -1593,8 +1699,8 @@ log lines for the countdown are unchanged. A player who joins
 mid-countdown does not get a second "starting" message, and the
 10-seconds message only ever fires once, even when the lobby
 fills and the countdown jumps to 10 seconds. (The big on-screen
-countdown in the middle of the screen is a final-version piece,
-not V1 — chat is the V1 version.)
+countdown for the final seconds was added 2026-12-26 — see the
+retest script at the top of this file.)
 
 **You can skip the timed stage that is running.** Operator only,
 test only:

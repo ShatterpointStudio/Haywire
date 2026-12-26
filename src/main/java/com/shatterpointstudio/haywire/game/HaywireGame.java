@@ -223,6 +223,13 @@ public class HaywireGame {
     // timer). Set when the stage starts, counted down by tickOneSecond().
     private int stageSecondsRemaining = 0;
 
+    // Is the scramble's big on-screen countdown showing right
+    // now? Tracked so the hide event fires exactly once per
+    // showing (release, skip, or match end during scramble),
+    // and never for a scramble that never entered its display
+    // window.
+    private boolean scrambleCountdownShowing = false;
+
     // Creates a new match. Nothing has started yet — the constructor
     // only remembers the settings and creates the lobby. Opening the
     // lobby is startLobby()'s job.
@@ -481,6 +488,12 @@ public class HaywireGame {
                 stageSecondsRemaining--;
                 if (stageSecondsRemaining <= 0) {
                     startPlaying();
+                } else {
+                    // Each second inside the display window
+                    // updates the big number (entering the
+                    // window mid-scramble included, when the
+                    // window is shorter than the scramble).
+                    emitScrambleCountdown();
                 }
             }
             case PLAYING -> {
@@ -1120,6 +1133,13 @@ public class HaywireGame {
         if (state == GameState.ENDED) {
             return;
         }
+        // Ending during the scramble (all disconnected, farm
+        // died, operator skip of the timer path): the big
+        // number comes off before the recap or the return, so
+        // it never hangs over the end screen or the lobby.
+        if (state == GameState.SCRAMBLE) {
+            emitScrambleCountdownHidden();
+        }
         if (state == GameState.END_SCREEN) {
             // Farm died / everyone gone during the recap:
             // finish now, cleanup still runs.
@@ -1203,6 +1223,9 @@ public class HaywireGame {
     }
 
     private void finishMatch(String reason) {
+        // Safety net: a showing scramble countdown never
+        // survives the match, whatever path finished it.
+        emitScrambleCountdownHidden();
         state = GameState.ENDED;
         stageSecondsRemaining = 0;
         log.accept("HaywireGame: match finished (" + reason + ")."
@@ -1446,6 +1469,14 @@ public class HaywireGame {
                 log.accept("HaywireGame: teleport hook failed (scramble still started): " + error);
             }
         }
+        // The scramble's big on-screen countdown starts here,
+        // AFTER onScrambleStarted: the world side has just added
+        // each real player's HUD, and it remembers this number
+        // as the desired countdown so the HUD shows it the
+        // moment the add lands (no missing first second). A
+        // scramble longer than its display window shows nothing
+        // yet — the tick emits when the window is entered.
+        emitScrambleCountdown();
         // Morph is handled by the world side too: WorldBridge
         // turns every real animal into a chicken for the round
         // when onScrambleStarted fires, and turns them back at
@@ -1455,9 +1486,47 @@ public class HaywireGame {
         // WorldBridge.)
     }
 
+    // Show/update the scramble's big on-screen countdown if
+    // the scramble is inside its display window right now.
+    // Listener errors never break the scramble.
+    private void emitScrambleCountdown() {
+        if (state != GameState.SCRAMBLE || matchListener == null
+                || !CountdownDisplay.shouldShow(stageSecondsRemaining,
+                        gameConfig.scrambleCountdownDisplayWindow())) {
+            return;
+        }
+        scrambleCountdownShowing = true;
+        try {
+            matchListener.onScrambleCountdown(stageSecondsRemaining,
+                    farmerId, List.copyOf(animalIds), List.copyOf(dummyIds));
+        } catch (RuntimeException error) {
+            log.accept("HaywireGame: scramble-countdown hook failed (scramble still running): " + error);
+        }
+    }
+
+    // Take the scramble countdown off screen, once per showing.
+    private void emitScrambleCountdownHidden() {
+        if (!scrambleCountdownShowing) {
+            return;
+        }
+        scrambleCountdownShowing = false;
+        if (matchListener == null) {
+            return;
+        }
+        try {
+            matchListener.onScrambleCountdownHidden(farmerId,
+                    List.copyOf(animalIds), List.copyOf(dummyIds));
+        } catch (RuntimeException error) {
+            log.accept("HaywireGame: scramble-countdown hide hook failed: " + error);
+        }
+    }
+
     // The scramble is over: release the farmer and start the match timer.
     // Private, because only tickOneSecond() may trigger it.
     private void startPlaying() {
+        // Farmer released: the scramble countdown comes off
+        // screen before the damage meter appears.
+        emitScrambleCountdownHidden();
         state = GameState.PLAYING;
         stageSecondsRemaining = gameConfig.timerMinutes * 60;
         log.accept("HaywireGame: the farmer is released — tasks are unlocked, task glow starts, "

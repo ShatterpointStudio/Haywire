@@ -125,9 +125,11 @@ the `.yml` file for each topic. Summary table:
 | `MinAnimals` | 3 | Animals needed to start. |
 | `MaxAnimals` | 8 | Most animals in a game. |
 | `ScrambleSeconds` | 15 | Head start before the farmer is released. |
+| `ScrambleCountdownDisplaySeconds` | 0 | Big centre-screen scramble countdown for the final this-many seconds. `0` = the whole scramble (15–1 by default, and it follows `ScrambleSeconds` if you change it); positive = only that final stretch; `-1` = off. Animals see "Hide! Farmer released in", the farmer sees "Farmer released in". In `match.json`. |
 | `RescueHoldSeconds` | 5 | Hold interact on a pen to rescue, in seconds. |
 | `LobbyCountdownSeconds` | 60 | Lobby countdown once the minimum is queued. |
 | `LobbyCountdownFullSeconds` | 10 | Countdown jumps to this when the lobby fills. |
+| `LobbyCountdownDisplaySeconds` | 5 | Big centre-screen lobby countdown for the final this-many seconds on the pads (5–1), queued real players only. `0` = off (chat stays). Clamped to 0..`LobbyCountdownSeconds`. In `lobby.json`. |
 | `TaskStations3To4Animals` | 4 | Stations on the map for 3–4 animals. |
 | `TasksNeeded3To4Animals` | 3 | Tasks to complete for 3–4 animals. |
 | `TaskStations5To6Animals` | 5 | Stations on the map for 5–6 animals. |

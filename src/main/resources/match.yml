@@ -33,6 +33,16 @@ max_animals: 8
 # Default: 15
 scramble_seconds: 15
 
+# Big centre-screen scramble countdown ("Hide! Farmer released
+# in" for animals, "Farmer released in" for the farmer) for the
+# final this-many seconds of the scramble.
+# 0 (default) means the WHOLE scramble, however long
+# scramble_seconds is. A positive number shows only that final
+# stretch; -1 turns the on-screen scramble countdown off.
+# Live key: ScrambleCountdownDisplaySeconds in match.json.
+# Default: 0 (= whole scramble, 15-1 with the default scramble)
+scramble_countdown_display_seconds: 0
+
 # How long a teammate must hold interact on a pen to rescue a penned animal, in seconds.
 # Default: 5
 rescue_hold_seconds: 5

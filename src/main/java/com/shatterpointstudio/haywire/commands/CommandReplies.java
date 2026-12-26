@@ -1,6 +1,7 @@
 package com.shatterpointstudio.haywire.commands;
 
 import com.hypixel.hytale.server.core.Message;
+import com.shatterpointstudio.haywire.chat.HaywireChat;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
@@ -76,7 +77,7 @@ public final class CommandReplies {
                     // (CommandSender.getUuid(), verified in 0.8.0).
                     PlayerRef playerRef = universe.getPlayer(context.sender().getUuid());
                     if (playerRef != null) {
-                        playerRef.sendMessage(Message.raw(text));
+                        playerRef.sendMessage(HaywireChat.message(text));
                         return;
                     }
                 }

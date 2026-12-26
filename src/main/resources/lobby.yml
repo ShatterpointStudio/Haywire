@@ -17,6 +17,15 @@ lobby_countdown_seconds: 60
 # Default: 10
 lobby_countdown_full_seconds: 10
 
+# Big centre-screen lobby countdown: queued players standing on
+# the pads see a huge number for the final this-many seconds
+# (5-4-3-2-1 by default). Only queued real players see it.
+# 0 turns the on-screen number off (chat messages stay).
+# Live key: LobbyCountdownDisplaySeconds in lobby.json.
+# Clamped to 0..lobby_countdown_seconds.
+# Default: 5
+lobby_countdown_display_seconds: 5
+
 # The lobby world name. Pads, lobby return and test dummies only work here;
 # setup commands anywhere else refuse and say where you are.
 # Blank also means "lobby". Saved old names "default"/"Default Flat" migrate to "lobby".

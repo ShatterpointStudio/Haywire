@@ -6,6 +6,7 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.math.vector.Transform;
 import com.hypixel.hytale.server.core.Message;
+import com.shatterpointstudio.haywire.chat.HaywireChat;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
@@ -106,7 +107,7 @@ public final class InstanceSpike {
 
     private void chat(PlayerRef playerRef, String text) {
         if (playerRef != null) {
-            playerRef.sendMessage(Message.raw(text));
+            playerRef.sendMessage(HaywireChat.message(text));
         }
     }
 

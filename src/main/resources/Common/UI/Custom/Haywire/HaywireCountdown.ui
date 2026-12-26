@@ -1,0 +1,38 @@
+// The big centre-screen countdown: lobby final seconds on the
+// pads ("Match starting in" + 5..1) and the scramble head start
+// ("Hide! Farmer released in" / "Farmer released in" + 15..1).
+// Both lines are set from code (HaywireHud.showCountdown).
+// Own group, above PRESS NOW: showing, updating or hiding the
+// countdown can never hide PRESS NOW / damage / approach /
+// task / rescue / aim / end-screen, and none of them can hide it.
+
+Group #HaywireCountdownGroup {
+  Anchor: (Bottom: 340, Width: 640, Height: 160);
+  LayoutMode: Top;
+  Visible: false;
+
+  // Every Label MUST have an Anchor (client crash fix,
+  // 2026-12-10/11 — see HaywireDamage.ui), and code sets Text
+  // with the plain String overload, never Message.raw.
+  Label #HaywireCountdownDetail {
+    Anchor: (Height: 34);
+    Style: (
+      FontSize: 24,
+      TextColor: #ffffff,
+      RenderBold: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+
+  Label #HaywireCountdownLabel {
+    Anchor: (Height: 118);
+    Style: (
+      FontSize: 96,
+      TextColor: #ffe14d,
+      RenderBold: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+}

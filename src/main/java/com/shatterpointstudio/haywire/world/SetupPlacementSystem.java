@@ -14,6 +14,7 @@ import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.EntityEventSystem;
 import com.hypixel.hytale.server.core.Message;
+import com.shatterpointstudio.haywire.chat.HaywireChat;
 import com.hypixel.hytale.server.core.event.events.ecs.PlaceBlockEvent;
 import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -439,7 +440,7 @@ public final class SetupPlacementSystem extends EntityEventSystem<EntityStore, P
 
     private static void tell(PlayerRef player, String text) {
         if (player != null) {
-            player.sendMessage(Message.raw(text));
+            player.sendMessage(HaywireChat.message(text));
         }
     }
 }
