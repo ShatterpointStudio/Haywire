@@ -101,6 +101,7 @@ public final class SelectorPropManager {
     private record Body(Ref<EntityStore> ref, World world, UUID uuid,
                         Ref<EntityStore> textRef, UUID textUuid,
                         Ref<EntityStore> hintRef, UUID hintUuid,
+                        Ref<EntityStore> labelRef, UUID labelUuid,
                         double x, double y, double z, String idleSet) {
     }
 
@@ -416,9 +417,59 @@ public final class SelectorPropManager {
                             + " selector text lines failed (" + textError
                             + ") — animal still pickable.");
                 }
+                // Image-label spike (2026-12-26, pig only, clean-room
+                // quad + PNG, generic placeholder art for human artists
+                // to replace): floats above the nameplate lines for a
+                // side-by-side compare. The model asset ships only
+                // after its PNG is uploaded to the repo (snapshot
+                // pushes are text-only), so a missing asset here is
+                // expected until then — skip silently, nameplates
+                // carry the label. No engine billboard flag exists in
+                // 0.8.3 (no billboard classes in the JAR), so the quad
+                // faces the selector's saved yaw; the model has two
+                // quads back-to-back so text reads from both sides.
+                Ref<EntityStore> labelRef = null;
+                UUID labelUuid = null;
+                if (type.id().equals("pig")) {
+                    try {
+                        ModelAsset labelAsset = ModelAsset.getAssetMap()
+                                .getAsset("Haywire_Label_Pig");
+                        if (labelAsset != null) {
+                            Model labelModel = Model.createScaledModel(labelAsset, 1.0f);
+                            Holder<EntityStore> labelHolder = EntityStore.REGISTRY.newHolder();
+                            labelHolder.addComponent(TransformComponent.getComponentType(),
+                                    new TransformComponent(new Vector3d(spot.x,
+                                            spot.y + lineOffsets[1] + 0.55, spot.z),
+                                            new Rotation3f(0.0f, (float) spot.yaw, 0.0f)));
+                            labelHolder.addComponent(ModelComponent.getComponentType(),
+                                    new ModelComponent(labelModel));
+                            labelHolder.addComponent(BoundingBox.getComponentType(),
+                                    new BoundingBox(labelModel.getBoundingBox()));
+                            UUIDComponent labelUuidComponent = UUIDComponent.randomUUID();
+                            labelHolder.addComponent(UUIDComponent.getComponentType(),
+                                    labelUuidComponent);
+                            labelHolder.addComponent(NetworkId.getComponentType(),
+                                    new NetworkId(entityStore.takeNextNetworkId()));
+                            labelHolder.addComponent(PropComponent.getComponentType(),
+                                    PropComponent.get());
+                            labelRef = store.addEntity(labelHolder, AddReason.SPAWN);
+                            if (labelRef != null && labelRef.isValid()) {
+                                labelUuid = labelUuidComponent.getUuid();
+                                log.accept("Haywire: pig image label standing above"
+                                        + " the selector (spike).");
+                            } else {
+                                labelRef = null;
+                            }
+                        }
+                    } catch (RuntimeException labelError) {
+                        log.accept("Haywire: pig image label failed (" + labelError
+                                + ") — nameplates still label the selector.");
+                    }
+                }
                 synchronized (this) {
                     bodies.put(type.id(), new Body(ref, lobby, uuidComponent.getUuid(),
                             textRef, textUuid, hintRef, hintUuid,
+                            labelRef, labelUuid,
                             spot.x, spot.y, spot.z, idleSet));
                 }
                 warnedSpawnFailure.remove(type.id());
@@ -475,6 +526,7 @@ public final class SelectorPropManager {
                         bodies.put(type.id(), new Body(fresh, lobby, body.uuid(),
                                 body.textRef(), body.textUuid(),
                                 body.hintRef(), body.hintUuid(),
+                                body.labelRef(), body.labelUuid(),
                                 body.x(), body.y(), body.z(), body.idleSet()));
                     }
                 }
@@ -503,6 +555,7 @@ public final class SelectorPropManager {
                         removeBody(lobby, ref, body.uuid());
                         removeBody(lobby, body.textRef(), body.textUuid());
                         removeBody(lobby, body.hintRef(), body.hintUuid());
+                        removeBody(lobby, body.labelRef(), body.labelUuid());
                         log.accept("Haywire: " + type.displayName()
                                 + " selector text line vanished — respawning selector.");
                         spawn(type, lobby, spot);
@@ -526,6 +579,7 @@ public final class SelectorPropManager {
             removeBody(body.world(), body.ref(), body.uuid());
             removeBody(body.world(), body.textRef(), body.textUuid());
             removeBody(body.world(), body.hintRef(), body.hintUuid());
+            removeBody(body.world(), body.labelRef(), body.labelUuid());
         });
     }
 
@@ -558,6 +612,7 @@ public final class SelectorPropManager {
                         tracked.add(body.uuid());
                         if (body.textUuid() != null) tracked.add(body.textUuid());
                         if (body.hintUuid() != null) tracked.add(body.hintUuid());
+                        if (body.labelUuid() != null) tracked.add(body.labelUuid());
                     });
                 }
                 Set<String> selectorTexts = new HashSet<>();
