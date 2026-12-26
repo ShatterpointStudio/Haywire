@@ -44,13 +44,15 @@ The end screen freezes bodies with the infinite carry-freeze
 effect, which is saved with the player — disconnecting or
 stopping the server during the recap could leave you frozen
 at spawn next launch (camera rotates, movement dead, painterly
-Stun wash). The lobby now sweeps stale Haywire effects
-(freeze/slows/morph/ghost) off anyone in the lobby world who
-is not in a match, every second.
+Stun wash). Entering the lobby world (join or transfer) now checks once
+for stale Haywire effects (freeze/slows/morph/ghost) on
+anyone not in a match, with two bounded retries if still
+loading — no per-second poll.
 
-1. **Boot check**, replace jar, join: within a second you
-   should unfreeze, wash gone, chat says a leftover effect
-   was cleared. Walk + V to confirm.
+1. **Boot check**, replace jar, join frozen: on entering the
+   lobby you should unfreeze, wash gone, chat says a leftover
+   effect was cleared. Walk + V to confirm. Standing in the
+   lobby afterwards: no repeated checks/messages.
 2. **Normal match + end screen**: recap still freezes the
    shot, F skip returns you moving normally.
 3. **Disconnect during recap, reconnect**: you rejoin the

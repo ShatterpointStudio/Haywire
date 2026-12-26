@@ -4,6 +4,7 @@ import com.hypixel.hytale.server.core.util.Config;
 import com.shatterpointstudio.haywire.config.GameConfigStore;
 
 import com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent;
+import com.hypixel.hytale.server.core.event.events.player.PlayerReadyEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
@@ -528,6 +529,35 @@ public class HaywirePlugin extends JavaPlugin {
         } catch (RuntimeException error) {
             logInfo("Haywire: per-match chat scoping could NOT register (" + error
                     + ") — chat stays global for now.");
+        }
+
+        // Lobby-entry stale-effect check: PlayerReadyEvent
+        // fires on join and world transfer (verified in the
+        // 0.8.3 JAR). Only then — never a per-second poll
+        // (Alayna, 2026-12-26). Match-owned players are skipped
+        // inside, preserving reconnect into a live end screen.
+        try {
+            getEventRegistry().registerGlobal(PlayerReadyEvent.class, event -> {
+                try {
+                    com.hypixel.hytale.server.core.universe.Universe universe =
+                            com.hypixel.hytale.server.core.universe.Universe.get();
+                    if (universe != null) {
+                        for (com.hypixel.hytale.server.core.universe.PlayerRef ref
+                                : universe.getPlayers()) {
+                            if (ref != null && event.getPlayerRef() != null
+                                    && event.getPlayerRef().equals(ref.getReference())) {
+                                matchRegistry.onPlayerReady(ref);
+                                break;
+                            }
+                        }
+                    }
+                } catch (RuntimeException error) {
+                    logInfo("Haywire: lobby-entry stale-effect check failed: " + error);
+                }
+            });
+            logInfo("Haywire: lobby-entry stale-effect check registered (join/world-transfer only).");
+        } catch (RuntimeException error) {
+            logInfo("Haywire: lobby-entry stale-effect check could NOT register (" + error + ").");
         }
 
         logInfo("Haywire setup complete — lobby and game state ready. "

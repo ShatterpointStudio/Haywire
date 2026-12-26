@@ -216,6 +216,13 @@ public final class MatchRegistry {
         bridges.forEach(bridge -> bridge.setEcsRotationActive(active));
     }
 
+    // PlayerReadyEvent (join + every world transfer): run the
+    // lobby-entry stale-effect check once, bounded retries if
+    // still loading. Never a per-second poll.
+    public void onPlayerReady(com.hypixel.hytale.server.core.universe.PlayerRef playerRef) {
+        lobbyBridge.onLobbyEntryCheck(playerRef);
+    }
+
     public void startLobby() {
         lobbyGame.startLobby();
     }

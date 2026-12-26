@@ -1274,19 +1274,6 @@ public final class WorldBridge implements MatchListener {
             if (staleFreecamChecked.add(playerId)) {
                 clearStaleFreecam(playerRef);
             }
-            // Same for stale Haywire effects (freeze / slows /
-            // morph / ghost): the end screen freezes real bodies
-            // with the infinite carry-freeze (Stun parent — that
-            // is also the painterly screen wash), and that effect
-            // is saved with the player. A disconnect or server
-            // stop during the recap can therefore leave someone
-            // frozen at spawn on next launch, camera rotating
-            // fine, movement dead (Alayna, 2026-12-26). Unlike
-            // the click/freecam checks this runs EVERY second,
-            // not once: a join still loading can miss the first
-            // sweep, and the check is a cheap hasEffect lookup
-            // that only logs/chats when something is removed.
-            clearStaleHaywireEffects(playerRef, lobbyWorld.getName());
             World playerWorld = universe.getWorld(playerRef.getWorldUuid());
             if (playerWorld == null || !playerWorld.getName().equals(lobbyWorld.getName())) {
                 // Not in the lobby world: if they were queued from a
@@ -6406,28 +6393,71 @@ public final class WorldBridge implements MatchListener {
         return ids;
     }
 
-    // Clear STALE Haywire effects from a lobby player (see the
-    // pollPads call site). Lobby world only, so the instance
+    // Lobby-entry stale-effect check (Alayna, 2026-12-26:
+    // only when entering the world, never a per-second poll).
+    // PlayerReadyEvent fires on join and on every world
+    // transfer, so this covers fresh launch frozen at spawn
+    // and return-to-lobby alike. A still-loading join can have
+    // no valid ref/world yet, so retry a bounded few times
+    // (0ms / 500ms / 1500ms) then stop — no standing poll.
+    // Match-owned players are skipped inside the check, so
+    // reconnect into a live match/end screen keeps its freeze.
+    // Bounded loading retries only: initial check plus these
+    // delays, then stop. Pure for harness.
+    public static List<Long> lobbyEntryRetryDelaysMs() {
+        return List.of(500L, 1000L);
+    }
+
+    public void onLobbyEntryCheck(PlayerRef playerRef) {
+        attemptLobbyEntryCheck(playerRef, 0);
+    }
+
+    private void attemptLobbyEntryCheck(PlayerRef playerRef, int attempt) {
+        if (playerRef == null) return;
+        World lobbyWorld = resolveLobbyWorld(config, log);
+        boolean checked = lobbyWorld != null
+                && clearStaleHaywireEffects(playerRef, lobbyWorld.getName());
+        List<Long> retries = lobbyEntryRetryDelaysMs();
+        if (checked || attempt >= retries.size()) return;
+        long delay = retries.get(attempt);
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                delay, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .execute(() -> attemptLobbyEntryCheck(playerRef, attempt + 1));
+    }
+
+    // Clear STALE Haywire effects from a lobby player (see
+    // onLobbyEntryCheck). Lobby world only, so the instance
     // spike's deliberate morph in its farm copy is never
     // stripped, and match-owned players never reach here
     // (pollPads skips them; a reconnect into a live match or
     // end screen keeps its freeze until that match returns
     // them). Only Haywire's own effect ids are removed.
-    private void clearStaleHaywireEffects(PlayerRef playerRef, String lobbyWorldName) {
+    // Returns true once the check has actually run (or the
+    // player is match-owned / in another world, where a later
+    // lobby entry will fire its own check); false only when
+    // still loading, so the caller may retry bounded times.
+    private boolean clearStaleHaywireEffects(PlayerRef playerRef, String lobbyWorldName) {
         if (playerRef == null) {
-            return;
+            return true;
         }
         String playerId = playerRef.getUuid().toString();
         if (ownedElsewhere.test(playerId)) {
-            return;
+            return true;
         }
         Universe universe = Universe.get();
         if (universe == null) {
-            return;
+            return false;
         }
         World world = universe.getWorld(playerRef.getWorldUuid());
-        if (world == null || !world.getName().equals(lobbyWorldName)) {
-            return;
+        if (world == null) {
+            return false;
+        }
+        if (!world.getName().equals(lobbyWorldName)) {
+            return true;
+        }
+        Ref<EntityStore> entryRef = playerRef.getReference();
+        if (entryRef == null || !entryRef.isValid() || entryRef.getStore() == null) {
+            return false;
         }
         safeExecute(world, () -> {
             try {
@@ -6461,6 +6491,7 @@ public final class WorldBridge implements MatchListener {
                 log.accept("Haywire: clearing stale Haywire effects failed: " + error);
             }
         });
+        return true;
     }
 
     // Stale-freecam sweep over everyone online (scramble
