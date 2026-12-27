@@ -79,6 +79,7 @@ public final class ChickenAbilities {
         long burstEndsAtMs;
         long eggReadyAtMs;
         long spinReadyAtMs;
+        boolean spinCharged;
         long spinEndsAtMs;
         long spinStartedAtMs;
         float spinStartYaw;
@@ -205,8 +206,15 @@ public final class ChickenAbilities {
         long now = System.currentTimeMillis();
         State state = state(playerId);
         if (now < state.spinReadyAtMs) return;
+        if (!state.spinCharged) {
+            PlayerRef ref = bridge.playerRefOf(playerId);
+            if (ref != null) bridge.sendChat(ref,
+                    "Haywire: no spin charge — complete a task station to earn one.");
+            return;
+        }
+        state.spinCharged = false;
         AnimalConfig config = config();
-        state.spinReadyAtMs = now + (long) (config.spinCooldownSeconds * 1000);
+        state.spinReadyAtMs = now + (long) (config.spinChargeCooldownSeconds * 1000);
         state.spinStartedAtMs = now;
         state.spinEndsAtMs = now + (long) (config.spinDurationSeconds * 1000);
         state.spinYawKnown = false;
@@ -221,6 +229,24 @@ public final class ChickenAbilities {
             }
         }
         updateHud(playerId, now, true);
+    }
+
+    // Completing a task station earns one spin charge
+    // (Alayna). Cap one; start of match = no charge (state
+    // defaults false, clearAll forgets). Chickens only.
+    void grantSpinCharge(String playerId) {
+        if (playerId == null || game.isDummy(playerId)) return;
+        if (game.animalTypeOf(playerId) != AnimalType.CHICKEN) return;
+        if (!game.getAnimalIds().contains(playerId)) return;
+        State state = state(playerId);
+        boolean already = state.spinCharged;
+        state.spinCharged = true;
+        PlayerRef ref = bridge.playerRefOf(playerId);
+        if (ref != null) bridge.sendChat(ref, already
+                ? "Haywire: spin charge already held (max one)."
+                : "Haywire: spin charged! Press Q to spin-attack.");
+        log.accept("Haywire chicken: spin charge granted to " + playerId);
+        updateHud(playerId, System.currentTimeMillis(), true);
     }
 
     // Runs on the farm world thread: remember start yaw, play
@@ -424,7 +450,8 @@ public final class ChickenAbilities {
         long burst = remainingSeconds(state.burstReadyAtMs, now);
         long egg = remainingSeconds(state.eggReadyAtMs, now);
         long spin = remainingSeconds(state.spinReadyAtMs, now);
-        String text = "[Q] Spin " + (spin == 0 ? "ready" : spin + "s")
+        String text = "[Q] Spin " + (spin > 0 ? spin + "s"
+                        : state.spinCharged ? "CHARGED" : "no charge")
                 + "   [E] Burst " + (burst == 0 ? "ready" : burst + "s")
                 + "   [R] Egg " + (egg == 0 ? "ready" : egg + "s");
         PlayerRef ref = bridge.playerRefOf(playerId);

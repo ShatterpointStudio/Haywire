@@ -14,11 +14,11 @@ Pick chicken, Animal pad, then:
 /haywire skip
 ```
 
-1. Ability bar bottom-right reads `[Q] Spin ready [E] Burst
-   ready [R] Egg ready`.
-2. Press Q: chicken does one full 360 turn with flap
+1. Ability bar bottom-right reads `[Q] Spin no charge [E] Burst
+   ready [R] Egg ready` (start with no charge).
+2. Press Q with no charge: chat says complete a task. Finish a task station: chat + HUD `[Q] Spin CHARGED`. Press Q: chicken does one full 360 turn with flap
    animation, ends facing the same way; bar shows Spin
-   cooldown. Screenshot mid-spin if you can.
+   charge consumed, HUD back to no charge. Screenshot mid-spin if you can.
 3. Jump off a height and HOLD space while falling: flutter
    caps the fall and glides forward — no toggle anymore.
    Double jump still works on a fresh mid-air space press.

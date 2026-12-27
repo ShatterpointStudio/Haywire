@@ -118,6 +118,9 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("SpinDurationSeconds", Codec.DOUBLE),
                         (config, value) -> config.spinDurationSeconds = value,
                         config -> config.spinDurationSeconds).add()
+                .append(new KeyedCodec<>("SpinChargeCooldownSeconds", Codec.DOUBLE),
+                        (config, value) -> config.spinChargeCooldownSeconds = value,
+                        config -> config.spinChargeCooldownSeconds).add()
                 .build();
     }
 
@@ -252,6 +255,9 @@ public class AnimalConfig {
     public double spinRadius = 2.5;
     public double spinKnockback = 9.0;
     public double spinDurationSeconds = 0.6;
+    // Short anti-double-tap gap only; the real gate is the
+    // task-earned charge (SpinCooldownSeconds is retired).
+    public double spinChargeCooldownSeconds = 1.0;
 
     // One-time size migration marker. 0 = pre-big-pig saved
     // values; applyPigSizeMigration() bumps pig to the 1.35
@@ -305,6 +311,7 @@ public class AnimalConfig {
         spinRadius = clamp(spinRadius, 0.5, 10.0);
         spinKnockback = clamp(spinKnockback, 0.0, 30.0);
         spinDurationSeconds = clamp(spinDurationSeconds, 0.2, 3.0);
+        spinChargeCooldownSeconds = clamp(spinChargeCooldownSeconds, 0.0, 30.0);
         if (struggleHitsToBreakFree < 1) {
             struggleHitsToBreakFree = 1;
         }

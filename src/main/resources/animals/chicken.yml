@@ -89,7 +89,9 @@ egg_blind_seconds: 3.0
 flutter_fall_speed: 1.4
 glide_speed: 6.0
 double_jump_velocity: 8.5
-spin_cooldown_seconds: 10.0
+# Spin needs a charge earned by completing a task station
+# (max one, start match with none); short gap only:
+spin_charge_cooldown_seconds: 1.0
 spin_radius: 2.5
 spin_knockback: 9.0
 spin_duration_seconds: 0.6

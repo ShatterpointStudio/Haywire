@@ -2695,6 +2695,7 @@ public final class WorldBridge implements MatchListener {
                             + who + " earned +" + game.getGameConfig().pointsPerTask + " points.");
                     broadcastHudDamage(event.completed(), event.needed());
                     stationMarkers.remove(event.stationIndex());
+                    chickenAbilities.grantSpinCharge(event.playerId());
                 }
                 case METER_FULL -> {
                     broadcastToMatch("Haywire: the damage meter is FULL ("
@@ -3768,6 +3769,7 @@ public final class WorldBridge implements MatchListener {
                 hideHudPrompt(playerRef);
                 broadcastHudDamage(result.completed(), result.needed());
                 stationMarkers.remove(result.stationIndex());
+                chickenAbilities.grantSpinCharge(playerRef.getUuid().toString());
             }
             case METER_FULL -> {
                 sendChat(playerRef, "Haywire: \"" + result.stationName() + "\" is finished! +"
@@ -3783,6 +3785,7 @@ public final class WorldBridge implements MatchListener {
                 broadcastEventTitle("Damage meter FULL!",
                         "The gates are ready!");
                 stationMarkers.remove(result.stationIndex());
+                chickenAbilities.grantSpinCharge(playerRef.getUuid().toString());
             }
             case MISS -> {
                 sendChat(playerRef, "Haywire: miss! You lost a little progress on \""
