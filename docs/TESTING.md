@@ -3,7 +3,7 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — chicken R spin + passive flutter (2026-12-26)
+## Latest retest — chicken Q spin / E burst / R egg + passive flutter (2026-12-26)
 
 Pull, `mvn package`, replace jar, restart, boot check first.
 Pick chicken, Animal pad, then:
@@ -14,16 +14,16 @@ Pick chicken, Animal pad, then:
 /haywire skip
 ```
 
-1. Ability bar bottom-right reads `[Q] Burst ready [E] Egg
-   ready [R] Spin ready`.
-2. Press R: chicken does one full 360 turn with flap
+1. Ability bar bottom-right reads `[Q] Spin ready [E] Burst
+   ready [R] Egg ready`.
+2. Press Q: chicken does one full 360 turn with flap
    animation, ends facing the same way; bar shows Spin
    cooldown. Screenshot mid-spin if you can.
 3. Jump off a height and HOLD space while falling: flutter
-   caps the fall and glides forward — no R toggle anymore.
+   caps the fall and glides forward — no toggle anymore.
    Double jump still works on a fresh mid-air space press.
 4. Spin knockback needs a real farmer standing within 2.5
-   blocks (dummy farmer cannot be knocked back); solo, R
+   blocks (dummy farmer cannot be knocked back); solo, Q
    still spins and eats the cooldown.
 5. Q/E/R do nothing while carried or penned.
 

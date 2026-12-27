@@ -28,7 +28,7 @@ import java.util.function.Consumer;
 
 // ChickenAbilities — the chicken kit (Alayna, 2026-12-26).
 // =========================================================
-// Q speed burst, E egg bomb blind, R 360 spin attack,
+// Q 360 spin attack, E speed burst, R egg bomb blind,
 // passive double jump + hold-space flutter/glide while
 // falling, small hitbox (asset-side, see
 // Haywire_Chicken_Small). Keys are rebindable server input
@@ -124,8 +124,8 @@ public final class ChickenAbilities {
         return states.computeIfAbsent(playerId, id -> new State());
     }
 
-    // Q — speed burst.
-    void ability1(String playerId) {
+    // E — speed burst.
+    void ability2(String playerId) {
         if (!isFreeChicken(game, playerId)) return;
         long now = System.currentTimeMillis();
         State state = state(playerId);
@@ -138,8 +138,8 @@ public final class ChickenAbilities {
         updateHud(playerId, now, true);
     }
 
-    // E — egg bomb: aim at the farmer within EggRange.
-    void ability2(String playerId) {
+    // R — egg bomb: aim at the farmer within EggRange.
+    void ability3(String playerId) {
         if (!isFreeChicken(game, playerId)) return;
         long now = System.currentTimeMillis();
         State state = state(playerId);
@@ -197,10 +197,10 @@ public final class ChickenAbilities {
         updateHud(playerId, now, true);
     }
 
-    // R — 360 spin attack: flap animation + one full body
+    // Q — 360 spin attack: flap animation + one full body
     // turn (driven in pollMovement), farmer in radius is
     // knocked back. Free chickens only, cooldown in config.
-    void ability3(String playerId) {
+    void ability1(String playerId) {
         if (!isFreeChicken(game, playerId)) return;
         long now = System.currentTimeMillis();
         State state = state(playerId);
@@ -424,9 +424,9 @@ public final class ChickenAbilities {
         long burst = remainingSeconds(state.burstReadyAtMs, now);
         long egg = remainingSeconds(state.eggReadyAtMs, now);
         long spin = remainingSeconds(state.spinReadyAtMs, now);
-        String text = "[Q] Burst " + (burst == 0 ? "ready" : burst + "s")
-                + "   [E] Egg " + (egg == 0 ? "ready" : egg + "s")
-                + "   [R] Spin " + (spin == 0 ? "ready" : spin + "s");
+        String text = "[Q] Spin " + (spin == 0 ? "ready" : spin + "s")
+                + "   [E] Burst " + (burst == 0 ? "ready" : burst + "s")
+                + "   [R] Egg " + (egg == 0 ? "ready" : egg + "s");
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(text));
     }

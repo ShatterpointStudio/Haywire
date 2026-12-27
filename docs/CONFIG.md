@@ -61,7 +61,7 @@ Chicken kit keys (`chicken.json` only, 2026-12-26):
 `FlutterFallSpeed` 1.4, `GlideSpeed` 6 (passive: hold space
 while falling), `DoubleJumpVelocity` 8.5, `SpinCooldownSeconds`
 10, `SpinRadius` 2.5, `SpinKnockback` 9, `SpinDurationSeconds`
-0.6 (R 360 spin attack). Q/E/R rebindable as Haywire Ability 1/2/3. Small hitbox
+0.6 (Q 360 spin attack, E burst, R egg). Q/E/R rebindable as Haywire Ability 1/2/3. Small hitbox
 0.6x0.9 is the `Haywire_Chicken_Small` model asset.
 
 Lobby selector spots live in `lobby.json`

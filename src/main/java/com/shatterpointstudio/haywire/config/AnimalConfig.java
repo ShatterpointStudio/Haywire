@@ -233,8 +233,8 @@ public class AnimalConfig {
     // play, on again in the lobby / for the farmer).
     public boolean vaultingEnabled = false;
 
-    // Chicken kit (2026-12-26, Alayna): Q speed burst, E egg
-    // bomb blind, R 360 spin attack, passive double jump +
+    // Chicken kit (2026-12-26, Alayna): Q spin, E speed burst, R egg
+    // bomb blind, Q 360 spin attack, passive double jump +
     // hold-space flutter/glide, small
     // hitbox for 1-block gaps. Fields live on the shared shape
     // so chicken.json carries them; other animals ignore them

@@ -74,7 +74,7 @@ selector_nameplate_offset: 0.0
 vaulting_enabled: false
 
 # --- Chicken kit (2026-12-26) ---
-# Q speed burst, E egg bomb blind, R 360 spin attack
+# Q 360 spin attack, E speed burst, R egg bomb blind
 # (knocks the farmer back inside spin_radius), passive
 # double jump + hold-space flutter/glide while falling, small hitbox (0.6 x 0.9, slips 1-block
 # gaps; asset Haywire_Chicken_Small, eye height untouched).
