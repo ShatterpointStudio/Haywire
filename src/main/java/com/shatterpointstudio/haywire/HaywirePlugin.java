@@ -502,6 +502,15 @@ public class HaywirePlugin extends JavaPlugin {
         registerInputAction(PlayerInputActionEvent.Started.class,
                 "Haywire_Drop", matchRegistry::onHaywireDrop);
 
+        // Animal ability keys Q/E/R (dagger-style bottom-right,
+        // Alayna 2026-12-26): chicken kit for now.
+        registerInputAction(PlayerInputActionEvent.Started.class,
+                "Haywire_Ability1", matchRegistry::onAbility1);
+        registerInputAction(PlayerInputActionEvent.Started.class,
+                "Haywire_Ability2", matchRegistry::onAbility2);
+        registerInputAction(PlayerInputActionEvent.Started.class,
+                "Haywire_Ability3", matchRegistry::onAbility3);
+
         // The rescue hold: the Haywire_Hold server input action
         // (F, same key as the press). Started marks "holding",
         // Completed marks "let go", and Canceled marks "let go"

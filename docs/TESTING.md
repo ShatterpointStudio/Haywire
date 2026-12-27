@@ -38,6 +38,33 @@ shipping any new block:
 6. Boot validation is the first retest step, before any
    placement or gameplay check.
 
+## Retest: chicken kit (2026-12-26)
+
+Boot check first (new model asset Haywire_Chicken_Small +
+speed-burst effect + ability input actions). Pick chicken at
+the selector, Animal pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+1. Ability bar bottom-right: [Q] Burst ready, [E] Egg ready,
+   [R] Flutter off. Screenshot.
+2. Q: speed burst ~3s, cooldown counts down on the bar.
+3. Jump, press jump again mid-air: double jump (log
+   "double jump"). If nothing, send log — client may not
+   report the second press.
+4. R on, jump off something tall: slow flutter fall +
+   forward glide. R off: normal fall.
+5. Walk through a 1-block-tall gap: chicken fits. Block
+   breaking/targeting still crosshair-true (eye untouched).
+6. E aimed at dummy farmer: chat says egg needs a real
+   farmer (solo limit). Real-farmer blind needs a second
+   player: E aimed at farmer = EGG splat HUD 3s.
+7. Carried/penned chicken: Q/E/R do nothing.
+
 ## Retest: bigger pig (2026-12-26)
 
 Alayna: increase the size of the pig. Pig is now 1.35x

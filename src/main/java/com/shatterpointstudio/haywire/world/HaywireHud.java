@@ -87,7 +87,8 @@ public final class HaywireHud extends CustomUIHud {
             "Haywire/HaywireTaskBar.ui",
             "Haywire/HaywireRescueBar.ui",
             "Haywire/HaywireEndScreen.ui",
-            "Haywire/HaywireCountdown.ui"
+            "Haywire/HaywireCountdown.ui",
+            "Haywire/HaywireAbilities.ui"
     };
 
     // What the HUD last showed, so only changes are sent (the
@@ -109,6 +110,9 @@ public final class HaywireHud extends CustomUIHud {
     private float damageValueShown = -1.0f;
     private boolean countdownShown;
     private String countdownTextShown;
+    private boolean abilitiesShown;
+    private String abilitiesTextShown;
+    private boolean eggSplatShown;
 
     // Creates one player's HUD. WorldBridge adds it with
     // HudManager.addCustomHud — this constructor alone does not
@@ -167,6 +171,45 @@ public final class HaywireHud extends CustomUIHud {
         countdownTextShown = null;
         UICommandBuilder commands = new UICommandBuilder();
         commands.set("#HaywireCountdownGroup.Visible", false);
+        update(false, commands);
+    }
+
+    // Chicken ability bar (Q/E/R + cooldowns), bottom right.
+    void showAbilities(String text) {
+        if (abilitiesShown && java.util.Objects.equals(text, abilitiesTextShown)) return;
+        abilitiesShown = true;
+        abilitiesTextShown = text;
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireAbilitiesGroup.Visible", true);
+        commands.set("#HaywireAbilitiesLabel.Text", text);
+        update(false, commands);
+    }
+
+    void hideAbilities() {
+        if (!abilitiesShown) return;
+        abilitiesShown = false;
+        abilitiesTextShown = null;
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireAbilitiesGroup.Visible", false);
+        update(false, commands);
+    }
+
+    // Egg splat blind on the farmer.
+    void showEggSplat() {
+        if (eggSplatShown) return;
+        eggSplatShown = true;
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireEggSplatGroup.Visible", true);
+        commands.set("#HaywireEggSplatLabel.Text", "EGG!");
+        commands.set("#HaywireEggSplatDetail.Text", "You have egg on your face!");
+        update(false, commands);
+    }
+
+    void hideEggSplat() {
+        if (!eggSplatShown) return;
+        eggSplatShown = false;
+        UICommandBuilder commands = new UICommandBuilder();
+        commands.set("#HaywireEggSplatGroup.Visible", false);
         update(false, commands);
     }
 

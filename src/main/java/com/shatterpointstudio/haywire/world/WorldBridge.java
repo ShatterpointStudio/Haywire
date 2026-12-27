@@ -296,6 +296,7 @@ import java.util.function.Consumer;
 public final class WorldBridge implements MatchListener {
 
     private final HaywireGame game;
+    private final ChickenAbilities chickenAbilities;
     private final GameConfig config;
     private final DummySpawner dummySpawner;
     private final Consumer<String> log;
@@ -801,7 +802,7 @@ public final class WorldBridge implements MatchListener {
     // Queue work on a world thread safely: dead worlds are
     // skipped with one log line per world, never an exception
     // escaping into a tick, interaction, or match-end cleanup.
-    private void safeExecute(World world, Runnable work) {
+    void safeExecute(World world, Runnable work) {
         if (world == null) return;
         try {
             if (!worldAlive(world)) {
@@ -899,6 +900,7 @@ public final class WorldBridge implements MatchListener {
                 : new SelectorPropManager(config, log,
                         typeId -> game.animalConfig(typeId).scale,
                         typeId -> game.animalConfig(typeId).selectorNameplateOffset);
+        this.chickenAbilities = new ChickenAbilities(game, this, log);
         this.exitGate = new ExitGate(log);
         this.vanillaHints = new VanillaHints(log);
     }
@@ -2474,6 +2476,7 @@ public final class WorldBridge implements MatchListener {
         if (carryTickCount % 2 == 0) {
             pollAim();
         }
+        chickenAbilities.tick();
         if (carryTickCount % 40 == 0) {
             dummySpawner.sweepDesiredStates();
         }
@@ -3082,7 +3085,7 @@ public final class WorldBridge implements MatchListener {
 
     // A real player's PlayerRef by id, or null when they are
     // offline or the id is not a UUID. Dummies never have one.
-    private PlayerRef playerRefOf(String playerId) {
+    PlayerRef playerRefOf(String playerId) {
         if (playerId == null) {
             return null;
         }
@@ -3497,6 +3500,21 @@ public final class WorldBridge implements MatchListener {
         pickupLookedAt(event.getPlayerRefComponent());
     }
 
+    // Animal ability keys Q/E/R (Haywire_Ability1/2/3).
+    // Chicken kit only for now; free chickens only inside.
+    public void onAbility1(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) return;
+        chickenAbilities.ability1(event.getPlayerRefComponent().getUuid().toString());
+    }
+    public void onAbility2(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) return;
+        chickenAbilities.ability2(event.getPlayerRefComponent().getUuid().toString());
+    }
+    public void onAbility3(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) return;
+        chickenAbilities.ability3(event.getPlayerRefComponent().getUuid().toString());
+    }
+
     // Left mouse click (Haywire_Grab interaction): grab the
     // chicken the farmer is LOOKING at. See
     // HaywireClickInteraction.
@@ -3831,7 +3849,7 @@ public final class WorldBridge implements MatchListener {
     // skipped: there is no real player behind a dummy id to show
     // anything to. A player who logged out mid-match is skipped
     // too (universe.getPlayer returns null for them).
-    private List<PlayerRef> matchPlayerRefs() {
+    List<PlayerRef> matchPlayerRefs() {
         List<PlayerRef> refs = new ArrayList<>();
         Universe universe = Universe.get();
         if (universe == null) {
@@ -3975,7 +3993,7 @@ public final class WorldBridge implements MatchListener {
     // no HUD for this player (not in a match, or the add failed),
     // the update is skipped silently — the chat message that
     // always goes with it still carries the information.
-    private void withHud(PlayerRef playerRef, java.util.function.Consumer<HaywireHud> work) {
+    void withHud(PlayerRef playerRef, java.util.function.Consumer<HaywireHud> work) {
         if (playerRef == null) {
             return;
         }
@@ -4122,7 +4140,7 @@ public final class WorldBridge implements MatchListener {
     // messages never go through the context. A failure to send
     // must never break the tick: it is caught and logged, and the
     // queue change itself has already happened.
-    private void sendChat(PlayerRef playerRef, String text) {
+    void sendChat(PlayerRef playerRef, String text) {
         try {
             playerRef.sendMessage(HaywireChat.message(text));
         } catch (RuntimeException error) {
@@ -4738,7 +4756,7 @@ public final class WorldBridge implements MatchListener {
 
     // Put one pen effect on one real player. Dummies and offline
     // players are skipped silently (dummies wear no effects).
-    private void applyEffect(String playerId, String effectId) {
+    void applyEffect(String playerId, String effectId) {
         if (playerId == null || game.isDummy(playerId) || effectId == null) {
             return;
         }
@@ -4806,7 +4824,7 @@ public final class WorldBridge implements MatchListener {
     // hide the others from releaseAllCarryEffects. The set is
     // only cleared by releaseAllCarryEffects itself, after it
     // has tried to strip all four effects from that player.
-    private void removeEffect(String playerId, String effectId) {
+    void removeEffect(String playerId, String effectId) {
         if (playerId == null || effectId == null) {
             return;
         }
@@ -6038,6 +6056,7 @@ public final class WorldBridge implements MatchListener {
     // been tried for them (see removeEffect for why the set is
     // not cleared one effect at a time).
     public void releaseAllCarryEffects() {
+        chickenAbilities.clearAll();
         for (String playerId : new HashSet<>(carryEffectPlayers)) {
             removeEffect(playerId, CARRY_FREEZE_EFFECT_ID);
             for (AnimalType type : AnimalType.ALL) {

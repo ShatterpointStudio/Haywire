@@ -818,6 +818,19 @@ public final class MatchRegistry {
         bridgeFor(event.getPlayerRefComponent().getUuid().toString()).onHaywireHoldCompleted(event);
     }
 
+    public void onAbility1(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) return;
+        bridgeFor(event.getPlayerRefComponent().getUuid().toString()).onAbility1(event);
+    }
+    public void onAbility2(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) return;
+        bridgeFor(event.getPlayerRefComponent().getUuid().toString()).onAbility2(event);
+    }
+    public void onAbility3(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) return;
+        bridgeFor(event.getPlayerRefComponent().getUuid().toString()).onAbility3(event);
+    }
+
     public void clickGrab(UUID playerId) {
         if (playerId == null) return;
         bridgeFor(playerId.toString()).clickGrab(playerId);

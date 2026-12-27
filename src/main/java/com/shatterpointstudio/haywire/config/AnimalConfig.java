@@ -82,6 +82,30 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("VaultingEnabled", Codec.BOOLEAN),
                         (config, value) -> config.vaultingEnabled = value,
                         config -> config.vaultingEnabled).add()
+                .append(new KeyedCodec<>("SpeedBurstCooldownSeconds", Codec.DOUBLE),
+                        (config, value) -> config.speedBurstCooldownSeconds = value,
+                        config -> config.speedBurstCooldownSeconds).add()
+                .append(new KeyedCodec<>("SpeedBurstDurationSeconds", Codec.DOUBLE),
+                        (config, value) -> config.speedBurstDurationSeconds = value,
+                        config -> config.speedBurstDurationSeconds).add()
+                .append(new KeyedCodec<>("EggCooldownSeconds", Codec.DOUBLE),
+                        (config, value) -> config.eggCooldownSeconds = value,
+                        config -> config.eggCooldownSeconds).add()
+                .append(new KeyedCodec<>("EggRange", Codec.DOUBLE),
+                        (config, value) -> config.eggRange = value,
+                        config -> config.eggRange).add()
+                .append(new KeyedCodec<>("EggBlindSeconds", Codec.DOUBLE),
+                        (config, value) -> config.eggBlindSeconds = value,
+                        config -> config.eggBlindSeconds).add()
+                .append(new KeyedCodec<>("FlutterFallSpeed", Codec.DOUBLE),
+                        (config, value) -> config.flutterFallSpeed = value,
+                        config -> config.flutterFallSpeed).add()
+                .append(new KeyedCodec<>("GlideSpeed", Codec.DOUBLE),
+                        (config, value) -> config.glideSpeed = value,
+                        config -> config.glideSpeed).add()
+                .append(new KeyedCodec<>("DoubleJumpVelocity", Codec.DOUBLE),
+                        (config, value) -> config.doubleJumpVelocity = value,
+                        config -> config.doubleJumpVelocity).add()
                 .build();
     }
 
@@ -197,6 +221,21 @@ public class AnimalConfig {
     // play, on again in the lobby / for the farmer).
     public boolean vaultingEnabled = false;
 
+    // Chicken kit (2026-12-26, Alayna): Q speed burst, E egg
+    // bomb blind, R flutter/glide, passive double jump, small
+    // hitbox for 1-block gaps. Fields live on the shared shape
+    // so chicken.json carries them; other animals ignore them
+    // until their kits land. Burst multiplier itself is baked
+    // into Haywire_Chicken_SpeedBurst.json (1.6) — keep in step.
+    public double speedBurstCooldownSeconds = 12.0;
+    public double speedBurstDurationSeconds = 3.0;
+    public double eggCooldownSeconds = 15.0;
+    public double eggRange = 18.0;
+    public double eggBlindSeconds = 3.0;
+    public double flutterFallSpeed = 1.4;
+    public double glideSpeed = 6.0;
+    public double doubleJumpVelocity = 8.5;
+
     // One-time size migration marker. 0 = pre-big-pig saved
     // values; applyPigSizeMigration() bumps pig to the 1.35
     // defaults once and sets this to 1, after which saved
@@ -237,6 +276,14 @@ public class AnimalConfig {
         grabHalfHeight = clamp(grabHalfHeight, 0.05, 2.0);
         grabCentreHeight = clamp(grabCentreHeight, 0.0, 3.0);
         selectorNameplateOffset = clamp(selectorNameplateOffset, -1.0, 3.0);
+        speedBurstCooldownSeconds = clamp(speedBurstCooldownSeconds, 0.0, 120.0);
+        speedBurstDurationSeconds = clamp(speedBurstDurationSeconds, 0.1, 30.0);
+        eggCooldownSeconds = clamp(eggCooldownSeconds, 0.0, 120.0);
+        eggRange = clamp(eggRange, 1.0, 64.0);
+        eggBlindSeconds = clamp(eggBlindSeconds, 0.1, 30.0);
+        flutterFallSpeed = clamp(flutterFallSpeed, 0.1, 10.0);
+        glideSpeed = clamp(glideSpeed, 0.0, 20.0);
+        doubleJumpVelocity = clamp(doubleJumpVelocity, 1.0, 20.0);
         if (struggleHitsToBreakFree < 1) {
             struggleHitsToBreakFree = 1;
         }

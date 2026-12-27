@@ -1,0 +1,328 @@
+package com.shatterpointstudio.haywire.world;
+
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.protocol.ChangeVelocityType;
+import com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.modules.physics.component.Velocity;
+import com.hypixel.hytale.server.core.modules.splitvelocity.VelocityConfig;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.Universe;
+import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.shatterpointstudio.haywire.config.AnimalConfig;
+import com.shatterpointstudio.haywire.game.AimMath;
+import com.shatterpointstudio.haywire.game.AnimalType;
+import com.shatterpointstudio.haywire.game.GameState;
+import com.shatterpointstudio.haywire.game.HaywireGame;
+import com.shatterpointstudio.haywire.game.PenManager;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+
+// ChickenAbilities — the chicken kit (Alayna, 2026-12-26).
+// =========================================================
+// Q speed burst, E egg bomb blind, R flutter/glide toggle,
+// passive double jump, small hitbox (asset-side, see
+// Haywire_Chicken_Small). Keys are rebindable server input
+// actions Haywire_Ability1/2/3 defaulting Q/E/R like the
+// dagger keys bottom-right in her screenshot.
+//
+// FREE ONLY: every ability refuses while carried, penned,
+// escaped, in the lobby, or for any non-chicken. Dummies get
+// no abilities. Cooldowns live in chicken.json.
+//
+// MECHANISMS (verified in the 0.8.3 JAR):
+// - Speed burst: entity effect HorizontalSpeedMultiplier 1.6
+//   (Haywire_Chicken_SpeedBurst), same path as farmer speed.
+// - Double jump / flutter: Velocity.addInstruction sends a
+//   ChangeVelocity instruction to the client
+//   (PlayerVelocityInstructionSystem). Set replaces velocity.
+//   Airborne/jumping read from MovementStatesComponent
+//   (onGround/jumping/falling fields). Whether the client
+//   reports a second mid-air jump press as jumping=true is
+//   UNVERIFIED live — first test decides; log lines mark it.
+// - Egg: aim ray (AimMath, same as grab) against the farmer
+//   box within EggRange. Instant hit, no travelling visual:
+//   ProjectileConfig asset format is unproven and a guessed
+//   asset risks the boot-validation shutdown class. Blind =
+//   egg splat HUD on the farmer for EggBlindSeconds.
+public final class ChickenAbilities {
+
+    static final String SPEED_BURST_EFFECT = "Haywire_Chicken_SpeedBurst";
+
+    private final HaywireGame game;
+    private final WorldBridge bridge;
+    private final Consumer<String> log;
+
+    private static final class State {
+        long burstReadyAtMs;
+        long burstEndsAtMs;
+        long eggReadyAtMs;
+        boolean flutterOn;
+        boolean airborne;
+        boolean doubleJumpUsed;
+        boolean wasJumping;
+        long airborneSinceMs;
+        long lastHudMs;
+    }
+
+    private final Map<String, State> states = new HashMap<>();
+    private long eggBlindEndsAtMs;
+    private boolean eggBlindShown;
+    private int velocityLogged;
+
+    ChickenAbilities(HaywireGame game, WorldBridge bridge, Consumer<String> log) {
+        this.game = game;
+        this.bridge = bridge;
+        this.log = log;
+    }
+
+    // Pure cooldown maths, harness-tested.
+    public static long remainingSeconds(long readyAtMs, long nowMs) {
+        if (readyAtMs <= nowMs) return 0;
+        return (readyAtMs - nowMs + 999) / 1000;
+    }
+
+    static boolean isFreeChicken(HaywireGame game, String playerId) {
+        if (game == null || playerId == null || game.isDummy(playerId)) return false;
+        GameState state = game.getState();
+        if (state != GameState.SCRAMBLE && state != GameState.PLAYING) return false;
+        if (!game.getAnimalIds().contains(playerId)) return false;
+        if (game.animalTypeOf(playerId) != AnimalType.CHICKEN) return false;
+        return game.getPenManager().stateOf(playerId) == PenManager.AnimalState.FREE;
+    }
+
+    private AnimalConfig config() {
+        return game.animalConfig(AnimalType.CHICKEN.id());
+    }
+
+    private State state(String playerId) {
+        return states.computeIfAbsent(playerId, id -> new State());
+    }
+
+    // Q — speed burst.
+    void ability1(String playerId) {
+        if (!isFreeChicken(game, playerId)) return;
+        long now = System.currentTimeMillis();
+        State state = state(playerId);
+        if (now < state.burstReadyAtMs) return;
+        AnimalConfig config = config();
+        state.burstReadyAtMs = now + (long) (config.speedBurstCooldownSeconds * 1000);
+        state.burstEndsAtMs = now + (long) (config.speedBurstDurationSeconds * 1000);
+        bridge.applyEffect(playerId, SPEED_BURST_EFFECT);
+        log.accept("Haywire chicken: speed burst for " + playerId);
+        updateHud(playerId, now, true);
+    }
+
+    // E — egg bomb: aim at the farmer within EggRange.
+    void ability2(String playerId) {
+        if (!isFreeChicken(game, playerId)) return;
+        long now = System.currentTimeMillis();
+        State state = state(playerId);
+        if (now < state.eggReadyAtMs) return;
+        String farmerId = game.getFarmerId();
+        if (farmerId == null || game.isDummy(farmerId)) {
+            // Solo test: no real farmer to blind. Say so once
+            // per press instead of silently eating the cooldown.
+            PlayerRef ref = bridge.playerRefOf(playerId);
+            if (ref != null) bridge.sendChat(ref,
+                    "Haywire: egg bomb needs a real farmer to blind (dummy farmer cannot be blinded).");
+            return;
+        }
+        PlayerRef chickenRef = bridge.playerRefOf(playerId);
+        PlayerRef farmerRef = bridge.playerRefOf(farmerId);
+        if (chickenRef == null || farmerRef == null) return;
+        Universe universe = Universe.get();
+        if (universe == null) return;
+        World world = universe.getWorld(chickenRef.getWorldUuid());
+        if (world == null) return;
+        AnimalConfig config = config();
+        state.eggReadyAtMs = now + (long) (config.eggCooldownSeconds * 1000);
+        bridge.safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = chickenRef.getReference();
+                if (ref == null || !ref.isValid()) return;
+                Store<EntityStore> store = ref.getStore();
+                TransformComponent transform = store.getComponent(ref,
+                        TransformComponent.getComponentType());
+                HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
+                if (transform == null || head == null) return;
+                org.joml.Vector3d feet = transform.getPosition();
+                org.joml.Vector3d look = head.getDirection();
+                org.joml.Vector3d farmerFeet = farmerRef.getTransform().getPosition();
+                double hit = AimMath.rayBoxHit(feet.x(), feet.y() + 0.6, feet.z(),
+                        look.x(), look.y(), look.z(),
+                        farmerFeet.x(), farmerFeet.y() + 0.9, farmerFeet.z(),
+                        0.45, 0.95, 0.45, config.eggRange);
+                if (hit >= 0) {
+                    eggBlindEndsAtMs = System.currentTimeMillis()
+                            + (long) (config.eggBlindSeconds * 1000);
+                    eggBlindShown = true;
+                    bridge.withHud(farmerRef, HaywireHud::showEggSplat);
+                    bridge.sendChat(farmerRef, "Haywire: a chicken egged you! Egg on your face!");
+                    bridge.sendChat(chickenRef, "Haywire: egg hit! Farmer blinded.");
+                    log.accept("Haywire chicken: egg hit farmer at " + hit + " blocks");
+                } else {
+                    bridge.sendChat(chickenRef, "Haywire: egg missed — aim at the farmer.");
+                    log.accept("Haywire chicken: egg missed");
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire chicken: egg failed: " + error);
+            }
+        });
+        updateHud(playerId, now, true);
+    }
+
+    // R — flutter/glide toggle. While on and airborne, the
+    // fast tick caps fall speed and pushes forward (glide).
+    void ability3(String playerId) {
+        if (!isFreeChicken(game, playerId)) return;
+        State state = state(playerId);
+        state.flutterOn = !state.flutterOn;
+        log.accept("Haywire chicken: flutter " + (state.flutterOn ? "on" : "off")
+                + " for " + playerId);
+        updateHud(playerId, System.currentTimeMillis(), true);
+    }
+
+    // Fast tick (25 ms from carryTick, scramble+playing).
+    void tick() {
+        long now = System.currentTimeMillis();
+        if (eggBlindShown && now >= eggBlindEndsAtMs) {
+            eggBlindShown = false;
+            String farmerId = game.getFarmerId();
+            PlayerRef farmerRef = farmerId == null ? null : bridge.playerRefOf(farmerId);
+            if (farmerRef != null) bridge.withHud(farmerRef, HaywireHud::hideEggSplat);
+        }
+        for (PlayerRef playerRef : bridge.matchPlayerRefs()) {
+            String playerId = playerRef.getUuid().toString();
+            if (!isFreeChicken(game, playerId)) {
+                State state = states.get(playerId);
+                if (state != null && state.burstEndsAtMs > 0 && now >= state.burstEndsAtMs) {
+                    state.burstEndsAtMs = 0;
+                    bridge.removeEffect(playerId, SPEED_BURST_EFFECT);
+                }
+                continue;
+            }
+            State state = state(playerId);
+            if (state.burstEndsAtMs > 0 && now >= state.burstEndsAtMs) {
+                state.burstEndsAtMs = 0;
+                bridge.removeEffect(playerId, SPEED_BURST_EFFECT);
+            }
+            updateHud(playerId, now, false);
+            pollMovement(playerRef, playerId, state, now);
+        }
+    }
+
+    private void pollMovement(PlayerRef playerRef, String playerId, State state, long now) {
+        Universe universe = Universe.get();
+        if (universe == null) return;
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) return;
+        bridge.safeExecute(world, () -> {
+            try {
+                if (!isFreeChicken(game, playerId)) return;
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) return;
+                Store<EntityStore> store = ref.getStore();
+                MovementStatesComponent movement = store.getComponent(ref,
+                        MovementStatesComponent.getComponentType());
+                if (movement == null || movement.getMovementStates() == null) return;
+                var statesNow = movement.getMovementStates();
+                long tickNow = System.currentTimeMillis();
+                if (statesNow.onGround) {
+                    state.airborne = false;
+                    state.doubleJumpUsed = false;
+                    state.wasJumping = statesNow.jumping;
+                    return;
+                }
+                if (!state.airborne) {
+                    state.airborne = true;
+                    state.airborneSinceMs = tickNow;
+                }
+                // Double jump: a fresh jumping edge mid-air,
+                // at least 300 ms after leaving the ground (so
+                // the first jump itself never counts).
+                boolean jumpEdge = statesNow.jumping && !state.wasJumping;
+                state.wasJumping = statesNow.jumping;
+                if (jumpEdge && !state.doubleJumpUsed
+                        && tickNow - state.airborneSinceMs > 300) {
+                    state.doubleJumpUsed = true;
+                    setVelocity(store, ref, null, config().doubleJumpVelocity, null);
+                    log.accept("Haywire chicken: double jump for " + playerId);
+                    return;
+                }
+                // Flutter/glide: cap the fall, push along look.
+                if (state.flutterOn && statesNow.falling) {
+                    HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
+                    double glideX = 0;
+                    double glideZ = 0;
+                    if (head != null) {
+                        org.joml.Vector3d look = head.getDirection();
+                        double horizontal = Math.hypot(look.x(), look.z());
+                        if (horizontal > 0.01) {
+                            glideX = look.x() / horizontal * config().glideSpeed;
+                            glideZ = look.z() / horizontal * config().glideSpeed;
+                        }
+                    }
+                    setVelocity(store, ref, glideX, -config().flutterFallSpeed, glideZ);
+                }
+            } catch (RuntimeException error) {
+                if (velocityLogged < 3) {
+                    velocityLogged++;
+                    log.accept("Haywire chicken: movement poll failed: " + error);
+                }
+            }
+        });
+    }
+
+    // Set velocity, preserving any axis passed as null from
+    // the client's current velocity.
+    private void setVelocity(Store<EntityStore> store, Ref<EntityStore> ref,
+                             Double x, double y, Double z) {
+        Velocity velocity = store.getComponent(ref, Velocity.getComponentType());
+        if (velocity == null) return;
+        org.joml.Vector3d client = velocity.getClientVelocity();
+        double vx = x != null ? x : (client != null ? client.x() : 0);
+        double vz = z != null ? z : (client != null ? client.z() : 0);
+        velocity.addInstruction(new org.joml.Vector3d(vx, y, vz),
+                new VelocityConfig(), ChangeVelocityType.Set);
+        if (velocityLogged < 3) {
+            velocityLogged++;
+            log.accept("Haywire chicken: velocity instruction sent ("
+                    + vx + ", " + y + ", " + vz + ")");
+        }
+    }
+
+    private void updateHud(String playerId, long now, boolean force) {
+        State state = state(playerId);
+        if (!force && now - state.lastHudMs < 250) return;
+        state.lastHudMs = now;
+        long burst = remainingSeconds(state.burstReadyAtMs, now);
+        long egg = remainingSeconds(state.eggReadyAtMs, now);
+        String text = "[Q] Burst " + (burst == 0 ? "ready" : burst + "s")
+                + "   [E] Egg " + (egg == 0 ? "ready" : egg + "s")
+                + "   [R] Flutter " + (state.flutterOn ? "ON" : "off");
+        PlayerRef ref = bridge.playerRefOf(playerId);
+        if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(text));
+    }
+
+    // Match end / shutdown: strip burst, hide HUDs, forget.
+    void clearAll() {
+        for (String playerId : states.keySet()) {
+            bridge.removeEffect(playerId, SPEED_BURST_EFFECT);
+            PlayerRef ref = bridge.playerRefOf(playerId);
+            if (ref != null) bridge.withHud(ref, HaywireHud::hideAbilities);
+        }
+        states.clear();
+        if (eggBlindShown) {
+            eggBlindShown = false;
+            String farmerId = game.getFarmerId();
+            PlayerRef farmerRef = farmerId == null ? null : bridge.playerRefOf(farmerId);
+            if (farmerRef != null) bridge.withHud(farmerRef, HaywireHud::hideEggSplat);
+        }
+    }
+}

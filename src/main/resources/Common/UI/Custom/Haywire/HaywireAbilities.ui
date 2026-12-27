@@ -1,0 +1,52 @@
+// Chicken ability bar, bottom of screen, right-aligned text
+// (dagger Q/E/R style, Alayna 2026-12-26). Generic placeholder
+// typography; human artists replace later. Own group so it can
+// never hide PRESS NOW / countdown / bars. Every Label has an
+// Anchor and code sets plain String Text (client crash fix).
+
+Group #HaywireAbilitiesGroup {
+  Anchor: (Bottom: 24, Width: 900, Height: 34);
+  LayoutMode: Top;
+  Visible: false;
+
+  Label #HaywireAbilitiesLabel {
+    Anchor: (Height: 34);
+    Style: (
+      FontSize: 22,
+      TextColor: #ffe9a8,
+      RenderBold: true,
+      HorizontalAlignment: Right,
+      VerticalAlignment: Center
+    );
+  }
+}
+
+// Egg splat blind on the farmer: big centre text for
+// EggBlindSeconds. Own group, same rules.
+Group #HaywireEggSplatGroup {
+  Anchor: (Bottom: 340, Width: 760, Height: 180);
+  LayoutMode: Top;
+  Visible: false;
+
+  Label #HaywireEggSplatLabel {
+    Anchor: (Height: 110);
+    Style: (
+      FontSize: 84,
+      TextColor: #ffd23f,
+      RenderBold: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+
+  Label #HaywireEggSplatDetail {
+    Anchor: (Height: 40);
+    Style: (
+      FontSize: 26,
+      TextColor: #ffffff,
+      RenderBold: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+}

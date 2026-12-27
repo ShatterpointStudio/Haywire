@@ -54,6 +54,14 @@ and `CarrySpeedMultiplier` into the carry-slow effect
 (`Haywire_Carry_Slow[_<Animal>].json`), both under
 `Server/Entity/Effects/Haywire/` in the jar.
 
+Chicken kit keys (`chicken.json` only, 2026-12-26):
+`SpeedBurstCooldownSeconds` 12, `SpeedBurstDurationSeconds` 3
+(multiplier 1.6 baked into `Haywire_Chicken_SpeedBurst.json`),
+`EggCooldownSeconds` 15, `EggRange` 18, `EggBlindSeconds` 3,
+`FlutterFallSpeed` 1.4, `GlideSpeed` 6, `DoubleJumpVelocity`
+8.5. Q/E/R rebindable as Haywire Ability 1/2/3. Small hitbox
+0.6x0.9 is the `Haywire_Chicken_Small` model asset.
+
 Lobby selector spots live in `lobby.json`
 (`LobbySelector<Animal>*`, set with
 `/haywire animal set --animal=<type>` in the Lobby).
