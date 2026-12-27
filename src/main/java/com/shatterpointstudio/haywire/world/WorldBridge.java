@@ -656,6 +656,13 @@ public final class WorldBridge implements MatchListener {
     // stale hold can never leak into the next match.
     private final Set<String> holdingRescue = new HashSet<>();
 
+    // Last cow Hurt replay per holder (epoch ms), so holding F
+    // replays the cow's hurt animation at most every 400 ms
+    // instead of letting the vanilla punch clip take back over
+    // (Alayna, 2026-12-27: holding F on anything punches).
+    private final Map<String, Long> cowHoldAnimLastMs = new HashMap<>();
+    private boolean cowHoldAnimLogged = false;
+
     // Have we already warned this match that the coop is not set
     // yet? The farmer is told in chat at grab time (see
     // onPenEvents), and the poll must not repeat the warning
@@ -2433,6 +2440,48 @@ public final class WorldBridge implements MatchListener {
     // fast-tick thread.
     private long carryTickCount = 0;
 
+    // Cow hold-F animation: while a cow animal holds F (rescue
+    // gate, exit gate, task sign, struggle — any hold), replay
+    // its Hurt animation throttled so the client's continuous
+    // vanilla punch clip never takes back over. The chain-start
+    // replacement in CowActionAnimationSystem only fires once
+    // at press; a 5-second gate hold outlives that one play.
+    private void replayCowHoldAnimation(GameState state) {
+        if (holdingRescue.isEmpty()) {
+            return;
+        }
+        boolean inPlay = state == GameState.SCRAMBLE || state == GameState.PLAYING;
+        long now = System.currentTimeMillis();
+        for (String holderId : holdingRescue) {
+            boolean isAnimal = game.getAnimalIds().contains(holderId)
+                    && !game.isDummy(holderId);
+            boolean isCow = isAnimal && game.animalTypeOf(holderId) == AnimalType.COW;
+            if (!CowActionAnimationSystem.shouldReplayHold(true, isAnimal, isCow, inPlay)) {
+                continue;
+            }
+            if (!CowActionAnimationSystem.shouldPlay(cowHoldAnimLastMs.get(holderId), now)) {
+                continue;
+            }
+            PlayerRef holderRef = playerRefOf(holderId);
+            if (holderRef == null) {
+                continue;
+            }
+            cowHoldAnimLastMs.put(holderId, now);
+            safeExecute(farmWorld(), () -> {
+                try {
+                    String hurt = CowActionAnimationSystem.playHurt(holderRef);
+                    if (hurt != null && !cowHoldAnimLogged) {
+                        cowHoldAnimLogged = true;
+                        log.accept("Haywire: cow hold-F animation replaced with "
+                                + hurt + " for " + holderRef.getUsername() + ".");
+                    }
+                } catch (RuntimeException error) {
+                    log.accept("Haywire: cow hold animation failed: " + error);
+                }
+            });
+        }
+    }
+
     // FAST TICK — forty times a second in PLAYING (25 ms,
     // see HaywirePlugin). NO teleport nudging lives here any
     // more (Alayna, 2026-12-11: "scrap the nudging entirely"
@@ -2477,6 +2526,7 @@ public final class WorldBridge implements MatchListener {
             pollAim();
         }
         chickenAbilities.tick();
+        replayCowHoldAnimation(state);
         if (carryTickCount % 40 == 0) {
             dummySpawner.sweepDesiredStates();
         }

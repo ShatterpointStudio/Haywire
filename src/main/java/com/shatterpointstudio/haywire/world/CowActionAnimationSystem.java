@@ -46,6 +46,16 @@ import java.util.function.Consumer;
 // — so the server-sent Hurt clip replaces the swing clip on
 // that slot for every viewer.
 //
+// HOLDING F (Alayna, 2026-12-27): holding F on anything —
+// pen gate rescue, exit gate, task sign — plays the vanilla
+// punch/use clip continuously on the client. The chain-start
+// event fires once at press, so one Hurt play expires and the
+// punch takes back over for the rest of the hold. The bridge
+// therefore replays Hurt (throttled, same 400 ms) on the fast
+// tick for any cow animal while Haywire_Hold is down, in any
+// hold context. Dig/right-click holds fork repeated chains,
+// so the event path already covers those.
+//
 // SCOPE: cow only. Other animals and the farmer are untouched:
 // the registry check requires the player to be in the match's
 // animal list with type cow, so the farmer (whose animalTypeOf
@@ -116,6 +126,43 @@ public final class CowActionAnimationSystem
         return lastMs == null || nowMs - lastMs >= REPLAY_THROTTLE_MS;
     }
 
+    // Should the bridge replay Hurt for this player right now?
+    // A cow animal in scramble/playing with F held down — any
+    // hold context (rescue gate, exit gate, task, struggle).
+    // Split out for the harness.
+    public static boolean shouldReplayHold(boolean holdingF, boolean isAnimal,
+                                           boolean isCow, boolean inPlay) {
+        return holdingF && isAnimal && isCow && inPlay;
+    }
+
+    // Play the cow model's Hurt set on the Action slot for one
+    // player. Returns the set name played, or null when the
+    // model has no Hurt set / the entity is gone. Caller owns
+    // throttling and logging. Must run on the world thread.
+    public static String playHurt(PlayerRef player) {
+        if (player == null) {
+            return null;
+        }
+        Ref<EntityStore> ref = player.getReference();
+        if (ref == null || !ref.isValid()) {
+            return null;
+        }
+        Store<EntityStore> store = ref.getStore();
+        if (store == null) {
+            return null;
+        }
+        ModelComponent model = store.getComponent(ref, ModelComponent.getComponentType());
+        if (model == null || model.getModel() == null) {
+            return null;
+        }
+        String hurt = chooseHurtSet(model.getModel().getAnimationSetMap().keySet());
+        if (hurt == null) {
+            return null;
+        }
+        AnimationUtils.playAnimation(ref, AnimationSlot.Action, hurt, true, store);
+        return hurt;
+    }
+
     @Override
     public void handle(int index, @Nonnull ArchetypeChunk<EntityStore> chunk,
                        @Nonnull Store<EntityStore> store,
@@ -133,26 +180,16 @@ public final class CowActionAnimationSystem
             if (!shouldPlay(lastPlayedMs.get(player.getUuid()), now)) {
                 return;
             }
-            Ref<EntityStore> ref = player.getReference();
-            if (ref == null || !ref.isValid()) {
-                return;
-            }
-            ModelComponent model = store.getComponent(ref, ModelComponent.getComponentType());
-            if (model == null || model.getModel() == null) {
-                return;
-            }
-            Set<String> sets = model.getModel().getAnimationSetMap().keySet();
-            String hurt = chooseHurtSet(sets);
+            String hurt = playHurt(player);
             if (hurt == null) {
                 if (!loggedSets) {
                     loggedSets = true;
                     log.accept("Haywire: cow model has no Hurt animation set — "
-                            + "dig/use keeps the vanilla swing. Sets: " + sets);
+                            + "dig/use/hold keeps the vanilla swing.");
                 }
                 return;
             }
             lastPlayedMs.put(player.getUuid(), now);
-            AnimationUtils.playAnimation(ref, AnimationSlot.Action, hurt, true, store);
             if (playsLogged < 5) {
                 playsLogged++;
                 log.accept("Haywire: cow " + event.getType()

@@ -3,7 +3,24 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — ability overlay, then chicken kit (2026-12-27)
+## Latest retest — cow hold-F animation (2026-12-27)
+
+Pull, `mvn package`, replace jar, restart, boot check first.
+Pick cow, Animal pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Hold F on anything for the full hold — pen gate (rescue),
+exit gate, task sign: the cow should keep playing its hurt
+flinch the whole hold, never the vanilla punch. Dig and
+right-click likewise. Log once: `cow hold-F animation
+replaced with Hurt`. Other animals unchanged.
+
+## Previous retest — ability overlay, then chicken kit (2026-12-27)
 
 Pull, `mvn package`, replace jar, restart, boot check first.
 Join the lobby first: connecting must succeed. Pick chicken,
