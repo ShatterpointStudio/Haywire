@@ -518,11 +518,12 @@ public final class ChickenAbilities {
         long burst = remainingSeconds(state.burstReadyAtMs, now);
         long egg = remainingSeconds(state.eggReadyAtMs, now);
         long spin = remainingSeconds(state.spinReadyAtMs, now);
-        String qState = spin > 0 ? spin + "s"
-                : state.spinCharged ? "CHARGED" : "NO CHARGE";
+        // Vanilla-style overlay: icon only, seconds while
+        // cooling down, empty when ready / dimmed no-charge.
+        String qState = spin > 0 ? Long.toString(spin) : "";
         boolean qReady = spin == 0 && state.spinCharged;
-        String eState = burst == 0 ? "READY" : burst + "s";
-        String rState = egg == 0 ? "READY" : egg + "s";
+        String eState = burst == 0 ? "" : Long.toString(burst);
+        String rState = egg == 0 ? "" : Long.toString(egg);
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(
                 qState, qReady, eState, burst == 0, rState, egg == 0));

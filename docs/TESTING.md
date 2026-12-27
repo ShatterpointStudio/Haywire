@@ -3,7 +3,28 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — cow hold-F animation (2026-12-27)
+## Latest retest — vanilla-exact ability overlay (2026-12-27)
+
+Pull, `mvn package`, replace jar, restart, boot check first.
+Join lobby first: connecting must succeed. Pick chicken,
+Animal pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Screenshot bottom-right and compare with holding a battle
+axe: big round Q slot, square E/R slots, blue Q/E/R chips
+under each, icon-only (placeholder colour icons until
+Alayna's PNGs land at
+`Common/UI/Custom/Haywire/Icons/AbilitySpin.png`,
+`AbilityBurst.png`, `AbilityEgg.png`). Q dimmed with no
+charge, bright after finishing a task. Press E: slot dims
+with cooldown seconds counting down, bright again at 0.
+
+## Previous retest — cow hold-F animation (2026-12-27)
 
 Pull, `mvn package`, replace jar, restart, boot check first.
 Pick cow, Animal pad, then:
