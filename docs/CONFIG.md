@@ -32,6 +32,11 @@ carrying this animal slows the farmer — its weight),
 `GrabHalfWidth`, `GrabHalfHeight`, `GrabCentreHeight` (the
 box the farmer must point at to grab it), and
 `StruggleHitsToBreakFree`, and
+`VaultingEnabled` (can this animal vault/mantle over
+ledges and fences in a match; default `false` for all five
+— vaulting off for animals in play, farmer and lobby
+unaffected; set `true` in one animal's JSON to give only
+that animal vaulting back), and
 `SelectorNameplateOffset` (extra blocks raising the floating
 lobby selector image label above that animal's model top; 0 = just
 above the head, cow/goat default 0.15, sheep 0.10 for

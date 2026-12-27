@@ -29,5 +29,7 @@ public final class ChickenConfig extends AnimalConfig {
         this.grabHalfHeight = defaults.grabHalfHeight;
         this.grabCentreHeight = defaults.grabCentreHeight;
         this.struggleHitsToBreakFree = defaults.struggleHitsToBreakFree;
+        this.selectorNameplateOffset = defaults.selectorNameplateOffset;
+        this.vaultingEnabled = defaults.vaultingEnabled;
     }
 }

@@ -38,6 +38,37 @@ shipping any new block:
 6. Boot validation is the first retest step, before any
    placement or gameplay check.
 
+## Retest: vaulting off for animals (2026-12-26)
+
+Alayna: disable vaulting for mobs. Vaulting is Hytale's
+Mantling client feature; Haywire now sends it per player —
+off for animals in a match (per-animal `VaultingEnabled`,
+default false for all five), on for the farmer, on again in
+the lobby. Sent at morph and again at the camera-lock step
+so the world-transfer feature broadcast cannot overwrite it.
+
+1. Pull, `mvn package`, replace jar, restart. **Boot check
+   first**: server stays up, no asset validation failure.
+   New `VaultingEnabled: false` appears in each animal JSON.
+2. Lobby: vault/mantle over a fence or ledge as yourself —
+   works normally.
+3. Each animal in turn (pick at selector, queue as Animal):
+   `/haywire dummy add --role=farmer --count=1` and
+   `/haywire dummy add --role=animal --count=7`. In the
+   farm, run at a fence/ledge and try to vault it: no
+   mantle climb (normal jump still works). Log shows
+   `vaulting disabled for <you> (<animal>)`.
+4. Farmer run (Farmer pad +
+   `/haywire dummy add --role=animal --count=8`): vaulting
+   still works. Log shows `vaulting enabled for <you>
+   (farmer)`.
+5. Return to lobby after a match: vaulting works again.
+   Disconnect/reconnect mid-match as an animal: still no
+   vaulting after rejoining.
+6. Optional config check: set `"VaultingEnabled": true` in
+   `goat.json`, restart, goat can vault, others still cannot.
+   Restore it to `false` afterwards.
+
 ## Retest: selector image labels rollout + back fix (2026-12-26)
 
 Image labels replace nameplate lines on all five selectors,

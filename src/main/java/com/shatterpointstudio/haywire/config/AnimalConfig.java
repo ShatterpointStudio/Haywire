@@ -75,6 +75,9 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("StruggleHitsToBreakFree", Codec.INTEGER),
                         (config, value) -> config.struggleHitsToBreakFree = value,
                         config -> config.struggleHitsToBreakFree).add()
+                .append(new KeyedCodec<>("VaultingEnabled", Codec.BOOLEAN),
+                        (config, value) -> config.vaultingEnabled = value,
+                        config -> config.vaultingEnabled).add()
                 .build();
     }
 
@@ -174,6 +177,16 @@ public class AnimalConfig {
     // poke into the text, lower it (negative) if the text floats
     // too high. Per animal because model heights differ.
     public double selectorNameplateOffset = 0.0;
+
+    // Can this animal vault/mantle over ledges and fences
+    // during a match? Default false for every animal
+    // (Alayna, 2026-12-26: disable vaulting for mobs) — set
+    // true in one animal's JSON to give only that animal
+    // vaulting back (a future goat ability, say). The farmer
+    // and the lobby are never affected: WorldBridge sends the
+    // Mantling client feature per player (off for animals in
+    // play, on again in the lobby / for the farmer).
+    public boolean vaultingEnabled = false;
 
     // Clamp into ranges that cannot break the game, in case a
     // silly value lands in the JSON. Runs after loading; fixes

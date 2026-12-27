@@ -1,1 +1,21 @@
-{"$Comment":"Generic image label (2026-12-26), clean-room: flat quad model + PNG typography above the pig selector, fixed facing at the selector yaw (no engine billboard in 0.8.3). Two quads: front, plus a copy rotated 180 degrees about Y so the back reads correctly (a -Z normal mirrored quad rendered edge-on from behind). Human artists replace Label_Pig.png later; geometry is a 256x64 quad at 0.25 stretch = 2 x 0.5 blocks. Model/Texture roots are Items/ \u2014 a valid model-asset root (Characters/, NPC/, Items/, VFX/).","CrouchOffset":0,"EyeHeight":0.25,"HitBox":{"Max":{"X":1.0,"Y":0.5,"Z":0.05},"Min":{"X":-1.0,"Y":0,"Z":-0.05}},"MaxScale":1.0,"MinScale":1.0,"Model":"Items/Haywire/Labels/Label_Quad.blockymodel","Texture":"Items/Haywire/Labels/Label_Pig.png"}
+{
+  "$Comment": "Generic image label (2026-12-26), clean-room: flat quad model + PNG typography above the pig selector, fixed facing at the selector yaw (no engine billboard in 0.8.3). Two quads: front, plus a copy rotated 180 degrees about Y so the back reads correctly (a -Z normal mirrored quad rendered edge-on from behind). Human artists replace Label_Pig.png later; geometry is a 256x64 quad at 0.25 stretch = 2 x 0.5 blocks. Model/Texture roots are Items/ \u2014 a valid model-asset root (Characters/, NPC/, Items/, VFX/). Human artists replace the PNG later.",
+  "CrouchOffset": 0,
+  "EyeHeight": 0.25,
+  "HitBox": {
+    "Max": {
+      "X": 1.0,
+      "Y": 0.5,
+      "Z": 0.05
+    },
+    "Min": {
+      "X": -1.0,
+      "Y": 0,
+      "Z": -0.05
+    }
+  },
+  "MaxScale": 1.0,
+  "MinScale": 1.0,
+  "Model": "Items/Haywire/Labels/Label_Quad.blockymodel",
+  "Texture": "Items/Haywire/Labels/Label_Pig.png"
+}

@@ -64,3 +64,11 @@ struggle_hits_to_break_free: 4
 # the nameplate era so saved configs keep working).
 # Default: 0.0
 selector_nameplate_offset: 0.0
+
+# Can the chicken vault/mantle over ledges and fences during
+# a match? false (default) turns vaulting off for this animal
+# in play; the farmer and the lobby always keep it. Set true
+# to give only this animal vaulting back. Live key:
+# VaultingEnabled in chicken.json.
+# Default: false
+vaulting_enabled: false

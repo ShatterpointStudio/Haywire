@@ -32,6 +32,8 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.EventTitleUtil;
 import com.hypixel.hytale.protocol.ClientCameraView;
 import com.hypixel.hytale.protocol.packets.camera.SetServerCamera;
+import com.hypixel.hytale.protocol.packets.setup.ClientFeature;
+import com.hypixel.hytale.protocol.packets.setup.UpdateFeatures;
 import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.server.core.asset.type.blockhitbox.BlockBoundingBoxes;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
@@ -1281,6 +1283,7 @@ public final class WorldBridge implements MatchListener {
                         if (!sessionLive(reconnectGen)) return;
                         PlayerRef current = playerRefOf(playerId);
                         if (current != null) forceThirdPersonCamera(current, playerId);
+                        applyAnimalVaulting(playerId);
                         setAnimalClicks(playerId);
                     });
                 });
@@ -4191,8 +4194,13 @@ public final class WorldBridge implements MatchListener {
                     if (game.getAnimalIds().contains(animalId)) {
                         PlayerRef ref = playerRefOf(animalId);
                         if (ref != null) forceThirdPersonCamera(ref, animalId);
+                        applyAnimalVaulting(animalId);
                     }
                 }
+                // Farmer unchanged: vaulting explicitly ON, so a
+                // player who was an animal last match can never
+                // carry the disabled feature into the farmer role.
+                applyVaulting(scrambleFarmerId, true, "farmer");
                 setFarmerClicks(scrambleFarmerId);
                 for (String animalId : morphIds) setAnimalClicks(animalId);
             }
@@ -4539,6 +4547,7 @@ public final class WorldBridge implements MatchListener {
                 }
                 if (effects.addEffect(ref, effect, store)) {
                     morphTracker.markMorphed(playerId);
+                    applyAnimalVaulting(playerId);
                     log.accept("Haywire: " + playerRef.getUsername() + " is now a " + morphType.displayName().toLowerCase() + ".");
                     // Unlocked third after morph; caller locks
                     // after settle (final camera sequence).
@@ -4639,6 +4648,54 @@ public final class WorldBridge implements MatchListener {
     public void unmorphAllPlayers() {
         for (String playerId : morphTracker.morphedSnapshot()) {
             unmorphPlayer(playerId);
+        }
+    }
+
+    // VAULTING (mantling) — off for animals in play.
+    // ==============================================
+    // Vaulting is Hytale's Mantling client feature: the
+    // builtin MantlingPlugin registers ClientFeature.Mantling
+    // on every world, and World.broadcastFeatures sends an
+    // UpdateFeatures packet to everyone in that world
+    // (verified in the 0.8.3 JAR). The packet itself is
+    // per-player, so Haywire sends its own UpdateFeatures
+    // with only the Mantling entry: off for an animal whose
+    // config has VaultingEnabled false (the default for all
+    // five, Alayna 2026-12-26), on for the farmer and on
+    // again when a player is back in the lobby. Sending only
+    // the Mantling entry leaves the other client features
+    // (SprintForce, CrouchSlide, SafetyRoll, SplitVelocity)
+    // exactly as the world set them. A world feature
+    // broadcast (join/transfer) can overwrite the per-player
+    // value, so this is sent at morph time AND again at the
+    // +1000ms camera-lock step / reconnect settle, after the
+    // transfer has landed. Dummy NPCs never mantle (client
+    // feature, real players only) and are skipped.
+    // Pure decision for the harness: vaulting is on only
+    // when the animal's config explicitly enables it.
+    public static boolean vaultingForAnimal(AnimalConfig config) {
+        return config != null && config.vaultingEnabled;
+    }
+
+    private void applyAnimalVaulting(String playerId) {
+        if (playerId == null || game.isDummy(playerId)) return;
+        AnimalType type = game.animalTypeOf(playerId);
+        boolean enabled = vaultingForAnimal(game.animalConfig(type.id()));
+        applyVaulting(playerId, enabled, type.displayName().toLowerCase());
+    }
+
+    private void applyVaulting(String playerId, boolean enabled, String who) {
+        if (playerId == null || game.isDummy(playerId)) return;
+        PlayerRef ref = playerRefOf(playerId);
+        if (ref == null) return;
+        try {
+            ref.getPacketHandler().writeNoCache(new UpdateFeatures(
+                    Map.of(ClientFeature.Mantling, enabled)));
+            log.accept("Haywire: vaulting " + (enabled ? "enabled" : "disabled")
+                    + " for " + ref.getUsername() + " (" + who + ").");
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not set vaulting for "
+                    + ref.getUsername() + ": " + error);
         }
     }
 
@@ -6720,6 +6777,12 @@ public final class WorldBridge implements MatchListener {
             return false;
         }
         safeExecute(world, () -> {
+            // Lobby is normal movement: vaulting back ON for
+            // anyone not owned by a match, even if no stale
+            // effect needed clearing (the disabled feature is
+            // client state, not an effect, so the effect sweep
+            // below would never see it).
+            applyVaulting(playerId, true, "lobby");
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid() || ref.getStore() == null) {
