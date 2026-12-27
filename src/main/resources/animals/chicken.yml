@@ -74,15 +74,22 @@ selector_nameplate_offset: 0.0
 vaulting_enabled: false
 
 # --- Chicken kit (2026-12-26) ---
-# Q 360 spin attack, E speed burst, R egg bomb blind
+# Q 360 spin attack (battleaxe whirlwind clip, no axe shown),
+# E speed burst, R egg bomb blind
 # (knocks the farmer back inside spin_radius), passive
 # double jump + hold-space flutter/glide while falling, small hitbox (0.6 x 0.9, slips 1-block
 # gaps; asset Haywire_Chicken_Small, eye height untouched).
 # Free chickens only — never carried/penned/escaped.
 # Burst multiplier 1.6 is baked into
 # Haywire_Chicken_SpeedBurst.json; change both together.
-speed_burst_cooldown_seconds: 12.0
+# E speed burst cooldown in seconds. Live key:
+# SpeedBurstCooldownSeconds in chicken.json.
+# Default: 15.0
+speed_burst_cooldown_seconds: 15.0
 speed_burst_duration_seconds: 3.0
+# R egg blind cooldown in seconds. Live key:
+# EggCooldownSeconds in chicken.json.
+# Default: 15.0
 egg_cooldown_seconds: 15.0
 egg_range: 18.0
 egg_blind_seconds: 3.0

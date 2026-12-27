@@ -82,6 +82,9 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("VaultingEnabled", Codec.BOOLEAN),
                         (config, value) -> config.vaultingEnabled = value,
                         config -> config.vaultingEnabled).add()
+                .append(new KeyedCodec<>("ChickenCooldownVersion", Codec.INTEGER),
+                        (config, value) -> config.chickenCooldownVersion = value,
+                        config -> config.chickenCooldownVersion).add()
                 .append(new KeyedCodec<>("SpeedBurstCooldownSeconds", Codec.DOUBLE),
                         (config, value) -> config.speedBurstCooldownSeconds = value,
                         config -> config.speedBurstCooldownSeconds).add()
@@ -243,7 +246,7 @@ public class AnimalConfig {
     // so chicken.json carries them; other animals ignore them
     // until their kits land. Burst multiplier itself is baked
     // into Haywire_Chicken_SpeedBurst.json (1.6) — keep in step.
-    public double speedBurstCooldownSeconds = 12.0;
+    public double speedBurstCooldownSeconds = 15.0;
     public double speedBurstDurationSeconds = 3.0;
     public double eggCooldownSeconds = 15.0;
     public double eggRange = 18.0;
@@ -259,11 +262,41 @@ public class AnimalConfig {
     // task-earned charge (SpinCooldownSeconds is retired).
     public double spinChargeCooldownSeconds = 1.0;
 
+    // One-time chicken-cooldown migration marker. 0 = saved
+    // values from before E/R cooldowns were both set to 15s;
+    // applyChickenCooldownMigration() moves an untouched saved
+    // 12s speed-burst cooldown to 15s once and sets this to 1,
+    // after which saved chicken numbers win again as usual.
+    // Other animals ignore it.
+    public int chickenCooldownVersion = 0;
+
     // One-time size migration marker. 0 = pre-big-pig saved
     // values; applyPigSizeMigration() bumps pig to the 1.35
     // defaults once and sets this to 1, after which saved
     // pig numbers win again as usual. Other animals ignore it.
     public int sizeVersion = 0;
+
+    // Chicken cooldown migration (2026-12-26): Alayna set both
+    // E speed burst and R egg blind to a 15-second cooldown,
+    // customizable in chicken.json. Egg already defaulted to
+    // 15s; speed burst defaulted to 12s, and a saved chicken.json
+    // from the first chicken-kit build holds that 12, which
+    // would beat the new default. Move only that untouched old
+    // default to 15, once (ChickenCooldownVersion), so a later
+    // deliberate edit back to 12 — or any other value — wins.
+    // A saved custom value is left alone. Returns true if it
+    // changed the cooldown (for the log line).
+    public boolean applyChickenCooldownMigration() {
+        if (chickenCooldownVersion >= 1) {
+            return false;
+        }
+        chickenCooldownVersion = 1;
+        if (speedBurstCooldownSeconds == 12.0) {
+            speedBurstCooldownSeconds = 15.0;
+            return true;
+        }
+        return false;
+    }
 
     // Big-pig migration (2026-12-26): a saved pig.json from
     // before the size increase holds Scale 1.0 and the old

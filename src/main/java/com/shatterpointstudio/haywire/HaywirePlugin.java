@@ -251,6 +251,12 @@ public class HaywirePlugin extends JavaPlugin {
         // PenSet flag was lost) BEFORE saving, so the healed
         // state is what lands on disk — saving first used to
         // cement a partial config across restarts.
+        if (chickenConfig.applyChickenCooldownMigration()) {
+            logInfo("Haywire: chicken speed-burst cooldown migrated once "
+                    + "from 12s to 15s in chicken.json (egg blind is already "
+                    + "15s; edit SpeedBurstCooldownSeconds / "
+                    + "EggCooldownSeconds in chicken.json to tune).");
+        }
         if (animalConfigs.get(AnimalType.PIG.id()).applyPigSizeMigration()) {
             logInfo("Haywire: pig size increased to 1.35x (Scale, grab box and "
                     + "carry offset migrated once in pig.json; edit pig.json to tune).");

@@ -55,7 +55,7 @@ and `CarrySpeedMultiplier` into the carry-slow effect
 `Server/Entity/Effects/Haywire/` in the jar.
 
 Chicken kit keys (`chicken.json` only, 2026-12-26):
-`SpeedBurstCooldownSeconds` 12, `SpeedBurstDurationSeconds` 3
+`SpeedBurstCooldownSeconds` 15, `SpeedBurstDurationSeconds` 3
 (multiplier 1.6 baked into `Haywire_Chicken_SpeedBurst.json`),
 `EggCooldownSeconds` 15, `EggRange` 18, `EggBlindSeconds` 3,
 `FlutterFallSpeed` 1.4, `GlideSpeed` 6 (passive: hold space

@@ -4,6 +4,7 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.protocol.ChangeVelocityType;
+import com.hypixel.hytale.server.core.asset.type.itemanimation.config.ItemPlayerAnimations;
 import com.hypixel.hytale.server.core.entity.AnimationUtils;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent;
@@ -49,18 +50,19 @@ import java.util.function.Consumer;
 //   (onGround/jumping/falling fields). Whether the client
 //   reports a second mid-air jump press as jumping=true is
 //   UNVERIFIED live — first test decides; log lines mark it.
-// - Spin (R): the battle-axe spin is a player item-animation
-//   clip; its set/clip ids are not in the Server JAR (assets
-//   ship client-side) and a guessed id risks boot validation,
-//   and player clips whip animal bones anyway (cow lesson).
-//   So the chicken spins itself: server rotates the body yaw
-//   one full turn over SpinDurationSeconds on the fast tick
-//   (rotation only, no position nudging) while its own flap
-//   set (FlyIdle/FleePAssive, chosen from the model's real
-//   sets) plays on AnimationSlot.Action. Farmer inside
-//   SpinRadius gets a velocity-instruction knockback away
-//   + up. Whether client body rotation follows the server
-//   transform for a real player is UNVERIFIED live.
+// - Spin (Q): Alayna tested holding a battle axe as a
+//   chicken live (2026-12-26) — its whirlwind spin clip
+//   transfers to chicken bones and looks right. The clip
+//   lives in the vanilla "Battleaxe" ItemPlayerAnimations
+//   set (PlayerAnimationsId on every battleaxe item; the
+//   signature attack is Whirlwind). Haywire reads that
+//   set's real animation names from the asset map at
+//   runtime, picks the whirlwind/spin entry, and plays it
+//   directly on AnimationSlot.Action — the same direct
+//   play the farmer hold pose uses, so NO axe item is
+//   given or shown. Only if the set/clip is missing does
+//   it fall back to flap + server body-yaw turn. Farmer
+//   inside SpinRadius gets a velocity knockback away+up.
 // - Egg: aim ray (AimMath, same as grab) against the farmer
 //   box within EggRange. Instant hit, no travelling visual:
 //   ProjectileConfig asset format is unproven and a guessed
@@ -95,6 +97,7 @@ public final class ChickenAbilities {
     private long eggBlindEndsAtMs;
     private boolean eggBlindShown;
     private int velocityLogged;
+    private boolean spinAnimationLogged;
 
     ChickenAbilities(HaywireGame game, WorldBridge bridge, Consumer<String> log) {
         this.game = game;
@@ -198,9 +201,9 @@ public final class ChickenAbilities {
         updateHud(playerId, now, true);
     }
 
-    // Q — 360 spin attack: flap animation + one full body
-    // turn (driven in pollMovement), farmer in radius is
-    // knocked back. Free chickens only, cooldown in config.
+    // Q — 360 spin attack: battleaxe whirlwind clip on the
+    // chicken (no axe shown), farmer in radius knocked
+    // back. Free chickens only; needs a task-earned charge.
     void ability1(String playerId) {
         if (!isFreeChicken(game, playerId)) return;
         long now = System.currentTimeMillis();
@@ -249,9 +252,9 @@ public final class ChickenAbilities {
         updateHud(playerId, System.currentTimeMillis(), true);
     }
 
-    // Runs on the farm world thread: remember start yaw, play
-    // the chicken's own flap set, knock the farmer back if
-    // they are inside SpinRadius.
+    // Runs on the farm world thread: play the battleaxe
+    // whirlwind clip on the chicken (no axe shown), knock
+    // the farmer back if inside SpinRadius.
     private void spinInWorld(String playerId, PlayerRef chickenRef, State state) {
         try {
             Ref<EntityStore> ref = chickenRef.getReference();
@@ -259,16 +262,20 @@ public final class ChickenAbilities {
             Store<EntityStore> store = ref.getStore();
             TransformComponent transform = store.getComponent(ref,
                     TransformComponent.getComponentType());
-            if (transform != null) {
-                state.spinStartYaw = transform.getRotation().yaw();
-                state.spinYawKnown = true;
-            }
-            ModelComponent model = store.getComponent(ref,
-                    ModelComponent.getComponentType());
-            if (model != null && model.getModel() != null) {
-                String flap = chooseFlapSet(model.getModel().getAnimationSetMap().keySet());
-                if (flap != null) {
-                    AnimationUtils.playAnimation(ref, AnimationSlot.Action, flap, true, store);
+            boolean axeClipPlayed = playBattleaxeSpin(ref, store);
+            if (!axeClipPlayed) {
+                // Fallback only: flap + server body-yaw turn.
+                if (transform != null) {
+                    state.spinStartYaw = transform.getRotation().yaw();
+                    state.spinYawKnown = true;
+                }
+                ModelComponent model = store.getComponent(ref,
+                        ModelComponent.getComponentType());
+                if (model != null && model.getModel() != null) {
+                    String flap = chooseFlapSet(model.getModel().getAnimationSetMap().keySet());
+                    if (flap != null) {
+                        AnimationUtils.playAnimation(ref, AnimationSlot.Action, flap, true, store);
+                    }
                 }
             }
             String farmerId = game.getFarmerId();
@@ -297,7 +304,68 @@ public final class ChickenAbilities {
         }
     }
 
-    // Chicken flap set for the spin, from the model's real
+    // Play the vanilla battleaxe whirlwind clip directly on
+    // the chicken's Action slot. No item is given, so no axe
+    // renders — only the animation packet, exactly like the
+    // farmer hold pose. The clip name is chosen from the
+    // Battleaxe set's REAL animation names (asset map), never
+    // guessed; the full list + choice log once. Returns
+    // false if the set or a whirlwind/spin clip is missing,
+    // so the caller can fall back to flap + yaw turn.
+    private boolean playBattleaxeSpin(Ref<EntityStore> ref, Store<EntityStore> store) {
+        try {
+            ItemPlayerAnimations battleaxe =
+                    ItemPlayerAnimations.getAssetMap().getAsset("Battleaxe");
+            if (battleaxe == null || battleaxe.getAnimations() == null) {
+                if (!spinAnimationLogged) {
+                    spinAnimationLogged = true;
+                    log.accept("Haywire chicken: Battleaxe animation set not found; "
+                            + "spin falls back to flap + yaw turn.");
+                }
+                return false;
+            }
+            java.util.Set<String> names = battleaxe.getAnimations().keySet();
+            String clip = chooseBattleaxeSpinAnimation(names);
+            if (!spinAnimationLogged) {
+                spinAnimationLogged = true;
+                log.accept("Haywire chicken: Battleaxe animations " + names
+                        + " — spin clip chosen: " + clip);
+            }
+            if (clip == null) return false;
+            AnimationUtils.playAnimation(ref, AnimationSlot.Action,
+                    "Battleaxe", clip, true, store);
+            return true;
+        } catch (RuntimeException error) {
+            log.accept("Haywire chicken: battleaxe spin clip failed: " + error
+                    + " — falling back to flap + yaw turn.");
+            return false;
+        }
+    }
+
+    // Whirlwind/spin entry from the Battleaxe set's real
+    // animation names. Exact known shapes first, then any
+    // name containing Whirlwind, then any containing Spin.
+    // Pure, harness-tested.
+    public static String chooseBattleaxeSpinAnimation(java.util.Set<String> names) {
+        if (names == null) return null;
+        for (String wanted : new String[]{"Signature_Whirlwind", "Whirlwind",
+                "Signature_Spin", "Spin", "Whirlwind_Spin"}) {
+            if (names.contains(wanted)) return wanted;
+        }
+        for (String name : names) {
+            if (name != null && name.toLowerCase(java.util.Locale.ROOT).contains("whirlwind")) {
+                return name;
+            }
+        }
+        for (String name : names) {
+            if (name != null && name.toLowerCase(java.util.Locale.ROOT).contains("spin")) {
+                return name;
+            }
+        }
+        return null;
+    }
+
+    // Chicken flap set for the spin fallback, from the model's real
     // set names — never a guessed id.
     public static String chooseFlapSet(java.util.Set<String> setNames) {
         if (setNames == null) return null;
