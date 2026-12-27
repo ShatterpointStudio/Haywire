@@ -1,0 +1,32 @@
+// Egg splat blind on the farmer: big centre text for
+// EggBlindSeconds. Own document and own group, exactly like
+// every proven Haywire HUD file: one root group, anchored
+// labels, Start/Center/End alignment only.
+
+Group #HaywireEggSplatGroup {
+  Anchor: (Bottom: 340, Width: 760, Height: 180);
+  LayoutMode: Top;
+  Visible: false;
+
+  Label #HaywireEggSplatLabel {
+    Anchor: (Height: 110);
+    Style: (
+      FontSize: 84,
+      TextColor: #ffd23f,
+      RenderBold: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+
+  Label #HaywireEggSplatDetail {
+    Anchor: (Height: 40);
+    Style: (
+      FontSize: 26,
+      TextColor: #ffffff,
+      RenderBold: true,
+      HorizontalAlignment: Center,
+      VerticalAlignment: Center
+    );
+  }
+}

@@ -3,9 +3,15 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — chicken Q spin / E burst / R egg + passive flutter (2026-12-26)
+## Latest retest — CustomUI load fix, then chicken kit (2026-12-26)
 
 Pull, `mvn package`, replace jar, restart, boot check first.
+**Join the lobby first**: connecting must succeed with no
+"Failed to load CustomUI documents". The ability bar used an
+invalid `HorizontalAlignment: Right` (proven values are
+Start/Center/End) and packed two root groups into one .ui
+document; the egg splat is now its own document, matching
+every proven HUD file exactly. Then the chicken kit below.
 Pick chicken, Animal pad, then:
 
 ```

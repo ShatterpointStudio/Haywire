@@ -88,7 +88,8 @@ public final class HaywireHud extends CustomUIHud {
             "Haywire/HaywireRescueBar.ui",
             "Haywire/HaywireEndScreen.ui",
             "Haywire/HaywireCountdown.ui",
-            "Haywire/HaywireAbilities.ui"
+            "Haywire/HaywireAbilities.ui",
+            "Haywire/HaywireEggSplat.ui"
     };
 
     // What the HUD last showed, so only changes are sent (the

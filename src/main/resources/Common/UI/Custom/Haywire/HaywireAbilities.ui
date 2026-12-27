@@ -3,6 +3,10 @@
 // typography; human artists replace later. Own group so it can
 // never hide PRESS NOW / countdown / bars. Every Label has an
 // Anchor and code sets plain String Text (client crash fix).
+// ONE root group per .ui document, like every proven Haywire
+// HUD file; alignment values are Start/Center/End (reference
+// HUD), never Right/Left — an invalid value made the client
+// fail loading CustomUI documents on join (2026-12-26).
 
 Group #HaywireAbilitiesGroup {
   Anchor: (Bottom: 24, Width: 900, Height: 34);
@@ -15,37 +19,7 @@ Group #HaywireAbilitiesGroup {
       FontSize: 22,
       TextColor: #ffe9a8,
       RenderBold: true,
-      HorizontalAlignment: Right,
-      VerticalAlignment: Center
-    );
-  }
-}
-
-// Egg splat blind on the farmer: big centre text for
-// EggBlindSeconds. Own group, same rules.
-Group #HaywireEggSplatGroup {
-  Anchor: (Bottom: 340, Width: 760, Height: 180);
-  LayoutMode: Top;
-  Visible: false;
-
-  Label #HaywireEggSplatLabel {
-    Anchor: (Height: 110);
-    Style: (
-      FontSize: 84,
-      TextColor: #ffd23f,
-      RenderBold: true,
-      HorizontalAlignment: Center,
-      VerticalAlignment: Center
-    );
-  }
-
-  Label #HaywireEggSplatDetail {
-    Anchor: (Height: 40);
-    Style: (
-      FontSize: 26,
-      TextColor: #ffffff,
-      RenderBold: true,
-      HorizontalAlignment: Center,
+      HorizontalAlignment: End,
       VerticalAlignment: Center
     );
   }
