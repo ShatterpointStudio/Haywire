@@ -106,6 +106,18 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("DoubleJumpVelocity", Codec.DOUBLE),
                         (config, value) -> config.doubleJumpVelocity = value,
                         config -> config.doubleJumpVelocity).add()
+                .append(new KeyedCodec<>("SpinCooldownSeconds", Codec.DOUBLE),
+                        (config, value) -> config.spinCooldownSeconds = value,
+                        config -> config.spinCooldownSeconds).add()
+                .append(new KeyedCodec<>("SpinRadius", Codec.DOUBLE),
+                        (config, value) -> config.spinRadius = value,
+                        config -> config.spinRadius).add()
+                .append(new KeyedCodec<>("SpinKnockback", Codec.DOUBLE),
+                        (config, value) -> config.spinKnockback = value,
+                        config -> config.spinKnockback).add()
+                .append(new KeyedCodec<>("SpinDurationSeconds", Codec.DOUBLE),
+                        (config, value) -> config.spinDurationSeconds = value,
+                        config -> config.spinDurationSeconds).add()
                 .build();
     }
 
@@ -222,7 +234,8 @@ public class AnimalConfig {
     public boolean vaultingEnabled = false;
 
     // Chicken kit (2026-12-26, Alayna): Q speed burst, E egg
-    // bomb blind, R flutter/glide, passive double jump, small
+    // bomb blind, R 360 spin attack, passive double jump +
+    // hold-space flutter/glide, small
     // hitbox for 1-block gaps. Fields live on the shared shape
     // so chicken.json carries them; other animals ignore them
     // until their kits land. Burst multiplier itself is baked
@@ -235,6 +248,10 @@ public class AnimalConfig {
     public double flutterFallSpeed = 1.4;
     public double glideSpeed = 6.0;
     public double doubleJumpVelocity = 8.5;
+    public double spinCooldownSeconds = 10.0;
+    public double spinRadius = 2.5;
+    public double spinKnockback = 9.0;
+    public double spinDurationSeconds = 0.6;
 
     // One-time size migration marker. 0 = pre-big-pig saved
     // values; applyPigSizeMigration() bumps pig to the 1.35
@@ -284,6 +301,10 @@ public class AnimalConfig {
         flutterFallSpeed = clamp(flutterFallSpeed, 0.1, 10.0);
         glideSpeed = clamp(glideSpeed, 0.0, 20.0);
         doubleJumpVelocity = clamp(doubleJumpVelocity, 1.0, 20.0);
+        spinCooldownSeconds = clamp(spinCooldownSeconds, 0.0, 120.0);
+        spinRadius = clamp(spinRadius, 0.5, 10.0);
+        spinKnockback = clamp(spinKnockback, 0.0, 30.0);
+        spinDurationSeconds = clamp(spinDurationSeconds, 0.2, 3.0);
         if (struggleHitsToBreakFree < 1) {
             struggleHitsToBreakFree = 1;
         }

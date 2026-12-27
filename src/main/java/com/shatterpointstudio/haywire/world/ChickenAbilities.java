@@ -2,7 +2,10 @@ package com.shatterpointstudio.haywire.world;
 
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.protocol.ChangeVelocityType;
+import com.hypixel.hytale.server.core.entity.AnimationUtils;
+import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
@@ -25,8 +28,9 @@ import java.util.function.Consumer;
 
 // ChickenAbilities — the chicken kit (Alayna, 2026-12-26).
 // =========================================================
-// Q speed burst, E egg bomb blind, R flutter/glide toggle,
-// passive double jump, small hitbox (asset-side, see
+// Q speed burst, E egg bomb blind, R 360 spin attack,
+// passive double jump + hold-space flutter/glide while
+// falling, small hitbox (asset-side, see
 // Haywire_Chicken_Small). Keys are rebindable server input
 // actions Haywire_Ability1/2/3 defaulting Q/E/R like the
 // dagger keys bottom-right in her screenshot.
@@ -45,6 +49,18 @@ import java.util.function.Consumer;
 //   (onGround/jumping/falling fields). Whether the client
 //   reports a second mid-air jump press as jumping=true is
 //   UNVERIFIED live — first test decides; log lines mark it.
+// - Spin (R): the battle-axe spin is a player item-animation
+//   clip; its set/clip ids are not in the Server JAR (assets
+//   ship client-side) and a guessed id risks boot validation,
+//   and player clips whip animal bones anyway (cow lesson).
+//   So the chicken spins itself: server rotates the body yaw
+//   one full turn over SpinDurationSeconds on the fast tick
+//   (rotation only, no position nudging) while its own flap
+//   set (FlyIdle/FleePAssive, chosen from the model's real
+//   sets) plays on AnimationSlot.Action. Farmer inside
+//   SpinRadius gets a velocity-instruction knockback away
+//   + up. Whether client body rotation follows the server
+//   transform for a real player is UNVERIFIED live.
 // - Egg: aim ray (AimMath, same as grab) against the farmer
 //   box within EggRange. Instant hit, no travelling visual:
 //   ProjectileConfig asset format is unproven and a guessed
@@ -62,7 +78,11 @@ public final class ChickenAbilities {
         long burstReadyAtMs;
         long burstEndsAtMs;
         long eggReadyAtMs;
-        boolean flutterOn;
+        long spinReadyAtMs;
+        long spinEndsAtMs;
+        long spinStartedAtMs;
+        float spinStartYaw;
+        boolean spinYawKnown;
         boolean airborne;
         boolean doubleJumpUsed;
         boolean wasJumping;
@@ -177,15 +197,100 @@ public final class ChickenAbilities {
         updateHud(playerId, now, true);
     }
 
-    // R — flutter/glide toggle. While on and airborne, the
-    // fast tick caps fall speed and pushes forward (glide).
+    // R — 360 spin attack: flap animation + one full body
+    // turn (driven in pollMovement), farmer in radius is
+    // knocked back. Free chickens only, cooldown in config.
     void ability3(String playerId) {
         if (!isFreeChicken(game, playerId)) return;
+        long now = System.currentTimeMillis();
         State state = state(playerId);
-        state.flutterOn = !state.flutterOn;
-        log.accept("Haywire chicken: flutter " + (state.flutterOn ? "on" : "off")
-                + " for " + playerId);
-        updateHud(playerId, System.currentTimeMillis(), true);
+        if (now < state.spinReadyAtMs) return;
+        AnimalConfig config = config();
+        state.spinReadyAtMs = now + (long) (config.spinCooldownSeconds * 1000);
+        state.spinStartedAtMs = now;
+        state.spinEndsAtMs = now + (long) (config.spinDurationSeconds * 1000);
+        state.spinYawKnown = false;
+        log.accept("Haywire chicken: spin attack for " + playerId);
+        PlayerRef chickenRef = bridge.playerRefOf(playerId);
+        if (chickenRef != null) {
+            Universe universe = Universe.get();
+            World world = universe == null ? null
+                    : universe.getWorld(chickenRef.getWorldUuid());
+            if (world != null) {
+                bridge.safeExecute(world, () -> spinInWorld(playerId, chickenRef, state));
+            }
+        }
+        updateHud(playerId, now, true);
+    }
+
+    // Runs on the farm world thread: remember start yaw, play
+    // the chicken's own flap set, knock the farmer back if
+    // they are inside SpinRadius.
+    private void spinInWorld(String playerId, PlayerRef chickenRef, State state) {
+        try {
+            Ref<EntityStore> ref = chickenRef.getReference();
+            if (ref == null || !ref.isValid()) return;
+            Store<EntityStore> store = ref.getStore();
+            TransformComponent transform = store.getComponent(ref,
+                    TransformComponent.getComponentType());
+            if (transform != null) {
+                state.spinStartYaw = transform.getRotation().yaw();
+                state.spinYawKnown = true;
+            }
+            ModelComponent model = store.getComponent(ref,
+                    ModelComponent.getComponentType());
+            if (model != null && model.getModel() != null) {
+                String flap = chooseFlapSet(model.getModel().getAnimationSetMap().keySet());
+                if (flap != null) {
+                    AnimationUtils.playAnimation(ref, AnimationSlot.Action, flap, true, store);
+                }
+            }
+            String farmerId = game.getFarmerId();
+            if (farmerId == null || game.isDummy(farmerId) || transform == null) return;
+            PlayerRef farmerRef = bridge.playerRefOf(farmerId);
+            if (farmerRef == null) return;
+            org.joml.Vector3d chickenPos = transform.getPosition();
+            org.joml.Vector3d farmerPos = farmerRef.getTransform().getPosition();
+            double dx = farmerPos.x() - chickenPos.x();
+            double dz = farmerPos.z() - chickenPos.z();
+            double dy = farmerPos.y() - chickenPos.y();
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            AnimalConfig config = config();
+            if (distance > config.spinRadius) return;
+            double horizontal = Math.hypot(dx, dz);
+            double kx = horizontal > 0.01 ? dx / horizontal * config.spinKnockback : 0;
+            double kz = horizontal > 0.01 ? dz / horizontal * config.spinKnockback : config.spinKnockback;
+            Ref<EntityStore> farmerEntity = farmerRef.getReference();
+            if (farmerEntity == null || !farmerEntity.isValid()) return;
+            setVelocity(store, farmerEntity, kx, 5.0, kz);
+            bridge.sendChat(farmerRef, "Haywire: a chicken spin-attacked you!");
+            bridge.sendChat(chickenRef, "Haywire: spin hit! Farmer knocked back.");
+            log.accept("Haywire chicken: spin knocked farmer back at " + distance + " blocks");
+        } catch (RuntimeException error) {
+            log.accept("Haywire chicken: spin failed: " + error);
+        }
+    }
+
+    // Chicken flap set for the spin, from the model's real
+    // set names — never a guessed id.
+    public static String chooseFlapSet(java.util.Set<String> setNames) {
+        if (setNames == null) return null;
+        for (String wanted : new String[]{"FlyIdle", "FleePAssive", "Flee", "RunPassive"}) {
+            if (setNames.contains(wanted)) return wanted;
+        }
+        for (String name : setNames) {
+            if (name != null && name.contains("Fly")) return name;
+        }
+        return null;
+    }
+
+    // Spin yaw at a moment: start yaw + one full turn spread
+    // over the duration. Pure, harness-tested.
+    public static float spinYaw(float startYaw, long startedAtMs, long endsAtMs, long nowMs) {
+        if (endsAtMs <= startedAtMs) return startYaw;
+        double progress = Math.min(1.0, Math.max(0.0,
+                (double) (nowMs - startedAtMs) / (endsAtMs - startedAtMs)));
+        return (float) (startYaw + progress * Math.PI * 2);
     }
 
     // Fast tick (25 ms from carryTick, scramble+playing).
@@ -255,8 +360,23 @@ public final class ChickenAbilities {
                     log.accept("Haywire chicken: double jump for " + playerId);
                     return;
                 }
-                // Flutter/glide: cap the fall, push along look.
-                if (state.flutterOn && statesNow.falling) {
+                // Spin: one full body turn over the duration,
+                // ending back at the start yaw.
+                if (state.spinYawKnown && tickNow < state.spinEndsAtMs) {
+                    TransformComponent transform = store.getComponent(ref,
+                            TransformComponent.getComponentType());
+                    if (transform != null) {
+                        float yaw = spinYaw(state.spinStartYaw,
+                                state.spinStartedAtMs, state.spinEndsAtMs, tickNow);
+                        var rotation = transform.getRotation();
+                        transform.setRotation(new com.hypixel.hytale.math.vector.Rotation3f(
+                                rotation.pitch(), yaw, rotation.roll()));
+                    }
+                }
+                // Flutter/glide PASSIVE (Alayna): hold space
+                // while falling — cap the fall, push along look.
+                if (statesNow.jumping && statesNow.falling
+                        && tickNow - state.airborneSinceMs > 300) {
                     HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
                     double glideX = 0;
                     double glideZ = 0;
@@ -303,9 +423,10 @@ public final class ChickenAbilities {
         state.lastHudMs = now;
         long burst = remainingSeconds(state.burstReadyAtMs, now);
         long egg = remainingSeconds(state.eggReadyAtMs, now);
+        long spin = remainingSeconds(state.spinReadyAtMs, now);
         String text = "[Q] Burst " + (burst == 0 ? "ready" : burst + "s")
                 + "   [E] Egg " + (egg == 0 ? "ready" : egg + "s")
-                + "   [R] Flutter " + (state.flutterOn ? "ON" : "off");
+                + "   [R] Spin " + (spin == 0 ? "ready" : spin + "s");
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(text));
     }
