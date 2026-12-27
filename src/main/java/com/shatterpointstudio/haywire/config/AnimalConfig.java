@@ -34,10 +34,11 @@ import com.shatterpointstudio.haywire.game.AnimalType;
 //
 // Scale applies to NPC bodies (test dummies + lobby selectors)
 // through Model.createScaledModel. A morphed PLAYER's size comes
-// from the vanilla model asset itself — the morph effect has no
-// scale field in 0.8.3 (ApplicationEffects checked in the JAR) —
-// so Scale does not resize players. It is still per-animal config
-// so dummy/selector sizes can be tuned without code.
+// from the model asset the morph effect names — the morph effect
+// has no scale field in 0.8.3 (ApplicationEffects checked in the
+// JAR). The pig morph names Haywire_Pig_Big (Parent Pig, fixed
+// Min/MaxScale 1.35), matching pig Scale 1.35; changing pig Scale
+// alone resizes dummy/selector only, the asset must change too.
 public class AnimalConfig {
 
     // The codec Hytale uses to load/save one animal's JSON.
@@ -75,6 +76,9 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("StruggleHitsToBreakFree", Codec.INTEGER),
                         (config, value) -> config.struggleHitsToBreakFree = value,
                         config -> config.struggleHitsToBreakFree).add()
+                .append(new KeyedCodec<>("SizeVersion", Codec.INTEGER),
+                        (config, value) -> config.sizeVersion = value,
+                        config -> config.sizeVersion).add()
                 .append(new KeyedCodec<>("VaultingEnabled", Codec.BOOLEAN),
                         (config, value) -> config.vaultingEnabled = value,
                         config -> config.vaultingEnabled).add()
@@ -91,13 +95,18 @@ public class AnimalConfig {
         }
         switch (type.id()) {
             case "pig" -> {
+                // Noticeably bigger pig (Alayna, 2026-12-26):
+                // 1.35x vanilla. Grab box scales with it; carry
+                // rides lower/further out. Morph asset
+                // Haywire_Pig_Big carries the same 1.35.
                 config.speed = 0.93;
-                config.carryHeight = 0.50;
-                config.carryForwardDistance = 0.55;
+                config.scale = 1.35;
+                config.carryHeight = 0.42;
+                config.carryForwardDistance = 0.65;
                 config.carrySpeedMultiplier = 0.68;
-                config.grabHalfWidth = 0.50;
-                config.grabHalfHeight = 0.50;
-                config.grabCentreHeight = 0.50;
+                config.grabHalfWidth = 0.68;
+                config.grabHalfHeight = 0.68;
+                config.grabCentreHeight = 0.68;
             }
             case "cow" -> {
                 config.speed = 0.82;
@@ -187,6 +196,33 @@ public class AnimalConfig {
     // Mantling client feature per player (off for animals in
     // play, on again in the lobby / for the farmer).
     public boolean vaultingEnabled = false;
+
+    // One-time size migration marker. 0 = pre-big-pig saved
+    // values; applyPigSizeMigration() bumps pig to the 1.35
+    // defaults once and sets this to 1, after which saved
+    // pig numbers win again as usual. Other animals ignore it.
+    public int sizeVersion = 0;
+
+    // Big-pig migration (2026-12-26): a saved pig.json from
+    // before the size increase holds Scale 1.0 and the old
+    // grab/carry numbers, and saved values beat new defaults —
+    // so without this, only fresh installs would get the big
+    // pig. Runs once (SizeVersion), then her edits win again.
+    // Returns true if it changed anything (for the log line).
+    public boolean applyPigSizeMigration() {
+        if (sizeVersion >= 1) {
+            return false;
+        }
+        AnimalConfig big = defaultsFor(AnimalType.PIG);
+        scale = big.scale;
+        carryHeight = big.carryHeight;
+        carryForwardDistance = big.carryForwardDistance;
+        grabHalfWidth = big.grabHalfWidth;
+        grabHalfHeight = big.grabHalfHeight;
+        grabCentreHeight = big.grabCentreHeight;
+        sizeVersion = 1;
+        return true;
+    }
 
     // Clamp into ranges that cannot break the game, in case a
     // silly value lands in the JSON. Runs after loading; fixes

@@ -25,19 +25,21 @@
 speed: 0.93
 
 # Size multiplier for NPC bodies of this animal (test dummies and
-# the lobby selector). 1.0 = the vanilla model's own size. This
-# does NOT resize a morphed player: player size comes from the
-# vanilla model itself (the morph effect has no scale setting).
-# Default: 1.0
-scale: 1.0
+# the lobby selector). 1.0 = the vanilla model's own size; the
+# pig is 1.35 (noticeably bigger, 2026-12-26). A morphed player's
+# size comes from the Haywire_Pig_Big model asset (fixed 1.35) —
+# change both together or they drift apart. Existing pig.json
+# files were migrated to these numbers once (SizeVersion).
+# Default: 1.35
+scale: 1.35
 
 # Where a carried pig rides in the farmer's hands: blocks above
 # the farmer's feet, and blocks in front of them. Bigger animals
 # ride lower and further out. Draft values — first live carry
 # decides.
-# Default: 0.5 / 0.55
-carry_height: 0.5
-carry_forward_distance: 0.55
+# Default: 0.42 / 0.65
+carry_height: 0.42
+carry_forward_distance: 0.65
 
 # How much carrying this animal slows the farmer (its weight).
 # 0.68 means the farmer moves at 68% speed while carrying.
@@ -47,10 +49,10 @@ carry_speed_multiplier: 0.68
 # The box the farmer must point at to grab this animal: half-width,
 # half-height, and centre height above its feet, in blocks. Bigger
 # animal, bigger box.
-# Default: 0.5 / 0.5 / 0.5
-grab_half_width: 0.5
-grab_half_height: 0.5
-grab_centre_height: 0.5
+# Default: 0.68 / 0.68 / 0.68
+grab_half_width: 0.68
+grab_half_height: 0.68
+grab_centre_height: 0.68
 
 # Good struggle presses (F on the STRUGGLE! prompt) in a row to
 # break free while carried. A wrong-moment press resets to 0.

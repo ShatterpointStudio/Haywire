@@ -38,6 +38,35 @@ shipping any new block:
 6. Boot validation is the first retest step, before any
    placement or gameplay check.
 
+## Retest: bigger pig (2026-12-26)
+
+Alayna: increase the size of the pig. Pig is now 1.35x
+vanilla everywhere: selector prop and dummy bodies via
+`pig.json` `Scale: 1.35` (existing pig.json migrated once,
+`SizeVersion: 1`, log line at boot), morphed player via the
+new `Haywire_Pig_Big` model asset (Parent Pig, fixed scale)
+named by the morph effect. Grab box scaled to 0.68, carry
+rides lower/further out (0.42 / 0.65). Selector label height
+follows the scaled model top automatically.
+
+1. Pull, `mvn package`, replace jar, restart. **Boot check
+   first**: server stays up, no asset validation failure
+   (new model asset), boot log shows the pig-size migration
+   line once.
+2. Lobby: pig selector noticeably bigger than before, label
+   clear above its head, pick still registers once.
+3. Pig run (pick Pig, Animal pad):
+   `/haywire dummy add --role=farmer --count=1` and
+   `/haywire dummy add --role=animal --count=7`. In the
+   farm you are a big pig; compare against dummy pigs and
+   the other animals. Screenshot beside a sheep/goat.
+4. Farmer run (Farmer pad +
+   `/haywire dummy add --role=animal --count=8`): grab a
+   dummy pig — aim box fits the bigger body, carried pig
+   sits right in the hands, pen it in the pig pen.
+5. Restart once more: no second migration line, pig stays
+   big (saved values win after the one-time bump).
+
 ## Retest: vaulting off for animals (2026-12-26)
 
 Alayna: disable vaulting for mobs. Vaulting is Hytale's

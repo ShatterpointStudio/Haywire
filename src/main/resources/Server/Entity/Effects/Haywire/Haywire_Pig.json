@@ -1,7 +1,7 @@
 {
-  "$Comment": "Worn by a pig player for the whole round. Same proven pattern as Haywire_Chicken: ModelChange swaps the model, ApplicationEffects.HorizontalSpeedMultiplier is this animal's speed (0.93, matching pig.json Speed - keep in step). Model id \"Pig\" verified on hytalemodding.dev Entities list 2026-12-24; first live morph still to confirm.",
+  "$Comment": "Worn by a pig player for the whole round. Same proven pattern as Haywire_Chicken: ModelChange swaps the model, ApplicationEffects.HorizontalSpeedMultiplier is this animal's speed (0.93, matching pig.json Speed - keep in step). ModelChange names Haywire_Pig_Big (Parent Pig, fixed 1.35 scale, 2026-12-26 big pig) instead of vanilla Pig, because the effect has no scale field; pig.json Scale 1.35 matches it for dummy/selector bodies.",
   "Infinite": true,
-  "ModelChange": "Pig",
+  "ModelChange": "Haywire_Pig_Big",
   "ApplicationEffects": {
     "HorizontalSpeedMultiplier": 0.93
   },

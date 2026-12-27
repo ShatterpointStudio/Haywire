@@ -251,6 +251,10 @@ public class HaywirePlugin extends JavaPlugin {
         // PenSet flag was lost) BEFORE saving, so the healed
         // state is what lands on disk — saving first used to
         // cement a partial config across restarts.
+        if (animalConfigs.get(AnimalType.PIG.id()).applyPigSizeMigration()) {
+            logInfo("Haywire: pig size increased to 1.35x (Scale, grab box and "
+                    + "carry offset migrated once in pig.json; edit pig.json to tune).");
+        }
         animalConfigs.values().forEach(AnimalConfig::clampToSaneRanges);
         farmerConfig.clampToSaneRanges();
         chickenConfigFile.save().join();

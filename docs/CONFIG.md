@@ -24,9 +24,10 @@ file is easy to understand. There are two sets:
 
 Five playable animals — chicken, pig, cow, sheep, goat — each
 with its own live JSON + commented master above. Keys per
-animal: `Speed`, `Scale` (NPC dummy/selector bodies only;
-morphed players keep the vanilla model's size — the morph
-effect has no scale setting), `CarryHeight`,
+animal: `Speed`, `Scale` (NPC dummy/selector bodies; the
+pig is 1.35 and its morph names the `Haywire_Pig_Big` model
+asset at the same fixed 1.35, since the morph effect has no
+scale setting — change both together), `CarryHeight`,
 `CarryForwardDistance`, `CarrySpeedMultiplier` (how much
 carrying this animal slows the farmer — its weight),
 `GrabHalfWidth`, `GrabHalfHeight`, `GrabCentreHeight` (the
