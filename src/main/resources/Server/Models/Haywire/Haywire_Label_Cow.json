@@ -1,0 +1,21 @@
+{
+  "$Comment": "Generic image label (2026-12-26), clean-room quad + PNG above the cow selector, fixed facing. Human artists replace the PNG later.",
+  "CrouchOffset": 0,
+  "EyeHeight": 0.25,
+  "HitBox": {
+    "Max": {
+      "X": 1.0,
+      "Y": 0.5,
+      "Z": 0.05
+    },
+    "Min": {
+      "X": -1.0,
+      "Y": 0,
+      "Z": -0.05
+    }
+  },
+  "MaxScale": 1.0,
+  "MinScale": 1.0,
+  "Model": "Items/Haywire/Labels/Label_Quad.blockymodel",
+  "Texture": "Items/Haywire/Labels/Label_Cow.png"
+}
