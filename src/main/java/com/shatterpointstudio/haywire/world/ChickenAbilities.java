@@ -518,12 +518,14 @@ public final class ChickenAbilities {
         long burst = remainingSeconds(state.burstReadyAtMs, now);
         long egg = remainingSeconds(state.eggReadyAtMs, now);
         long spin = remainingSeconds(state.spinReadyAtMs, now);
-        String text = "[Q] Spin " + (spin > 0 ? spin + "s"
-                        : state.spinCharged ? "CHARGED" : "no charge")
-                + "   [E] Burst " + (burst == 0 ? "ready" : burst + "s")
-                + "   [R] Egg " + (egg == 0 ? "ready" : egg + "s");
+        String qState = spin > 0 ? spin + "s"
+                : state.spinCharged ? "CHARGED" : "NO CHARGE";
+        boolean qReady = spin == 0 && state.spinCharged;
+        String eState = burst == 0 ? "READY" : burst + "s";
+        String rState = egg == 0 ? "READY" : egg + "s";
         PlayerRef ref = bridge.playerRefOf(playerId);
-        if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(text));
+        if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(
+                qState, qReady, eState, burst == 0, rState, egg == 0));
     }
 
     // Match end / shutdown: strip burst, hide HUDs, forget.

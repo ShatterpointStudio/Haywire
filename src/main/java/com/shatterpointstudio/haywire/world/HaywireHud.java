@@ -175,14 +175,29 @@ public final class HaywireHud extends CustomUIHud {
         update(false, commands);
     }
 
-    // Chicken ability bar (Q/E/R + cooldowns), bottom right.
-    void showAbilities(String text) {
-        if (abilitiesShown && java.util.Objects.equals(text, abilitiesTextShown)) return;
+    // Chicken ability overlay (Q/E/R slots, bottom right,
+    // vanilla weapon-cluster style). Each slot: state text,
+    // glow layer when ready/charged, dim layer on cooldown
+    // or no charge. Plain String Text only (crash fix).
+    void showAbilities(String qState, boolean qReady,
+                       String eState, boolean eReady,
+                       String rState, boolean rReady) {
+        String shown = qState + "|" + qReady + "|" + eState + "|" + eReady
+                + "|" + rState + "|" + rReady;
+        if (abilitiesShown && java.util.Objects.equals(shown, abilitiesTextShown)) return;
         abilitiesShown = true;
-        abilitiesTextShown = text;
+        abilitiesTextShown = shown;
         UICommandBuilder commands = new UICommandBuilder();
         commands.set("#HaywireAbilitiesGroup.Visible", true);
-        commands.set("#HaywireAbilitiesLabel.Text", text);
+        commands.set("#HaywireAbilityQState.Text", qState);
+        commands.set("#HaywireAbilityQGlow.Visible", qReady);
+        commands.set("#HaywireAbilityQDim.Visible", !qReady);
+        commands.set("#HaywireAbilityEState.Text", eState);
+        commands.set("#HaywireAbilityEGlow.Visible", eReady);
+        commands.set("#HaywireAbilityEDim.Visible", !eReady);
+        commands.set("#HaywireAbilityRState.Text", rState);
+        commands.set("#HaywireAbilityRGlow.Visible", rReady);
+        commands.set("#HaywireAbilityRDim.Visible", !rReady);
         update(false, commands);
     }
 

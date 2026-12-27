@@ -3,7 +3,20 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — CustomUI load fix, then chicken kit (2026-12-26)
+## Latest retest — ability overlay, then chicken kit (2026-12-27)
+
+Pull, `mvn package`, replace jar, restart, boot check first.
+Join the lobby first: connecting must succeed. Pick chicken,
+Animal pad, dummy farmer + 7 dummy animals, `/haywire skip`
+(commands below). Screenshot the bottom-right corner: three
+slots like the vanilla weapon overlay — big Q SPIN slot,
+smaller E BURST and R EGG slots, blue Q/E/R key chip under
+each, clear of the hotbar. Q starts dimmed "NO CHARGE";
+finish a task and Q glows "CHARGED". Press E: E slot dims
+and counts down from 15, then glows "READY". R likewise
+against a real farmer (solo dummy does not eat it).
+
+## Previous retest — CustomUI load fix, then chicken kit (2026-12-26)
 
 Pull, `mvn package`, replace jar, restart, boot check first.
 **Join the lobby first**: connecting must succeed with no
@@ -20,12 +33,12 @@ Pick chicken, Animal pad, then:
 /haywire skip
 ```
 
-1. Ability bar bottom-right reads `[Q] Spin no charge [E] Burst
-   ready [R] Egg ready` (start with no charge).
+1. Ability overlay bottom-right: Q SPIN dimmed NO CHARGE,
+   E BURST and R EGG glowing READY (start with no charge).
 2. Press Q with no charge: chat says complete a task. Finish a task station: chat + HUD `[Q] Spin CHARGED`. Press Q: chicken plays the battleaxe whirlwind spin
    animation (no axe visible — animation only, log line
-   names the Battleaxe clip chosen); bar shows Spin
-   charge consumed, HUD back to no charge. Screenshot mid-spin if you can.
+   names the Battleaxe clip chosen); Q slot back to dimmed
+   NO CHARGE. Screenshot mid-spin if you can.
 3. Jump off a height and HOLD space while falling: flutter
    caps the fall and glides forward — no toggle anymore.
    Double jump still works on a fresh mid-air space press.
@@ -39,7 +52,7 @@ Pick chicken, Animal pad, then:
    `chicken.json`. A saved 12s speed cooldown migrates to 15s
    once at boot (log line, `ChickenCooldownVersion: 1`); after
    that, editing either value in chicken.json and restarting
-   wins. Press E: bar counts down from 15. R aimed at a real
+   wins. Press E: E slot counts down from 15. R aimed at a real
    farmer: same 15s countdown (solo dummy farmer does not eat
    the egg cooldown).
 
