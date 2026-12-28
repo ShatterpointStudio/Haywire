@@ -3,7 +3,32 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — exact native ability textures (2026-12-27)
+## Latest retest — overlay placement + Q texture fix (2026-12-28)
+
+FIRST upload 4 renamed PNGs (snapshot push cannot carry
+binary; @2x filenames render red-X in CustomUI, proven
+live): unzip haywire-ability-textures-renamed.zip, GitHub
+ShatterpointStudio/Haywire, open
+src/main/resources/Common/UI/Custom/Haywire, Add file >
+Upload files, drag Assets folder so paths land as
+Haywire/Assets/BackgroundSignatureAbilityNotReady.png,
+BackgroundSignatureAbilityReady.png, StructureRight.png
+and Haywire/Assets/Icons/SignatureAbility.png. Commit.
+Then pull, mvn package, replace jar, restart, boot check.
+Join lobby first, pick chicken, Animal pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Screenshot bottom-right holding battle axe too: ours should
+sit on native cluster — Q dark disc + sword (no red X),
+shadow gradient behind, E/R segmented, chips aligned.
+Finish task: Q gold ring/blue halo.
+
+## Previous retest — exact native ability textures (2026-12-27)
 
 FIRST upload the 6 PNGs (snapshot push cannot carry
 binary): GitHub repo ShatterpointStudio/Haywire, open
