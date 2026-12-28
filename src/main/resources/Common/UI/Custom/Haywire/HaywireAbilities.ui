@@ -1,73 +1,74 @@
-// Chicken ability overlay — vanilla weapon Q/E/R cluster.
-// Alayna supplied the native client ability textures
-// (2026-12-27, Client/Data/Game/Interface/InGame/Hud/
-// Abilities/Assets). Exact files, copied into this pack:
-//   Q  = BackgroundSignatureAbilityNotReady.png base,
-//        BackgroundSignatureAbilityReady.png when charged
-//        (gold ring + blue halo), Icons/SignatureAbility.png
-//        (@2x filenames render as red-X missing texture in
-//        CustomUI, proven live 2026-12-28; files are renamed
-//        copies of the @2x art, E/R non-@2x names resolve)
-//   E/R = Background_Ability_NotReady.png base,
-//        Background_Ability_Ready.png when ready (dark
-//        segmented radial), FrameAbility.png frame on top
-//   key chip = ../Common/InputBinding.png Border 6
-//   shadow = Assets/StructureRight.png (renamed @2x copy,
-//        299x99 dark gradient behind the whole cluster)
-// Geometry measured from Alayna's 2026-12-28 screenshots
-// (native axe overlay visible behind ours, UI scale 1.25):
-// root 260x132 Right 67 / Bottom 8 aligns E/R + chips on
-// native; Q background 96 (disc ~80px on screen, not 128),
-// Q group shifted Left -24 / Top -15 so its disc centre
-// matches native, E/R Top 20, chips Top 108/84.
-// E/R symbols (>> O) remain placeholders until Alayna's
-// icon PNGs land; Q uses the exact signature sword icon.
-// ONE root group, anchored labels, Start/Center/End only.
+// Chicken ability overlay — genuine native geometry.
+// Alayna supplied the client .ui files 2026-12-28
+// (Client/Data/Game/Interface/InGame/Hud/Abilities/):
+//   AbilitiesHud.ui root 329 wide, Height 107+21+8=136,
+//     Right 52-2=50, Bottom 40; container 329x107
+//     Right 0 Bottom 0, Background StructureRight.png,
+//     LayoutMode Right (left-to-right, right-aligned):
+//     Signature Right 2 Bottom 15, Ability slots 66x66
+//     Right 28 Bottom 28. Total 128+2+66+28+66+28=318,
+//     so Q starts at x=11, E x=141, R x=235 in container;
+//     Q top = 107-15-128 = -36, slot top = 107-28-66 = 13.
+//   SignatureAbility.ui background 128x128, icon 45x52,
+//     key chip Bottom -6 Height 21 (y=113 in Q group).
+//   Ability.ui background/frame 66x66, icon 54x54,
+//     key chip Bottom -37 Height 21 (y=82 in slot),
+//     cooldown label FontSize 24 bold #ffffe6.
+//   InputBinding.ui label MinWidth 32, FontSize 12 bold.
+// Native LayoutMode Right/Bottom/Middle are not proven in
+// server CustomUI, so the same geometry is written with
+// absolute anchors (proven fields only, one root).
+// Textures are the exact native files copied into this
+// pack; @2x filenames render red-X, renamed copies used.
+// E/R symbols (>> O) placeholders until icon PNGs land.
 
 Group #HaywireAbilitiesGroup {
-  Anchor: (Right: 67, Bottom: 8, Width: 260, Height: 132);
+  Anchor: (Right: 50, Bottom: 40, Width: 329, Height: 136);
   Visible: false;
-  Group { Anchor: (Left: -22, Top: 18, Width: 299, Height: 99); Background: "Assets/StructureRight.png"; }
+  Group {
+    Anchor: (Left: 0, Top: 29, Width: 329, Height: 107);
+    Background: "Assets/StructureRight.png";
 
-  // Q — spin, charged by completing a station.
-  Group {
-    Anchor: (Left: -24, Top: -15, Width: 96, Height: 147);
-    Group #HaywireAbilityQNotReady { Anchor: (Left: 0, Top: 0, Width: 96, Height: 96); Background: "Assets/BackgroundSignatureAbilityNotReady.png"; }
-    Group #HaywireAbilityQReady { Anchor: (Left: 0, Top: 0, Width: 96, Height: 96); Background: "Assets/BackgroundSignatureAbilityReady.png"; Visible: false; }
-    Group { Anchor: (Left: 30, Top: 27, Width: 36, Height: 42); Background: "Assets/Icons/SignatureAbility.png"; }
-    Label #HaywireAbilityQState {
-      Anchor: (Top: 32, Width: 96, Height: 32);
-      Style: (FontSize: 24, TextColor: #ffffff, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+    // Q — spin, charged by completing a station.
+    Group {
+      Anchor: (Left: 11, Top: -36, Width: 128, Height: 128);
+      Group #HaywireAbilityQNotReady { Anchor: (Left: 0, Top: 0, Width: 128, Height: 128); Background: "Assets/BackgroundSignatureAbilityNotReady.png"; }
+      Group #HaywireAbilityQReady { Anchor: (Left: 0, Top: 0, Width: 128, Height: 128); Background: "Assets/BackgroundSignatureAbilityReady.png"; Visible: false; }
+      Group { Anchor: (Left: 42, Top: 38, Width: 45, Height: 52); Background: "Assets/Icons/SignatureAbility.png"; }
+      Label #HaywireAbilityQState {
+        Anchor: (Left: 0, Top: 48, Width: 128, Height: 32);
+        Style: (FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+      }
+      Group { Anchor: (Left: 48, Top: 113, Width: 32, Height: 21); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
+      Label { Anchor: (Left: 48, Top: 113, Width: 32, Height: 21); Text: "Q"; Style: (FontSize: 12, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
     }
-    Group { Anchor: (Left: 33, Top: 123, Width: 30, Height: 24); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
-    Label { Anchor: (Left: 33, Top: 123, Width: 30, Height: 24); Text: "Q"; Style: (FontSize: 14, TextColor: #ccd8e8, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
-  }
-  // E — speed burst.
-  Group {
-    Anchor: (Left: 100, Top: 20, Width: 66, Height: 112);
-    Group #HaywireAbilityENotReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_NotReady.png"; }
-    Group #HaywireAbilityEReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_Ready.png"; Visible: false; }
-    Group { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/FrameAbility.png"; }
-    Label { Anchor: (Left: 0, Top: 15, Width: 66, Height: 36); Text: ">>"; Style: (FontSize: 30, TextColor: #7ee787, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
-    Label #HaywireAbilityEState {
-      Anchor: (Top: 17, Width: 66, Height: 32);
-      Style: (FontSize: 24, TextColor: #ffffff, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+    // E — speed burst.
+    Group {
+      Anchor: (Left: 141, Top: 13, Width: 66, Height: 66);
+      Group #HaywireAbilityENotReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_NotReady.png"; }
+      Group #HaywireAbilityEReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_Ready.png"; Visible: false; }
+      Group { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/FrameAbility.png"; }
+      Label { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: ">>"; Style: (FontSize: 30, TextColor: #7ee787, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
+      Label #HaywireAbilityEState {
+        Anchor: (Left: 0, Top: 17, Width: 66, Height: 32);
+        Style: (FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+      }
+      Group { Anchor: (Left: 17, Top: 82, Width: 32, Height: 21); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
+      Label { Anchor: (Left: 17, Top: 82, Width: 32, Height: 21); Text: "E"; Style: (FontSize: 12, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
     }
-    Group { Anchor: (Left: 18, Top: 84, Width: 30, Height: 24); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
-    Label { Anchor: (Left: 18, Top: 84, Width: 30, Height: 24); Text: "E"; Style: (FontSize: 14, TextColor: #ccd8e8, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
-  }
-  // R — egg blind.
-  Group {
-    Anchor: (Left: 194, Top: 20, Width: 66, Height: 112);
-    Group #HaywireAbilityRNotReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_NotReady.png"; }
-    Group #HaywireAbilityRReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_Ready.png"; Visible: false; }
-    Group { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/FrameAbility.png"; }
-    Label { Anchor: (Left: 0, Top: 15, Width: 66, Height: 36); Text: "O"; Style: (FontSize: 30, TextColor: #ffe9a8, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
-    Label #HaywireAbilityRState {
-      Anchor: (Top: 17, Width: 66, Height: 32);
-      Style: (FontSize: 24, TextColor: #ffffff, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+    // R — egg blind.
+    Group {
+      Anchor: (Left: 235, Top: 13, Width: 66, Height: 66);
+      Group #HaywireAbilityRNotReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_NotReady.png"; }
+      Group #HaywireAbilityRReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_Ready.png"; Visible: false; }
+      Group { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/FrameAbility.png"; }
+      Label { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: "O"; Style: (FontSize: 30, TextColor: #ffe9a8, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
+      Label #HaywireAbilityRState {
+        Anchor: (Left: 0, Top: 17, Width: 66, Height: 32);
+        Style: (FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+      }
+      Group { Anchor: (Left: 17, Top: 82, Width: 32, Height: 21); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
+      Label { Anchor: (Left: 17, Top: 82, Width: 32, Height: 21); Text: "R"; Style: (FontSize: 12, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
     }
-    Group { Anchor: (Left: 18, Top: 84, Width: 30, Height: 24); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
-    Label { Anchor: (Left: 18, Top: 84, Width: 30, Height: 24); Text: "R"; Style: (FontSize: 14, TextColor: #ccd8e8, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
   }
 }

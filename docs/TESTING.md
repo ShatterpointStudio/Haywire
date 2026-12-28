@@ -3,7 +3,24 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — selector props after instance edit (2026-12-28)
+## Latest retest — genuine native overlay geometry (2026-12-28)
+
+Pull, mvn package, replace jar, restart, boot check.
+Join lobby first (connecting must succeed), pick chicken,
+Animal pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Hold battle axe and screenshot bottom-right: Haywire
+cluster should sit exactly on native (root Right 50 /
+Bottom 40, Q disc 128, E/R 66). Finish a task: Q gold
+ring. Then selector edit/return check below.
+
+## Previous retest — selector props after instance edit (2026-12-28)
 
 After the overlay check below: in the lobby confirm all five
 selector animals + labels stand. Then:
