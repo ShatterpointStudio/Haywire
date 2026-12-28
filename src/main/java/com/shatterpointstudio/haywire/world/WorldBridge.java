@@ -4003,7 +4003,8 @@ public final class WorldBridge implements MatchListener {
             return;
         }
         countdownDesired.remove(playerId);
-        boolean hadHud = huds.remove(playerId) != null;
+        HaywireHud removedHud = huds.remove(playerId);
+        boolean hadHud = removedHud != null;
         if (!hadHud && !hudAddPending.containsKey(playerId)) {
             return;
         }
@@ -4029,6 +4030,11 @@ public final class WorldBridge implements MatchListener {
                     Ref<EntityStore> ref = playerRef.getReference();
                     Store<EntityStore> store = ref.getStore();
                     Player player = store.getComponent(ref, Player.getComponentType());
+                    if (removedHud != null) {
+                        // Restore Inventory/Map hints the ability
+                        // overlay hid, before removing the HUD.
+                        removedHud.restoreInputBindings();
+                    }
                     if (player != null) {
                         player.getHudManager().removeCustomHud(playerRef, HaywireHud.KEY);
                     }

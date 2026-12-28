@@ -3,7 +3,28 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — vanilla-exact ability overlay (2026-12-27)
+## Latest retest — ability overlay placement + hint hiding (2026-12-27)
+
+Pull, `mvn package`, replace jar, restart, boot check first.
+Join lobby first: connecting must succeed, Inventory/Map
+hints visible in lobby. Pick chicken, Animal pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Screenshot bottom-right, compare holding a battle axe:
+cluster smaller and lower than before (260 wide, Q round
+96, E/R square 66, chips under), generic symbols in slots
+(@ / >> / O placeholders until Alayna's PNGs), and
+Inventory/Map hints hidden while the overlay is up.
+Return to lobby: hints back. Vanilla slot/icon textures
+are client Assets.zip only — extraction steps in the
+ability-icons bundle README.
+
+## Previous retest — vanilla-exact ability overlay (2026-12-27)
 
 Pull, `mvn package`, replace jar, restart, boot check first.
 Join lobby first: connecting must succeed. Pick chicken,

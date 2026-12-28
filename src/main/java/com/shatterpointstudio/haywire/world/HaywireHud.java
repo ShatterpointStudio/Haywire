@@ -2,6 +2,8 @@ package com.shatterpointstudio.haywire.world;
 
 import com.hypixel.hytale.server.core.entity.entities.player.hud.CustomUIHud;
 import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
+import com.hypixel.hytale.protocol.packets.interface_.HudComponent;
+import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 
 import javax.annotation.Nonnull;
@@ -113,6 +115,8 @@ public final class HaywireHud extends CustomUIHud {
     private String countdownTextShown;
     private boolean abilitiesShown;
     private String abilitiesTextShown;
+    private boolean inputBindingsHidden;
+    private final PlayerRef playerRef;
     private boolean eggSplatShown;
 
     // Creates one player's HUD. WorldBridge adds it with
@@ -120,6 +124,39 @@ public final class HaywireHud extends CustomUIHud {
     // show anything.
     HaywireHud(PlayerRef player) {
         super(player, KEY);
+        this.playerRef = player;
+    }
+
+    // Hide / restore the vanilla Inventory + Map key hints
+    // (HudComponent.InputBindings) while the ability overlay
+    // is up, like holding a battle axe does (Alayna,
+    // 2026-12-27). Verified in the 0.8.3 JAR: HudManager has
+    // hideHudComponents/showHudComponents(PlayerRef,
+    // HudComponent...) and InputBindings is a HudComponent.
+    // Runs on the player's world thread via withHud, like
+    // every other HUD update. Failure is swallowed: hints
+    // staying visible must never break the overlay.
+    private void setInputBindingsHidden(boolean hidden) {
+        if (inputBindingsHidden == hidden) return;
+        inputBindingsHidden = hidden;
+        try {
+            var ref = playerRef.getReference();
+            Player player = ref.getStore().getComponent(ref, Player.getComponentType());
+            if (player == null) return;
+            if (hidden) {
+                player.getHudManager().hideHudComponents(playerRef, HudComponent.InputBindings);
+            } else {
+                player.getHudManager().showHudComponents(playerRef, HudComponent.InputBindings);
+            }
+        } catch (RuntimeException ignored) {
+            // Hints are cosmetic; never break the match.
+        }
+    }
+
+    // Restore hints before this HUD is removed (match end),
+    // so they never stay hidden in the lobby.
+    void restoreInputBindings() {
+        setInputBindingsHidden(false);
     }
 
     // First build: append the container, then each element into
@@ -187,6 +224,7 @@ public final class HaywireHud extends CustomUIHud {
         if (abilitiesShown && java.util.Objects.equals(shown, abilitiesTextShown)) return;
         abilitiesShown = true;
         abilitiesTextShown = shown;
+        setInputBindingsHidden(true);
         UICommandBuilder commands = new UICommandBuilder();
         commands.set("#HaywireAbilitiesGroup.Visible", true);
         commands.set("#HaywireAbilityQState.Text", qState);
@@ -202,6 +240,7 @@ public final class HaywireHud extends CustomUIHud {
     }
 
     void hideAbilities() {
+        setInputBindingsHidden(false);
         if (!abilitiesShown) return;
         abilitiesShown = false;
         abilitiesTextShown = null;
