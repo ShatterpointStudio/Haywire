@@ -3,7 +3,56 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — ability overlay placement + hint hiding (2026-12-27)
+## Latest retest — exact native ability textures (2026-12-27)
+
+FIRST upload the 6 PNGs (snapshot push cannot carry
+binary): GitHub repo ShatterpointStudio/Haywire, open
+src/main/resources/Common/UI/Custom/Haywire, Add file >
+Upload files, drag the Assets folder (with Icons inside)
+so paths land as Haywire/Assets/*.png and
+Haywire/Assets/Icons/SignatureAbility@2x.png. Commit.
+Then Glorp pushes the held .ui/Java, pull, mvn package,
+replace jar, restart, boot check first.
+Join lobby first: connecting must succeed, Inventory/Map
+hints visible in lobby. Pick chicken, Animal pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Screenshot bottom-right vs battle axe: Q dark disc +
+signature sword, gold ring/blue halo after finishing a
+task; E/R dark segmented radial + frame, warm glow when
+ready, plain dark on cooldown with seconds. Hints hidden
+in match, back in lobby.
+
+## Previous retest — ability overlay vanilla textures (2026-12-27)
+
+Pull, `mvn package`, replace jar, restart, boot check first.
+Join lobby first: connecting must succeed, Inventory/Map
+hints visible in lobby. Pick chicken, Animal pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Screenshot bottom-right, compare holding a battle axe.
+From Alayna's UI.zip: no weapon-HUD .ui document exists
+(native client overlay), so the overlay now references
+the exact vanilla Common/UI textures directly — Q is a
+CircularProgressBar ring (CircularProgressBarMask), E/R
+are IngredientSlot frames, key chips are InputBinding.
+No hand-drawn squares, no PNG upload needed for slots.
+Symbols @ / >> / O remain icon placeholders. Q dimmed
+with no charge, gold ring after finishing a task; E dims
+with 15s countdown. Inventory/Map hints hidden in match,
+back in lobby.
+
+## Previous retest — ability overlay placement + hint hiding (2026-12-27)
 
 Pull, `mvn package`, replace jar, restart, boot check first.
 Join lobby first: connecting must succeed, Inventory/Map
