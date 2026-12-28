@@ -6753,6 +6753,23 @@ public final class WorldBridge implements MatchListener {
         return List.of(500L, 1000L);
     }
 
+    // Selector props need a longer bounded window than the
+    // stale-effect check: while the only player is in the
+    // template EDIT world (or a match copy) the lobby chunk
+    // unloads and the non-persistent props are dropped, and
+    // the return transfer + lobby chunk reload can take
+    // longer than 1.5s — Alayna returned from instance edit
+    // to an empty lobby (2026-12-28). Checks at entry, then
+    // +0.5s/+1.5s/+3.5s/+6.5s, then stop: still entry-only,
+    // never a standing poll, and each check is the idempotent
+    // global ensure (reservations stop duplicates; a body
+    // spawned into a still-loading chunk that got dropped is
+    // detected vanished and respawned by a later check).
+    // Pure for harness.
+    public static List<Long> selectorEntryRetryDelaysMs() {
+        return List.of(500L, 1000L, 2000L, 3000L);
+    }
+
     public void onLobbyEntryCheck(PlayerRef playerRef) {
         // Reconnect (or transfer back) into the lobby while the
         // big lobby number should be showing for this queued
@@ -6799,8 +6816,12 @@ public final class WorldBridge implements MatchListener {
         // bounded few times covers the transfer window; it is
         // still entry-only, never a standing poll, and the
         // shared manager's reservations stop duplicates however
-        // many players enter at once.
-        List<Long> retries = lobbyEntryRetryDelaysMs();
+        // many players enter at once. The selector window is
+        // longer than the stale-effect one (see
+        // selectorEntryRetryDelaysMs): return from the template
+        // editor outlasted the old 1.5s and the props, dropped
+        // when the lobby chunk unloaded, never came back.
+        List<Long> retries = selectorEntryRetryDelaysMs();
         if (attempt >= retries.size()) return;
         java.util.concurrent.CompletableFuture.delayedExecutor(
                 retries.get(attempt), java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -7426,6 +7447,18 @@ public final class WorldBridge implements MatchListener {
             }
         });
         log.accept("Haywire: returning " + playerRef.getUsername() + " to the lobby.");
+        // Every Haywire-owned lobby return (match end, instance
+        // spike, template-editor return — all funnel through
+        // here) re-asserts the selector props with the bounded
+        // entry retries, instead of relying only on
+        // PlayerReadyEvent timing: the ready event can fire
+        // before the transfer lands, and while this player was
+        // away the lobby chunk may have unloaded and dropped
+        // the non-persistent props (empty lobby after instance
+        // edit, 2026-12-28). One global set: the shared
+        // manager's reservations make overlapping returns
+        // idempotent, never duplicates.
+        attemptSelectorEntry(playerRef, 0);
         return true;
     }
 

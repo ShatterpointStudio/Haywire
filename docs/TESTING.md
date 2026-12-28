@@ -3,7 +3,22 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — overlay placement + Q texture fix (2026-12-28)
+## Latest retest — selector props after instance edit (2026-12-28)
+
+After the overlay check below: in the lobby confirm all five
+selector animals + labels stand. Then:
+
+```
+/haywire instance edit
+/haywire instance return
+```
+
+Wait a few seconds in the lobby: all five selectors and labels
+must be back, exactly one of each (no duplicates). Repeat
+edit/return once more to confirm it stays one set. Also confirm
+selectors still stand after a match ends and returns you.
+
+## Previous retest — overlay placement + Q texture fix (2026-12-28)
 
 FIRST upload 4 renamed PNGs (snapshot push cannot carry
 binary; @2x filenames render red-X in CustomUI, proven

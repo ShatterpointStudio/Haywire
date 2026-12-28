@@ -92,8 +92,15 @@ import java.util.function.ToDoubleFunction;
 // LIFECYCLE — entry only, never a poll (Alayna, 2026-12-26:
 // a per-second check "sounds like it would cause lag"):
 //   - ensureOnLobbyEntry() runs when a player enters the lobby
-//     world (PlayerReadyEvent via WorldBridge.onLobbyEntryCheck)
-//     and when a selector spot is (re)set by command.
+//     world (PlayerReadyEvent via WorldBridge.onLobbyEntryCheck,
+//     bounded retries up to ~6.5s so a slow return transfer
+//     still lands a check), on every Haywire-owned lobby
+//     return teleport (match end / instance spike / template
+//     editor — WorldBridge.returnPlayerToLobby), and when a
+//     selector spot is (re)set by command. While the only
+//     player is in the editor the lobby chunk unloads and
+//     drops these non-persistent props; the return checks
+//     respawn the one global set (2026-12-28).
 //   - First entry per world also scans for leftovers and
 //     removes them: Haywire_Selector_* NPCs from the old design
 //     (the ~250 duplicates) and untracked nameplated props from
