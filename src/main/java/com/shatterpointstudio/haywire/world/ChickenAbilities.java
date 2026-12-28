@@ -511,6 +511,16 @@ public final class ChickenAbilities {
         }
     }
 
+    // Fraction of cooldown still remaining, 1 just used
+    // draining to 0 ready — native Ability.ui #Cooldown
+    // ProgressBar Value.
+    private static float cooldownFraction(long readyAtMs, long now,
+                                          double totalSeconds) {
+        if (totalSeconds <= 0 || readyAtMs <= now) return 0.0f;
+        double fraction = (readyAtMs - now) / (totalSeconds * 1000.0);
+        return (float) Math.max(0.0, Math.min(1.0, fraction));
+    }
+
     private void updateHud(String playerId, long now, boolean force) {
         State state = state(playerId);
         if (!force && now - state.lastHudMs < 250) return;
@@ -524,9 +534,14 @@ public final class ChickenAbilities {
         boolean qReady = spin == 0 && state.spinCharged;
         String eState = burst == 0 ? "" : Long.toString(burst);
         String rState = egg == 0 ? "" : Long.toString(egg);
+        float eCooldown = cooldownFraction(state.burstReadyAtMs, now,
+                config().speedBurstCooldownSeconds);
+        float rCooldown = cooldownFraction(state.eggReadyAtMs, now,
+                config().eggCooldownSeconds);
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(
-                qState, qReady, eState, burst == 0, rState, egg == 0));
+                qState, qReady, eState, burst == 0, eCooldown,
+                rState, egg == 0, rCooldown));
     }
 
     // Match end / shutdown: strip burst, hide HUDs, forget.

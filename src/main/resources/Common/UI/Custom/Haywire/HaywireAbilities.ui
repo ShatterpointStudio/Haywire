@@ -20,6 +20,17 @@
 // absolute anchors (proven fields only, one root).
 // Textures are the exact native files copied into this
 // pack; @2x filenames render red-X, renamed copies used.
+// Dimming (native mechanism): background swaps Ready/
+// NotReady (Ability.ui/SignatureAbility.ui) AND the icon
+// itself dims — native client tints the injected icon;
+// here a grey-tinted duplicate (Background TexturePath+
+// Color, proven in server UI) toggles with the bright
+// one. E/R cooldown sweep copies Ability.ui #Cooldown:
+// ProgressBar 58x58, Direction Start, Alignment
+// Vertical, Value = fraction remaining. Native fill
+// texture FillAbilityCooldown.png is not in the pack
+// yet, so the not-ready disc texture fills the sweep
+// until Alayna uploads it (bundle provided).
 // E/R symbols (>> O) placeholders until icon PNGs land.
 
 Group #HaywireAbilitiesGroup {
@@ -34,7 +45,8 @@ Group #HaywireAbilitiesGroup {
       Anchor: (Left: 11, Top: -36, Width: 128, Height: 128);
       Group #HaywireAbilityQNotReady { Anchor: (Left: 0, Top: 0, Width: 128, Height: 128); Background: "Assets/BackgroundSignatureAbilityNotReady.png"; }
       Group #HaywireAbilityQReady { Anchor: (Left: 0, Top: 0, Width: 128, Height: 128); Background: "Assets/BackgroundSignatureAbilityReady.png"; Visible: false; }
-      Group { Anchor: (Left: 42, Top: 38, Width: 45, Height: 52); Background: "Assets/Icons/SignatureAbility.png"; }
+      Group #HaywireAbilityQIconDim { Anchor: (Left: 42, Top: 38, Width: 45, Height: 52); Background: (TexturePath: "Assets/Icons/SignatureAbility.png", Color: #5a6472); }
+      Group #HaywireAbilityQIcon { Anchor: (Left: 42, Top: 38, Width: 45, Height: 52); Background: "Assets/Icons/SignatureAbility.png"; Visible: false; }
       Label #HaywireAbilityQState {
         Anchor: (Left: 0, Top: 48, Width: 128, Height: 32);
         Style: (FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
@@ -48,7 +60,15 @@ Group #HaywireAbilitiesGroup {
       Group #HaywireAbilityENotReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_NotReady.png"; }
       Group #HaywireAbilityEReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_Ready.png"; Visible: false; }
       Group { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/FrameAbility.png"; }
-      Label { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: ">>"; Style: (FontSize: 30, TextColor: #7ee787, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
+      Label #HaywireAbilityEIconDim { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: ">>"; Style: (FontSize: 30, TextColor: #5a6472, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); Visible: false; }
+      Label #HaywireAbilityEIcon { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: ">>"; Style: (FontSize: 30, TextColor: #7ee787, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
+      ProgressBar #HaywireAbilityECooldown {
+        Anchor: (Left: 4, Top: 4, Width: 58, Height: 58);
+        BarTexturePath: "Assets/Background_Ability_NotReady.png";
+        Value: 0;
+        Direction: Start;
+        Alignment: Vertical;
+      }
       Label #HaywireAbilityEState {
         Anchor: (Left: 0, Top: 17, Width: 66, Height: 32);
         Style: (FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
@@ -62,7 +82,15 @@ Group #HaywireAbilitiesGroup {
       Group #HaywireAbilityRNotReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_NotReady.png"; }
       Group #HaywireAbilityRReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_Ready.png"; Visible: false; }
       Group { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/FrameAbility.png"; }
-      Label { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: "O"; Style: (FontSize: 30, TextColor: #ffe9a8, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
+      Label #HaywireAbilityRIconDim { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: "O"; Style: (FontSize: 30, TextColor: #5a6472, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); Visible: false; }
+      Label #HaywireAbilityRIcon { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: "O"; Style: (FontSize: 30, TextColor: #ffe9a8, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
+      ProgressBar #HaywireAbilityRCooldown {
+        Anchor: (Left: 4, Top: 4, Width: 58, Height: 58);
+        BarTexturePath: "Assets/Background_Ability_NotReady.png";
+        Value: 0;
+        Direction: Start;
+        Alignment: Vertical;
+      }
       Label #HaywireAbilityRState {
         Anchor: (Left: 0, Top: 17, Width: 66, Height: 32);
         Style: (FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);

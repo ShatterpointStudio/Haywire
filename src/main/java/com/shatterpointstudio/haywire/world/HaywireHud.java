@@ -218,10 +218,11 @@ public final class HaywireHud extends CustomUIHud {
     // not-ready texture on cooldown
     // or no charge. Plain String Text only (crash fix).
     void showAbilities(String qState, boolean qReady,
-                       String eState, boolean eReady,
-                       String rState, boolean rReady) {
+                       String eState, boolean eReady, float eCooldown,
+                       String rState, boolean rReady, float rCooldown) {
         String shown = qState + "|" + qReady + "|" + eState + "|" + eReady
-                + "|" + rState + "|" + rReady;
+                + "|" + Math.round(eCooldown * 20) + "|" + rState + "|" + rReady
+                + "|" + Math.round(rCooldown * 20);
         if (abilitiesShown && java.util.Objects.equals(shown, abilitiesTextShown)) return;
         abilitiesShown = true;
         abilitiesTextShown = shown;
@@ -231,12 +232,20 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityQState.Text", qState);
         commands.set("#HaywireAbilityQReady.Visible", qReady);
         commands.set("#HaywireAbilityQNotReady.Visible", !qReady);
+        commands.set("#HaywireAbilityQIcon.Visible", qReady);
+        commands.set("#HaywireAbilityQIconDim.Visible", !qReady);
         commands.set("#HaywireAbilityEState.Text", eState);
         commands.set("#HaywireAbilityEReady.Visible", eReady);
         commands.set("#HaywireAbilityENotReady.Visible", !eReady);
+        commands.set("#HaywireAbilityEIcon.Visible", eReady);
+        commands.set("#HaywireAbilityEIconDim.Visible", !eReady);
+        commands.set("#HaywireAbilityECooldown.Value", eCooldown);
         commands.set("#HaywireAbilityRState.Text", rState);
         commands.set("#HaywireAbilityRReady.Visible", rReady);
         commands.set("#HaywireAbilityRNotReady.Visible", !rReady);
+        commands.set("#HaywireAbilityRIcon.Visible", rReady);
+        commands.set("#HaywireAbilityRIconDim.Visible", !rReady);
+        commands.set("#HaywireAbilityRCooldown.Value", rCooldown);
         update(false, commands);
     }
 
