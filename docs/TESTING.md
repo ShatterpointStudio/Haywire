@@ -3,7 +3,28 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — native cooldown sweep texture (2026-12-28)
+## Latest retest — overlay scale, chips, hints (2026-12-28)
+
+CustomUI rendered ~8% smaller and lower than native:
+cluster scaled (Q 138, E/R 71, root Right 42 Bottom
+52), chips genuine 32x24 Border 6 with larger letter.
+Inventory/Map hints: hide now retries every tick until
+it lands (scramble transfer poisoned it before).
+Pull, mvn package, replace jar, restart, boot check.
+Join lobby first (hints visible), pick chicken, Animal
+pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+During scramble countdown: no Inventory/Map hints over
+R. Hold battle axe, screenshot: ours on native, chips
+square with matching letters. Hints back in lobby.
+
+## Previous retest — native cooldown sweep texture (2026-12-28)
 
 Cooldown textures uploaded and wired: E/R sweep now
 uses native FillAbilityCooldown.png fill +

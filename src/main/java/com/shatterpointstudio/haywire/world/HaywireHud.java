@@ -138,7 +138,6 @@ public final class HaywireHud extends CustomUIHud {
     // staying visible must never break the overlay.
     private void setInputBindingsHidden(boolean hidden) {
         if (inputBindingsHidden == hidden) return;
-        inputBindingsHidden = hidden;
         try {
             var ref = playerRef.getReference();
             Player player = ref.getStore().getComponent(ref, Player.getComponentType());
@@ -148,6 +147,12 @@ public final class HaywireHud extends CustomUIHud {
             } else {
                 player.getHudManager().showHudComponents(playerRef, HudComponent.InputBindings);
             }
+            // Only mark done after success: setting the flag
+            // first poisoned it when the player component was
+            // not ready during scramble transfer, leaving
+            // Inventory/Map hints visible over R all match
+            // (Alayna screenshot 2026-12-28).
+            inputBindingsHidden = hidden;
         } catch (RuntimeException ignored) {
             // Hints are cosmetic; never break the match.
         }
@@ -223,10 +228,13 @@ public final class HaywireHud extends CustomUIHud {
         String shown = qState + "|" + qReady + "|" + eState + "|" + eReady
                 + "|" + Math.round(eCooldown * 20) + "|" + rState + "|" + rReady
                 + "|" + Math.round(rCooldown * 20);
+        // Re-assert hint hiding on every tick call, before
+        // the dedupe return, so a failed first attempt
+        // during scramble retries until it lands.
+        setInputBindingsHidden(true);
         if (abilitiesShown && java.util.Objects.equals(shown, abilitiesTextShown)) return;
         abilitiesShown = true;
         abilitiesTextShown = shown;
-        setInputBindingsHidden(true);
         UICommandBuilder commands = new UICommandBuilder();
         commands.set("#HaywireAbilitiesGroup.Visible", true);
         commands.set("#HaywireAbilityQState.Text", qState);
