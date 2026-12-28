@@ -3,7 +3,26 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — native ability dimming (2026-12-28)
+## Latest retest — native cooldown sweep texture (2026-12-28)
+
+Cooldown textures uploaded and wired: E/R sweep now
+uses native FillAbilityCooldown.png fill +
+LineAbilityCooldown.png edge line (Ability.ui #Cooldown).
+Pull, mvn package, replace jar, restart, boot check.
+Join lobby first, pick chicken, Animal pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Press E and R: grey symbol, dark native sweep with
+bright edge line drains over the slot with seconds,
+bright again at ready. Q grey uncharged, gold ring +
+bright sword after a task. Compare holding battle axe.
+
+## Previous retest — native ability dimming (2026-12-28)
 
 Pull, mvn package, replace jar, restart, boot check.
 Join lobby first (connecting must succeed), pick chicken,
@@ -19,10 +38,7 @@ Q starts uncharged: dark disc AND grey sword (not lit).
 Finish a task: gold ring, bright sword. Press E and R:
 symbol greys, dark cooldown sweep drains over the slot
 with seconds, bright again at ready. Compare holding
-battle axe. Optional later upload for exact sweep
-texture: haywire-cooldown-textures.zip Assets folder to
-src/main/resources/Common/UI/Custom/Haywire (same as
-before); sweep uses not-ready disc until then.
+battle axe. (Sweep texture since uploaded and wired — see top.)
 
 ## Previous retest — genuine native overlay geometry (2026-12-28)
 

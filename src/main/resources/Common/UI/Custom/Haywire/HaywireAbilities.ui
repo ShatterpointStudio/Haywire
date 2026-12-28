@@ -27,10 +27,11 @@
 // Color, proven in server UI) toggles with the bright
 // one. E/R cooldown sweep copies Ability.ui #Cooldown:
 // ProgressBar 58x58, Direction Start, Alignment
-// Vertical, Value = fraction remaining. Native fill
-// texture FillAbilityCooldown.png is not in the pack
-// yet, so the not-ready disc texture fills the sweep
-// until Alayna uploads it (bundle provided).
+// Vertical, Value = fraction remaining, with native
+// BarTexturePath FillAbilityCooldown.png and
+// EffectTexturePath LineAbilityCooldown.png
+// (EffectWidth 58, EffectHeight 1), uploaded by
+// Alayna 2026-12-28.
 // E/R symbols (>> O) placeholders until icon PNGs land.
 
 Group #HaywireAbilitiesGroup {
@@ -64,7 +65,10 @@ Group #HaywireAbilitiesGroup {
       Label #HaywireAbilityEIcon { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: ">>"; Style: (FontSize: 30, TextColor: #7ee787, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
       ProgressBar #HaywireAbilityECooldown {
         Anchor: (Left: 4, Top: 4, Width: 58, Height: 58);
-        BarTexturePath: "Assets/Background_Ability_NotReady.png";
+        BarTexturePath: "Assets/FillAbilityCooldown.png";
+        EffectTexturePath: "Assets/LineAbilityCooldown.png";
+        EffectWidth: 58;
+        EffectHeight: 1;
         Value: 0;
         Direction: Start;
         Alignment: Vertical;
@@ -86,7 +90,10 @@ Group #HaywireAbilitiesGroup {
       Label #HaywireAbilityRIcon { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: "O"; Style: (FontSize: 30, TextColor: #ffe9a8, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
       ProgressBar #HaywireAbilityRCooldown {
         Anchor: (Left: 4, Top: 4, Width: 58, Height: 58);
-        BarTexturePath: "Assets/Background_Ability_NotReady.png";
+        BarTexturePath: "Assets/FillAbilityCooldown.png";
+        EffectTexturePath: "Assets/LineAbilityCooldown.png";
+        EffectWidth: 58;
+        EffectHeight: 1;
         Value: 0;
         Direction: Start;
         Alignment: Vertical;
