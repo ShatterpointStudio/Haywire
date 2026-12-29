@@ -261,7 +261,7 @@ public class HaywirePlugin extends JavaPlugin {
         if (chickenConfig.applyChickenSpinMigration()) {
             logInfo("Haywire: chicken spin settings migrated once "
                     + "in chicken.json (SpinDurationSeconds, "
-                    + "SpinParticleSystemId and SpinParticleColor "
+                    + "SpinParticleSystemId and the SpinParticle*Color keys "
                     + "are now in the file to edit).");
         }
         if (animalConfigs.get(AnimalType.PIG.id()).applyPigSizeMigration()) {
@@ -279,8 +279,10 @@ public class HaywirePlugin extends JavaPlugin {
         // Recolour the chicken spin spawners from config
         // before players join (baked #754c2b needs no
         // work; retried in start() if assets not loaded).
-        ChickenAbilities.applySpinParticleColor(
-                chickenConfig.spinParticleColor, log);
+        ChickenAbilities.applySpinParticleColors(
+                chickenConfig.spinParticleRingColor,
+                chickenConfig.spinParticleSoftRingColor,
+                chickenConfig.spinParticleSparkColor, log);
 
         logInfo("Haywire config loaded from " + getDataDirectory()
                 + " — timer " + gameConfig.timerMinutes + " min, min " + gameConfig.minAnimals
@@ -640,8 +642,10 @@ public class HaywirePlugin extends JavaPlugin {
     // world.execute(), so the tick thread is safe either way.
     @Override
     protected void start() {
-        ChickenAbilities.applySpinParticleColor(
-                chickenConfig.spinParticleColor, log);
+        ChickenAbilities.applySpinParticleColors(
+                chickenConfig.spinParticleRingColor,
+                chickenConfig.spinParticleSoftRingColor,
+                chickenConfig.spinParticleSparkColor, log);
         matchRegistry.startLobby();
         tickFuture = null;
         tickExecutor = null;

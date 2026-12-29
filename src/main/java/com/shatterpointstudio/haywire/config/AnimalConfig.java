@@ -133,6 +133,15 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("SpinParticleColor", Codec.STRING),
                         (config, value) -> config.spinParticleColor = value,
                         config -> config.spinParticleColor).add()
+                .append(new KeyedCodec<>("SpinParticleRingColor", Codec.STRING),
+                        (config, value) -> config.spinParticleRingColor = value,
+                        config -> config.spinParticleRingColor).add()
+                .append(new KeyedCodec<>("SpinParticleSoftRingColor", Codec.STRING),
+                        (config, value) -> config.spinParticleSoftRingColor = value,
+                        config -> config.spinParticleSoftRingColor).add()
+                .append(new KeyedCodec<>("SpinParticleSparkColor", Codec.STRING),
+                        (config, value) -> config.spinParticleSparkColor = value,
+                        config -> config.spinParticleSparkColor).add()
                 .append(new KeyedCodec<>("ChickenSpinVersion", Codec.INTEGER),
                         (config, value) -> config.chickenSpinVersion = value,
                         config -> config.chickenSpinVersion).add()
@@ -294,6 +303,18 @@ public class AnimalConfig {
     // Restart to apply. Non-empty default so the key
     // shows in the saved file (see above).
     public String spinParticleColor = "#754c2b";
+    // Per-element spin colours (Alayna 2026-12-28): each
+    // particle element has its own selector. Ring = the
+    // main spinning ring, SoftRing = the softer glow ring
+    // under it, Spark = the flying sparks. Defaults are
+    // the shades baked into each spawner asset; any other
+    // "#rrggbb" recolours that element at startup.
+    // Restart to apply. SpinParticleColor above is the
+    // old single colour, kept only so a saved custom
+    // value seeds all three once (migration v5).
+    public String spinParticleRingColor = "";
+    public String spinParticleSoftRingColor = "";
+    public String spinParticleSparkColor = "";
     // Short anti-double-tap gap only; the real gate is the
     // task-earned charge (SpinCooldownSeconds is retired).
     public double spinChargeCooldownSeconds = 1.0;
@@ -345,7 +366,7 @@ public class AnimalConfig {
     // become the visible defaults; a custom system id or
     // colour already saved is preserved untouched.
     public boolean applyChickenSpinMigration() {
-        if (chickenSpinVersion >= 4) return false;
+        if (chickenSpinVersion >= 5) return false;
         boolean changed = false;
         if (chickenSpinVersion < 2
                 && (spinDurationSeconds == 0.6
@@ -373,7 +394,32 @@ public class AnimalConfig {
             spinParticleColor = "#" + spinParticleColor.trim();
             changed = true;
         }
-        chickenSpinVersion = 4;
+        // Version 5: per-element colours. A custom old
+        // single SpinParticleColor seeds all three;
+        // otherwise each element keeps its baked shade.
+        // Blank element keys (never saved before) fill
+        // with the seed/default so they show in the file.
+        String seed = spinParticleColor != null
+                && !spinParticleColor.isBlank()
+                && !spinParticleColor.trim()
+                        .equalsIgnoreCase("#754c2b")
+                ? spinParticleColor.trim() : null;
+        if (spinParticleRingColor == null
+                || spinParticleRingColor.isBlank()) {
+            spinParticleRingColor = seed != null ? seed : "#754c2b";
+            changed = true;
+        }
+        if (spinParticleSoftRingColor == null
+                || spinParticleSoftRingColor.isBlank()) {
+            spinParticleSoftRingColor = seed != null ? seed : "#71492a";
+            changed = true;
+        }
+        if (spinParticleSparkColor == null
+                || spinParticleSparkColor.isBlank()) {
+            spinParticleSparkColor = seed != null ? seed : "#6c4628";
+            changed = true;
+        }
+        chickenSpinVersion = 5;
         return changed;
     }
 
@@ -433,6 +479,12 @@ public class AnimalConfig {
             spinParticleColor = "";
         }
         spinParticleColor = spinParticleColor.trim();
+        spinParticleRingColor = spinParticleRingColor == null
+                ? "" : spinParticleRingColor.trim();
+        spinParticleSoftRingColor = spinParticleSoftRingColor == null
+                ? "" : spinParticleSoftRingColor.trim();
+        spinParticleSparkColor = spinParticleSparkColor == null
+                ? "" : spinParticleSparkColor.trim();
         if (struggleHitsToBreakFree < 1) {
             struggleHitsToBreakFree = 1;
         }

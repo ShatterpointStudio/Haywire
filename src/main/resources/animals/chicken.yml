@@ -118,10 +118,16 @@ spin_particle_interval_seconds: 0.15
 # back to the Haywire copy and log once. Restart to apply.
 # Live key: SpinParticleSystemId. Default: "Haywire_Chicken_Spin"
 spin_particle_system_id: "Haywire_Chicken_Spin"
-# Colour for the spin particles, "#rrggbb". The default
-# brown is baked into the Haywire spawner assets (the
-# spawn-packet tint did not apply live); any other
-# colour recolours those spawners at startup.
-# Restart to apply.
-# Live key: SpinParticleColor. Default: "#754c2b"
-spin_particle_color: "#754c2b"
+# Colour per spin particle element, "#rrggbb" each.
+# Defaults are the brown shades baked into the Haywire
+# spawner assets; any other colour recolours that
+# element at startup. Restart to apply.
+# Live key: SpinParticleRingColor (main ring).
+# Default: "#754c2b"
+spin_particle_ring_color: "#754c2b"
+# Live key: SpinParticleSoftRingColor (soft glow ring).
+# Default: "#71492a"
+spin_particle_soft_ring_color: "#71492a"
+# Live key: SpinParticleSparkColor (flying sparks).
+# Default: "#6c4628"
+spin_particle_spark_color: "#6c4628"

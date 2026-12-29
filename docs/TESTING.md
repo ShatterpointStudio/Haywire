@@ -3,7 +3,28 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — spin teal rings gone (2026-12-28)
+## Latest retest — per-element spin colours (2026-12-28)
+
+Each spin particle element now has its own colour
+selector in chicken.json: SpinParticleRingColor
+(main ring, default "#754c2b"), SpinParticleSoftRingColor
+(soft glow ring, "#71492a"), SpinParticleSparkColor
+(flying sparks, "#6c4628"). Also the teal fix below:
+grayscale _GS ring textures, colour on every frame,
+vanilla whirlwind entity effect removed from the chain.
+Pull, mvn package, replace jar, restart, boot FIRST,
+check the three keys are in chicken.json, join lobby,
+chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Complete a task, press Q — all brown, no teal rings
+or dark-blue edges. Then set e.g. SpinParticleSparkColor
+"#ff66cc", restart, Q again — only sparks pink.
+
+## Previous retest — spin teal rings gone (2026-12-28)
 
 Only some particles recoloured: brown sparks, but teal
 rings with dark-blue edges remained. Cause: the ring

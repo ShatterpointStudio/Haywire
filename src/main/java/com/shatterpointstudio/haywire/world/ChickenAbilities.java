@@ -614,7 +614,7 @@ public final class ChickenAbilities {
     // So the colour is baked directly into Haywire's
     // spawner assets as shades of #754c2b, the chain now
     // points at Haywire_Chicken_Spin, and no tint is
-    // sent. SpinParticleColor still works for other
+    // sent. Per-element SpinParticle*Color keys work for other
     // colours: at startup (before players join, so the
     // redefined spawners are what clients receive) each
     // frame colour in the three Haywire spawners is
@@ -627,44 +627,49 @@ public final class ChickenAbilities {
     // nothing to do), false to retry later in start().
     private static boolean spinRecolourDone;
 
-    public static boolean applySpinParticleColor(
-            String hex, Consumer<String> log) {
+    public static boolean applySpinParticleColors(
+            String ringHex, String softRingHex,
+            String sparkHex, Consumer<String> log) {
         if (spinRecolourDone) return true;
-        String digits = hex == null ? ""
-                : hex.trim().replaceFirst("^#", "");
-        int rgb;
-        try {
-            if (digits.length() != 6) {
-                throw new NumberFormatException();
-            }
-            rgb = Integer.parseInt(digits, 16);
-        } catch (NumberFormatException error) {
-            log.accept("Haywire chicken: SpinParticleColor '"
-                    + hex + "' is not #rrggbb; keeping baked "
-                    + "#754c2b spin particles");
-            spinRecolourDone = true;
-            return true;
-        }
-        if (rgb == 0x754c2b) {
-            spinRecolourDone = true;
-            log.accept("Haywire chicken: spin particles "
-                    + "baked #754c2b (SpinParticleColor)");
-            return true;
-        }
-        String[] spawnerIds = {"Haywire_Chicken_Spin_Spin",
-                "Haywire_Chicken_Spin_Spin_Soft",
-                "Haywire_Chicken_Spin_Sparks"};
+        // Each element recolours independently from its
+        // own baked shade (Alayna 2026-12-28).
+        String[][] elements = {
+            {"Haywire_Chicken_Spin_Spin", ringHex, "754c2b", "ring"},
+            {"Haywire_Chicken_Spin_Spin_Soft", softRingHex, "71492a", "soft ring"},
+            {"Haywire_Chicken_Spin_Sparks", sparkHex, "6c4628", "sparks"}};
         try {
             var map = com.hypixel.hytale.server.core.asset
                     .type.particle.config.ParticleSpawner
                     .getAssetMap();
-            for (String id : spawnerIds) {
-                if (map.getAsset(id) == null) return false;
+            for (String[] element : elements) {
+                if (map.getAsset(element[0]) == null) return false;
             }
-            double baseLum = luminance(0x75, 0x4c, 0x2b);
-            int frames = 0;
-            for (String id : spawnerIds) {
-                var spawner = map.getAsset(id);
+            var colorField = com.hypixel.hytale.server.core
+                    .asset.type.particle.config
+                    .ParticleAnimationFrame.class
+                    .getDeclaredField("color");
+            colorField.setAccessible(true);
+            for (String[] element : elements) {
+                String digits = element[1] == null ? ""
+                        : element[1].trim().replaceFirst("^#", "");
+                int rgb;
+                try {
+                    if (digits.length() != 6) {
+                        throw new NumberFormatException();
+                    }
+                    rgb = Integer.parseInt(digits, 16);
+                } catch (NumberFormatException error) {
+                    log.accept("Haywire chicken: spin "
+                            + element[3] + " colour '"
+                            + element[1] + "' is not #rrggbb; "
+                            + "keeping baked #" + element[2]);
+                    continue;
+                }
+                int baked = Integer.parseInt(element[2], 16);
+                if (rgb == baked) continue;
+                double baseLum = luminance(baked >> 16 & 0xff,
+                        baked >> 8 & 0xff, baked & 0xff);
+                var spawner = map.getAsset(element[0]);
                 var particle = spawner.getParticle();
                 java.util.List<com.hypixel.hytale.server.core
                         .asset.type.particle.config
@@ -679,11 +684,7 @@ public final class ChickenAbilities {
                 if (particle.getAnimation() != null) {
                     all.addAll(particle.getAnimation().values());
                 }
-                var colorField = com.hypixel.hytale.server.core
-                        .asset.type.particle.config
-                        .ParticleAnimationFrame.class
-                        .getDeclaredField("color");
-                colorField.setAccessible(true);
+                int frames = 0;
                 for (var frame : all) {
                     var old = frame.getColor();
                     if (old == null) continue;
@@ -697,24 +698,25 @@ public final class ChickenAbilities {
                             (byte) shade(rgb, scale)));
                     frames++;
                 }
-                // Drop the cached network packet so the
-                // recoloured definition is what is sent.
                 var cacheField = spawner.getClass()
                         .getDeclaredField("cachedPacket");
                 cacheField.setAccessible(true);
                 cacheField.set(spawner, null);
+                log.accept("Haywire chicken: spin " + element[3]
+                        + " recoloured to #" + digits + " ("
+                        + frames + " spawner frames)");
             }
             spinRecolourDone = true;
-            log.accept("Haywire chicken: spin particles "
-                    + "recoloured to #" + digits + " ("
-                    + frames + " spawner frames)");
+            log.accept("Haywire chicken: spin particle colours "
+                    + "ring=" + ringHex + " softRing=" + softRingHex
+                    + " sparks=" + sparkHex);
             return true;
         } catch (ReflectiveOperationException
                 | RuntimeException error) {
             spinRecolourDone = true;
             log.accept("Haywire chicken: spin particle "
-                    + "recolour to #" + digits + " failed ("
-                    + error + "); keeping baked #754c2b");
+                    + "recolour failed (" + error
+                    + "); keeping baked shades");
             return true;
         }
     }
