@@ -3,7 +3,7 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — chicken double jump feel (2026-12-28)
+## Latest retest — chicken double jump + lobby damage bar hidden (2026-12-28)
 
 Double jump was inconsistent because the press was
 polled from the jumping movement state and an early
@@ -17,8 +17,14 @@ and fires when the delay ends. Flutter no longer
 fights the double jump's rise. New chicken.json keys:
 DoubleJumpTakeoffDelaySeconds 0.15,
 DoubleJumpBufferSeconds 0.25 (restart to apply).
-Pull, mvn package, replace jar, restart, boot FIRST
-(new input action asset), join lobby, chicken run:
+Also: the damage bar at the top no longer shows in
+the lobby during the countdown (its group now starts
+hidden like every other HUD group; it appears when
+the match shows damage). Pull, mvn package, replace
+jar, restart, boot FIRST (new input action asset),
+join lobby, stand on a pad through the final
+countdown seconds — countdown number only, no damage
+bar at the top. Then chicken run:
 ```
 /haywire dummy add --role=farmer --count=1
 /haywire dummy add --role=animal --count=7

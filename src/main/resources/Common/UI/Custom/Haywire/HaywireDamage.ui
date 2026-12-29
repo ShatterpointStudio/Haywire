@@ -5,6 +5,10 @@
 // Own group: no other element can hide it.
 
 Group #HaywireDamageGroup {
+  // Starts hidden: the HUD is also added in the lobby
+  // for the countdown, where this must not show
+  // (Alayna 2026-12-28). Code sets Visible true.
+  Visible: false;
   Anchor: (Top: 20, Width: 440, Height: 52);
   LayoutMode: Top;
 
