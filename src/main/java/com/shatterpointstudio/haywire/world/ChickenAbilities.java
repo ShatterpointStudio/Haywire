@@ -86,6 +86,7 @@ public final class ChickenAbilities {
         long spinEndsAtMs;
         long spinStartedAtMs;
         long spinNextParticleMs;
+        long spinNextClipMs;
         boolean spinAnimationStopped;
         boolean spinHitDone;
         float spinStartYaw;
@@ -247,6 +248,7 @@ public final class ChickenAbilities {
         state.spinStartedAtMs = now;
         state.spinEndsAtMs = now + (long) (config.spinDurationSeconds * 1000);
         state.spinNextParticleMs = now;
+        state.spinNextClipMs = now + 450;
         state.spinAnimationStopped = false;
         state.spinHitDone = false;
         state.spinYawKnown = false;
@@ -346,6 +348,20 @@ public final class ChickenAbilities {
     // is one ~2s channel clip, not a loop to restart.
     private void spinTick(PlayerRef playerRef, String playerId,
                           State state, long now) {
+        // The whirlwind clip does not loop on the chicken
+        // morph (Alayna live): replay its segment through
+        // the spin so the animation keeps turning like
+        // the axe channel instead of freezing after one
+        // pass.
+        if (now >= state.spinNextClipMs) {
+            state.spinNextClipMs = now + 450;
+            Universe u = Universe.get();
+            World w = u == null ? null : u.getWorld(playerRef.getWorldUuid());
+            if (w != null) bridge.safeExecute(w, () -> {
+                Ref<EntityStore> r = playerRef.getReference();
+                if (r != null && r.isValid()) playBattleaxeSpin(r, r.getStore());
+            });
+        }
         if (state.spinHitDone) return;
         Universe universe = Universe.get();
         World world = universe == null ? null
@@ -462,7 +478,14 @@ public final class ChickenAbilities {
                 pos.x(), pos.y() + 0.5, pos.z());
         for (String id : spinParticleIds()) {
             try {
-                ParticleUtil.spawnParticleEffect(id, at, store);
+                // Cap the system at the spin length:
+                // uncapped, its ground spawners linger
+                // on the floor where the spin happened
+                // long after it ends (Alayna live).
+                ParticleUtil.spawnParticleEffect(id,
+                        at.x(), at.y(), at.z(),
+                        0f, 0f, 0f, 1f, null, ref, null, store,
+                        (float) config().spinDurationSeconds);
             } catch (RuntimeException error) {
                 log.accept("Haywire chicken: spin particle " + id
                         + " failed: " + error);
@@ -592,11 +615,8 @@ public final class ChickenAbilities {
             if (now < state.spinEndsAtMs) {
                 spinTick(playerRef, playerId, state, now);
             } else if (state.spinEndsAtMs > 0 && !state.spinAnimationStopped
-                    && now >= state.spinStartedAtMs + 2100) {
-                // Stop only after the ~2s channel clip has
-                // finished its pass — stopping at the 1.8s
-                // gameplay end cut the clip's tail, which
-                // read as not looping like vanilla.
+                    && now >= state.spinEndsAtMs) {
+                // Stop the replayed clip at the spin end.
                 state.spinAnimationStopped = true;
                 Universe universe = Universe.get();
                 World world = universe == null ? null

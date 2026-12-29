@@ -3,7 +3,18 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin vanilla channel, particles once (2026-12-28)
+## Latest retest — Q spin clip replay + capped particles (2026-12-28)
+
+Clip does not loop on the chicken morph, so it
+replays every 450ms through the spin and stops at
+the spin end. Particles spawn once but capped at
+the spin length (maxDuration) — uncapped ground
+spawners lingered on the floor. Pull, mvn package,
+replace jar, restart, boot, join lobby FIRST.
+Chicken run: complete a task, press Q, walk away
+— spin keeps turning, no particles left behind.
+
+## Previous retest — Q spin vanilla channel, particles once (2026-12-28)
 
 Root cause found: vanilla's whirlwind is one ~2s
 channel — the effect applies its particle system
