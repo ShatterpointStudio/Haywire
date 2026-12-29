@@ -448,6 +448,26 @@ public final class ChickenAbilities {
                     context.setInteractionVarsGetter(ignored -> vars);
                 }
             }
+            // Vanilla signature gate: the whirlwind chain
+            // checks/consumes SignatureEnergy (axe grants
+            // max 35, hits build it). A chicken has none,
+            // so the chain silently did nothing live
+            // (2026-12-28). Fill it before running; the
+            // chain consuming it is the vanilla deplete.
+            var stats = store.getComponent(ref,
+                    com.hypixel.hytale.server.core.modules.entitystats
+                            .EntityStatMap.getComponentType());
+            if (stats != null) {
+                var energy = stats.get("SignatureEnergy");
+                if (energy != null) {
+                    stats.maximizeStatValue(energy.getIndex());
+                    log.accept("Haywire chicken: SignatureEnergy "
+                            + energy.get() + "/" + energy.getMax()
+                            + " before whirlwind chain");
+                } else {
+                    log.accept("Haywire chicken: no SignatureEnergy stat");
+                }
+            }
             var chain = manager.initChain(
                     com.hypixel.hytale.protocol.InteractionType.Ability1,
                     context, root, false);

@@ -3,7 +3,19 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin runs vanilla axe interaction (2026-12-28)
+## Latest retest — Q spin SignatureEnergy gate (2026-12-28)
+
+Vanilla chain produced no spin: it checks/consumes
+SignatureEnergy and a chicken has none. Now filled
+to max before running the chain (console logs the
+value). Pull, mvn package, replace jar, restart,
+boot, join lobby FIRST. Chicken run: complete a
+task, press Q — spin + particles like the axe,
+nothing lingering. If still nothing, send the
+console lines naming SignatureEnergy and the root
+interaction ids.
+
+## Previous retest — Q spin runs vanilla axe interaction (2026-12-28)
 
 Q now runs vanilla's exact
 Root_Weapon_Battleaxe_Signature_Whirlwind chain:
