@@ -1,5 +1,5 @@
 {
-  "$Comment": "Exact copy of vanilla Battleaxe_Signature_Whirlwind (Alayna Particles.zip, 2026-12-28), renamed and recoloured to shades of #754c2b (Alayna 2026-12-28; the spawn-packet tint did not apply live, so the colour is baked into these spawners). SpinParticleColor in chicken config recolours them at startup.",
+  "$Comment": "Exact copy of vanilla Battleaxe_Signature_Whirlwind (Alayna Particles.zip, 2026-12-28), renamed, grayscale _GS texture (the coloured Signature_Spin texture itself is teal, so frame colours multiplied into olive/teal live 2026-12-28) and recoloured to shades of #754c2b (Alayna 2026-12-28; the spawn-packet tint did not apply live, so the colour is baked into these spawners). SpinParticleColor in chicken config recolours them at startup.",
   "RenderMode": "BlendAdd",
   "EmitOffset": {
     "X": {
@@ -31,7 +31,7 @@
     "Max": 3.0
   },
   "Particle": {
-    "Texture": "Particles/Textures/Circles/Signature_Spin5.png",
+    "Texture": "Particles/Textures/Circles/Signature_Spin5_GS.png",
     "FrameSize": {},
     "ScaleRatioConstraint": "OneToOne",
     "SoftParticles": "Disable",
@@ -66,7 +66,8 @@
         "Color": "#71492a"
       },
       "10": {
-        "Opacity": 1.0
+        "Opacity": 1.0,
+        "Color": "#71492a"
       },
       "49": {
         "Opacity": 1,
@@ -110,7 +111,8 @@
           "Min": 85.0,
           "Max": 95.0
         }
-      }
+      },
+      "Color": "#71492a"
     }
   },
   "IsLowRes": true,

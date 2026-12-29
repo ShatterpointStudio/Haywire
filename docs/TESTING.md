@@ -3,7 +3,29 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — spin particles brown #754c2b (2026-12-28)
+## Latest retest — spin teal rings gone (2026-12-28)
+
+Only some particles recoloured: brown sparks, but teal
+rings with dark-blue edges remained. Cause: the ring
+spawners used the coloured Signature_Spin7/5 textures
+(teal artwork itself; brown frame colours multiplied
+into olive/teal) and several frames had no Color at
+all. Fixed: grayscale Signature_Spin7_GS / Spin5_GS
+textures (same ones vanilla Gobliterator spin trails
+recolour), Color on every frame including initial, and
+the vanilla Battleaxe_Whirlwind entity effect removed
+from the Haywire chain (its own particles are vanilla
+coloured). Pull, mvn package, replace jar, restart,
+boot FIRST, join lobby, chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Complete a task, press Q — all spin particles brown,
+no teal rings or dark-blue edges, nothing lingering.
+
+## Previous retest — spin particles brown #754c2b (2026-12-28)
 
 SpinParticleColor #754c2b still showed blue/yellow:
 the spawn-packet tint does not apply, and the copied
