@@ -229,7 +229,7 @@ public final class HaywireHud extends CustomUIHud {
                        String eState, boolean eReady, float eCooldown, float eErrorAlpha,
                        String rState, boolean rReady, float rCooldown, float rErrorAlpha) {
         String shown = qState + "|" + qReady + "|" + Math.round(qErrorAlpha * 20)
-                + "|" + Math.round(qChargeAnim * 20) + "|" + eState + "|" + eReady
+                + "|" + Math.round(qChargeAnim * 40) + "|" + eState + "|" + eReady
                 + "|" + Math.round(eCooldown * 20) + "|" + Math.round(eErrorAlpha * 20)
                 + "|" + rState + "|" + rReady
                 + "|" + Math.round(rCooldown * 20) + "|" + Math.round(rErrorAlpha * 20);
@@ -285,16 +285,7 @@ public final class HaywireHud extends CustomUIHud {
     // 5% steps (20 layers) updated every 25ms tick so
     // the sine fade reads smooth like vanilla's client
     // tween; 25% steps at 50ms read choppy (2026-12-28).
-    // Charge meter keeps coarse 25% steps.
-    private static int alphaBucket(float alpha) {
-        if (alpha <= 0.0f) return 0;
-        if (alpha < 0.375f) return 25;
-        if (alpha < 0.625f) return 50;
-        if (alpha < 0.875f) return 75;
-        return 100;
-    }
-
-    private static void setErrorOverlay(UICommandBuilder commands, String baseId,
+        private static void setErrorOverlay(UICommandBuilder commands, String baseId,
                                         float alpha) {
         int bucket = alpha <= 0.0f ? 0
                 : Math.min(100, Math.max(5, Math.round(alpha * 20) * 5));
@@ -312,21 +303,28 @@ public final class HaywireHud extends CustomUIHud {
         boolean active = anim >= 0.0f;
         commands.set("#HaywireAbilityQChargeBar.Visible", active);
         commands.set("#HaywireAbilityQChargeShadow.Visible", active);
-        float pulse = active
-                ? (float) Math.sin(Math.PI * Math.min(1.0f, anim)) : 0.0f;
+        // Vanilla client tween replicated at 25ms tick:
+        // gauge ease-out fill, cyan shadow trailing, meter
+        // sine fade in 5% layers, disc sine pulse in
+        // 4-unit size layers. Coarse 25% meter / 3 pulse
+        // sizes read choppy vs vanilla (2026-12-28).
+        float t = active ? Math.min(1.0f, anim) : 0.0f;
+        float eased = 1.0f - (float) Math.pow(1.0f - t, 3);
+        float pulse = active ? (float) Math.sin(Math.PI * t) : 0.0f;
         if (active) {
-            commands.set("#HaywireAbilityQChargeBar.Value", anim);
-            commands.set("#HaywireAbilityQChargeShadow.Value", anim);
+            commands.set("#HaywireAbilityQChargeBar.Value", eased);
+            commands.set("#HaywireAbilityQChargeShadow.Value",
+                    Math.max(0.0f, eased - 0.08f));
         }
-        int meterBucket = alphaBucket(pulse);
-        for (int step : new int[]{25, 50, 75, 100}) {
+        int meterBucket = pulse <= 0.0f ? 0
+                : Math.min(100, Math.max(5, Math.round(pulse * 20) * 5));
+        for (int step = 5; step <= 100; step += 5) {
             commands.set("#HaywireAbilityQChargeMeter" + step + ".Visible",
                     active && meterBucket == step);
         }
-        // Pulse disc sizes pre-defined in .ui: 144/160/176.
-        int pulseSize = !active || pulse < 0.25f ? 0
-                : pulse < 0.625f ? 144 : pulse < 0.875f ? 160 : 176;
-        for (int size : new int[]{144, 160, 176}) {
+        int pulseSize = !active || pulse < 0.08f ? 0
+                : 128 + Math.round(pulse * 14) * 4;
+        for (int size = 132; size <= 184; size += 4) {
             commands.set("#HaywireAbilityQReadyPulse" + size + ".Visible",
                     pulseSize == size);
         }

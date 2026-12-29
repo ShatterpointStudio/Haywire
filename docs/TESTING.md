@@ -3,7 +3,18 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — smooth error flash (2026-12-28)
+## Latest retest — smooth Q charge animation (2026-12-28)
+
+Q charge now replicates vanilla client tween at
+25ms tick: ease-out gauge fill, cyan shadow trailing,
+charge meter sine fade in 5% layers, ready disc
+sine pulse in 4-unit size layers (was coarse 25%
+meter + 3 pulse sizes). Pull, mvn package, replace
+jar, restart, boot, join lobby FIRST. Chicken run:
+complete a task — Q charge animation should sweep,
+fade and pulse smoothly like vanilla, no disconnect.
+
+## Previous retest — smooth error flash (2026-12-28)
 
 Vanilla error flash is a smooth client fade; ours
 stepped through 4 alpha layers at 50ms and read

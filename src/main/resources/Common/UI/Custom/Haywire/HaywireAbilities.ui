@@ -88,10 +88,40 @@ Group #HaywireAbilitiesGroup {
             Visible: false;
           }
 
-          // Predefined pulse sizes (crash fix: no dynamic
-          // Anchor updates from server).
+          // Predefined pulse sizes every 4 units (crash
+          // fix: no dynamic Anchor updates from server).
+          Group #HaywireAbilityQReadyPulse132 {
+            Anchor: (Width: 132, Height: 132, Left: -2, Top: -2);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse136 {
+            Anchor: (Width: 136, Height: 136, Left: -4, Top: -4);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse140 {
+            Anchor: (Width: 140, Height: 140, Left: -6, Top: -6);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse144 {
             Anchor: (Width: 144, Height: 144, Left: -8, Top: -8);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse148 {
+            Anchor: (Width: 148, Height: 148, Left: -10, Top: -10);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse152 {
+            Anchor: (Width: 152, Height: 152, Left: -12, Top: -12);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse156 {
+            Anchor: (Width: 156, Height: 156, Left: -14, Top: -14);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
@@ -100,8 +130,33 @@ Group #HaywireAbilitiesGroup {
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
+          Group #HaywireAbilityQReadyPulse164 {
+            Anchor: (Width: 164, Height: 164, Left: -18, Top: -18);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse168 {
+            Anchor: (Width: 168, Height: 168, Left: -20, Top: -20);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse172 {
+            Anchor: (Width: 172, Height: 172, Left: -22, Top: -22);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse176 {
             Anchor: (Width: 176, Height: 176, Left: -24, Top: -24);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse180 {
+            Anchor: (Width: 180, Height: 180, Left: -26, Top: -26);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse184 {
+            Anchor: (Width: 184, Height: 184, Left: -28, Top: -28);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
@@ -148,20 +203,100 @@ Group #HaywireAbilitiesGroup {
               Visible: false;
             }
 
+            Group #HaywireAbilityQChargeMeter5 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.05));
+            }
+            Group #HaywireAbilityQChargeMeter10 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.10));
+            }
+            Group #HaywireAbilityQChargeMeter15 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.15));
+            }
+            Group #HaywireAbilityQChargeMeter20 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.20));
+            }
             Group #HaywireAbilityQChargeMeter25 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.25));
+            }
+            Group #HaywireAbilityQChargeMeter30 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.30));
+            }
+            Group #HaywireAbilityQChargeMeter35 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.35));
+            }
+            Group #HaywireAbilityQChargeMeter40 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.40));
+            }
+            Group #HaywireAbilityQChargeMeter45 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.45));
             }
             Group #HaywireAbilityQChargeMeter50 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.50));
             }
+            Group #HaywireAbilityQChargeMeter55 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.55));
+            }
+            Group #HaywireAbilityQChargeMeter60 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.60));
+            }
+            Group #HaywireAbilityQChargeMeter65 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.65));
+            }
+            Group #HaywireAbilityQChargeMeter70 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.70));
+            }
             Group #HaywireAbilityQChargeMeter75 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.75));
+            }
+            Group #HaywireAbilityQChargeMeter80 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.80));
+            }
+            Group #HaywireAbilityQChargeMeter85 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.85));
+            }
+            Group #HaywireAbilityQChargeMeter90 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.90));
+            }
+            Group #HaywireAbilityQChargeMeter95 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.95));
             }
             Group #HaywireAbilityQChargeMeter100 {
               Anchor: (Width: 84, Height: 84);
