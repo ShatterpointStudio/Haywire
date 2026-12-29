@@ -218,9 +218,44 @@ Group #HaywireAbilitiesGroup {
           }
 
           Group {
-            Group #HaywireAbilityQError {
+            Group #HaywireAbilityQError1 {
               Anchor: (Width: 128, Height: 128);
-              Background: "Assets/OverlaySignatureAbilityErrorState.png";
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.125));
+              Visible: false;
+            }
+            Group #HaywireAbilityQError2 {
+              Anchor: (Width: 128, Height: 128);
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.250));
+              Visible: false;
+            }
+            Group #HaywireAbilityQError3 {
+              Anchor: (Width: 128, Height: 128);
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.375));
+              Visible: false;
+            }
+            Group #HaywireAbilityQError4 {
+              Anchor: (Width: 128, Height: 128);
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.500));
+              Visible: false;
+            }
+            Group #HaywireAbilityQError5 {
+              Anchor: (Width: 128, Height: 128);
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.625));
+              Visible: false;
+            }
+            Group #HaywireAbilityQError6 {
+              Anchor: (Width: 128, Height: 128);
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.750));
+              Visible: false;
+            }
+            Group #HaywireAbilityQError7 {
+              Anchor: (Width: 128, Height: 128);
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.875));
+              Visible: false;
+            }
+            Group #HaywireAbilityQError8 {
+              Anchor: (Width: 128, Height: 128);
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(1.000));
               Visible: false;
             }
           }
@@ -340,9 +375,44 @@ Group #HaywireAbilitiesGroup {
         }
 
         Group {
-          Group #HaywireAbilityEError {
+          Group #HaywireAbilityEError1 {
             Anchor: (Width: 66, Height: 66);
-            Background: "Assets/OverlayAbilityErrorState.png";
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.125));
+            Visible: false;
+          }
+          Group #HaywireAbilityEError2 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.250));
+            Visible: false;
+          }
+          Group #HaywireAbilityEError3 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.375));
+            Visible: false;
+          }
+          Group #HaywireAbilityEError4 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.500));
+            Visible: false;
+          }
+          Group #HaywireAbilityEError5 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.625));
+            Visible: false;
+          }
+          Group #HaywireAbilityEError6 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.750));
+            Visible: false;
+          }
+          Group #HaywireAbilityEError7 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.875));
+            Visible: false;
+          }
+          Group #HaywireAbilityEError8 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(1.000));
             Visible: false;
           }
         }
@@ -447,9 +517,44 @@ Group #HaywireAbilitiesGroup {
         }
 
         Group {
-          Group #HaywireAbilityRError {
+          Group #HaywireAbilityRError1 {
             Anchor: (Width: 66, Height: 66);
-            Background: "Assets/OverlayAbilityErrorState.png";
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.125));
+            Visible: false;
+          }
+          Group #HaywireAbilityRError2 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.250));
+            Visible: false;
+          }
+          Group #HaywireAbilityRError3 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.375));
+            Visible: false;
+          }
+          Group #HaywireAbilityRError4 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.500));
+            Visible: false;
+          }
+          Group #HaywireAbilityRError5 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.625));
+            Visible: false;
+          }
+          Group #HaywireAbilityRError6 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.750));
+            Visible: false;
+          }
+          Group #HaywireAbilityRError7 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.875));
+            Visible: false;
+          }
+          Group #HaywireAbilityRError8 {
+            Anchor: (Width: 66, Height: 66);
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(1.000));
             Visible: false;
           }
         }

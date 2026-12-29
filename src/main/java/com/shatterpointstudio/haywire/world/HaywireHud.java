@@ -231,20 +231,20 @@ public final class HaywireHud extends CustomUIHud {
     // exact vanilla ready texture when ready/charged,
     // not-ready texture on cooldown
     // or no charge. Plain String Text only (crash fix).
-    // qGauge: 0..1 charge sweep. *Error: red flash on.
-    void showAbilities(String qState, boolean qReady, boolean qError,
+    // qGauge: 0..1 charge sweep. *Error: red pulse alpha 0..1.
+    void showAbilities(String qState, boolean qReady, float qError,
                        float qGauge, float qMeterAlpha,
                        String eState, boolean eReady, float eCooldown,
-                       boolean eError,
+                       float eError,
                        String rState, boolean rReady, float rCooldown,
-                       boolean rError) {
+                       float rError) {
         String shown = qState + "|" + qReady + "|" + qError
                 + "|" + Math.round(qGauge * 1000)
-                + "|" + Math.round(qMeterAlpha * 8)
+                + "|" + Math.round(qMeterAlpha * 8) + "|" + Math.round(qError * 8)
                 + "|" + eState + "|" + eReady
-                + "|" + Math.round(eCooldown * 200) + "|" + eError
+                + "|" + Math.round(eCooldown * 200) + "|" + Math.round(eError * 8)
                 + "|" + rState + "|" + rReady
-                + "|" + Math.round(rCooldown * 200) + "|" + rError;
+                + "|" + Math.round(rCooldown * 200) + "|" + Math.round(rError * 8);
         // Re-assert hint hiding on every tick call, before
         // the dedupe return, so a failed first attempt
         // during scramble retries until it lands.
@@ -267,7 +267,9 @@ public final class HaywireHud extends CustomUIHud {
         setField(commands, "#HaywireAbilityQIconDim.Visible", !qReady);
         setField(commands, "#HaywireAbilityQChip.Visible", qReady);
         setField(commands, "#HaywireAbilityQChipDim.Visible", !qReady);
-        setField(commands, "#HaywireAbilityQError.Visible", qError);
+        for (int i = 1; i <= 8; i++) setField(commands,
+                "#HaywireAbilityQError" + i + ".Visible",
+                i == Math.round(qError * 8));
         boolean gaugeActive = qGauge > 0.001f && qGauge < 0.999f;
         setField(commands, "#HaywireAbilityQChargeBar.Visible", gaugeActive);
         setField(commands, "#HaywireAbilityQChargeShadow.Visible", gaugeActive);
@@ -294,7 +296,9 @@ public final class HaywireHud extends CustomUIHud {
         setField(commands, "#HaywireAbilityECooldown.Value", eCooldown);
         setField(commands, "#HaywireAbilityEChip.Visible", eReady);
         setField(commands, "#HaywireAbilityEChipDim.Visible", !eReady);
-        setField(commands, "#HaywireAbilityEError.Visible", eError);
+        for (int i = 1; i <= 8; i++) setField(commands,
+                "#HaywireAbilityEError" + i + ".Visible",
+                i == Math.round(eError * 8));
         setField(commands, "#HaywireAbilityRState.Text", rState);
         setField(commands, "#HaywireAbilityRStateShadow.Text", rState);
         setField(commands, "#HaywireAbilityRReady.Visible", rReady);
@@ -304,7 +308,9 @@ public final class HaywireHud extends CustomUIHud {
         setField(commands, "#HaywireAbilityRCooldown.Value", rCooldown);
         setField(commands, "#HaywireAbilityRChip.Visible", rReady);
         setField(commands, "#HaywireAbilityRChipDim.Visible", !rReady);
-        setField(commands, "#HaywireAbilityRError.Visible", rError);
+        for (int i = 1; i <= 8; i++) setField(commands,
+                "#HaywireAbilityRError" + i + ".Visible",
+                i == Math.round(rError * 8));
         update(false, commands);
     }
 

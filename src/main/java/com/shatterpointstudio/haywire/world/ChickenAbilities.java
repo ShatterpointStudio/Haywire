@@ -95,7 +95,7 @@ public final class ChickenAbilities {
         // simulating vanilla's client tween server-side
         // at 40Hz read slow and choppy with an end
         // stutter, so Q is one short gauge sweep and the
-        // error flash is a single on/off overlay.
+        // error flash is a smooth red pulse.
         float qGauge;        // 0 empty .. 1 charged
         float qGaugeFrom;
         float qGaugeTo;
@@ -107,7 +107,7 @@ public final class ChickenAbilities {
         // the gold off early (2026-12-28).
         float qFadeAlpha;
         long qFadeLastMs;
-        final long[] errUntilMs = new long[3];
+        final long[] errStartMs = new long[3];
         boolean wasAnimating;
     }
 
@@ -551,7 +551,7 @@ public final class ChickenAbilities {
     // or crossfade: server-side tween simulation felt
     // slow/choppy vs vanilla's client animation.
     private static final long Q_GAUGE_MS = 400;
-    private static final long ERROR_FLASH_MS = 350;
+    private static final long ERROR_FLASH_MS = 850;
 
     private void setQEnergy(State state, float target, long now) {
         // Starting a deplete: capture the gold alpha
@@ -606,13 +606,29 @@ public final class ChickenAbilities {
     private static boolean animating(State state, long now) {
         return state.qGauge != state.qGaugeTo
                 || state.qFadeAlpha > 0.0f
-                || now < state.errUntilMs[0]
-                || now < state.errUntilMs[1]
-                || now < state.errUntilMs[2];
+                || errorAlpha(state, now, 0) > 0.0f
+                || errorAlpha(state, now, 1) > 0.0f
+                || errorAlpha(state, now, 2) > 0.0f;
+    }
+
+    // Red error pulse restored (2026-12-28): vanilla
+    // alpha starts 1.0, pulses toward 0.4 and back
+    // (lerp 10/s, flips >0.9/<0.5, ~0.85s total, from
+    // the client binary). Simplified smooth version:
+    // cosine pulse 1.0<->0.4 over 850ms, last 150ms
+    // fades to zero so it never pops off.
+    private static float errorAlpha(State state, long now, int slot) {
+        long t = now - state.errStartMs[slot];
+        if (state.errStartMs[slot] == 0 || t < 0 || t >= ERROR_FLASH_MS) return 0.0f;
+        float alpha = 0.7f + 0.3f * (float) Math.cos(
+                2.0 * Math.PI * t / 340.0);
+        long fadeStart = ERROR_FLASH_MS - 150;
+        if (t > fadeStart) alpha *= 1.0f - (t - fadeStart) / 150.0f;
+        return alpha;
     }
 
     private void flashError(String playerId, State state, long now, int slot) {
-        state.errUntilMs[slot - 1] = now + ERROR_FLASH_MS;
+        state.errStartMs[slot - 1] = now;
         updateHud(playerId, now, true);
     }
 
@@ -644,10 +660,10 @@ public final class ChickenAbilities {
                 config().eggCooldownSeconds);
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(
-                qState, qReady, now < state.errUntilMs[0], state.qGauge,
+                qState, qReady, errorAlpha(state, now, 0), state.qGauge,
                 meterAlpha(state),
-                eState, burst == 0, eCooldown, now < state.errUntilMs[1],
-                rState, egg == 0, rCooldown, now < state.errUntilMs[2]));
+                eState, burst == 0, eCooldown, errorAlpha(state, now, 1),
+                rState, egg == 0, rCooldown, errorAlpha(state, now, 2)));
     }
 
     // Match end / shutdown: strip burst, hide HUDs, forget.

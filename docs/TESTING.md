@@ -3,7 +3,17 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q fade-out + no Q number (2026-12-28)
+## Latest retest — red error pulse restored (2026-12-28)
+
+The red flash is back as a smooth pulsing fade
+(vanilla alpha 1.0<->0.4, ~850ms, fading out at
+the end instead of popping off) in 8 alpha steps.
+Pull, mvn package, replace jar, restart, boot,
+join lobby FIRST. Chicken run: press Q uncharged
+and E/R on cooldown — that slot should pulse red
+and fade away smoothly, no disconnect.
+
+## Previous retest — Q fade-out + no Q number (2026-12-28)
 
 The colored (gold) background now fades away at
 vanilla's disc crossfade rate (5/s, from the client
