@@ -88,10 +88,20 @@ Group #HaywireAbilitiesGroup {
             Visible: false;
           }
 
-          // Predefined pulse sizes every 4 units (crash
+          // Predefined pulse sizes every 2 units (crash
           // fix: no dynamic Anchor updates from server).
+          Group #HaywireAbilityQReadyPulse130 {
+            Anchor: (Width: 130, Height: 130, Left: -1, Top: -1);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse132 {
             Anchor: (Width: 132, Height: 132, Left: -2, Top: -2);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse134 {
+            Anchor: (Width: 134, Height: 134, Left: -3, Top: -3);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
@@ -100,8 +110,18 @@ Group #HaywireAbilitiesGroup {
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
+          Group #HaywireAbilityQReadyPulse138 {
+            Anchor: (Width: 138, Height: 138, Left: -5, Top: -5);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse140 {
             Anchor: (Width: 140, Height: 140, Left: -6, Top: -6);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse142 {
+            Anchor: (Width: 142, Height: 142, Left: -7, Top: -7);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
@@ -110,8 +130,18 @@ Group #HaywireAbilitiesGroup {
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
+          Group #HaywireAbilityQReadyPulse146 {
+            Anchor: (Width: 146, Height: 146, Left: -9, Top: -9);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse148 {
             Anchor: (Width: 148, Height: 148, Left: -10, Top: -10);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse150 {
+            Anchor: (Width: 150, Height: 150, Left: -11, Top: -11);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
@@ -120,8 +150,18 @@ Group #HaywireAbilitiesGroup {
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
+          Group #HaywireAbilityQReadyPulse154 {
+            Anchor: (Width: 154, Height: 154, Left: -13, Top: -13);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse156 {
             Anchor: (Width: 156, Height: 156, Left: -14, Top: -14);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse158 {
+            Anchor: (Width: 158, Height: 158, Left: -15, Top: -15);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
@@ -130,8 +170,18 @@ Group #HaywireAbilitiesGroup {
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
+          Group #HaywireAbilityQReadyPulse162 {
+            Anchor: (Width: 162, Height: 162, Left: -17, Top: -17);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse164 {
             Anchor: (Width: 164, Height: 164, Left: -18, Top: -18);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse166 {
+            Anchor: (Width: 166, Height: 166, Left: -19, Top: -19);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
@@ -140,8 +190,18 @@ Group #HaywireAbilitiesGroup {
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
+          Group #HaywireAbilityQReadyPulse170 {
+            Anchor: (Width: 170, Height: 170, Left: -21, Top: -21);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse172 {
             Anchor: (Width: 172, Height: 172, Left: -22, Top: -22);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse174 {
+            Anchor: (Width: 174, Height: 174, Left: -23, Top: -23);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
@@ -150,13 +210,28 @@ Group #HaywireAbilitiesGroup {
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
+          Group #HaywireAbilityQReadyPulse178 {
+            Anchor: (Width: 178, Height: 178, Left: -25, Top: -25);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse180 {
             Anchor: (Width: 180, Height: 180, Left: -26, Top: -26);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
+          Group #HaywireAbilityQReadyPulse182 {
+            Anchor: (Width: 182, Height: 182, Left: -27, Top: -27);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse184 {
             Anchor: (Width: 184, Height: 184, Left: -28, Top: -28);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse186 {
+            Anchor: (Width: 186, Height: 186, Left: -29, Top: -29);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }
@@ -203,100 +278,250 @@ Group #HaywireAbilitiesGroup {
               Visible: false;
             }
 
-            Group #HaywireAbilityQChargeMeter5 {
+            Group #HaywireAbilityQChargeMeter2 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.05));
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.02));
+            }
+            Group #HaywireAbilityQChargeMeter4 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.04));
+            }
+            Group #HaywireAbilityQChargeMeter6 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.06));
+            }
+            Group #HaywireAbilityQChargeMeter8 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.08));
             }
             Group #HaywireAbilityQChargeMeter10 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.10));
             }
-            Group #HaywireAbilityQChargeMeter15 {
+            Group #HaywireAbilityQChargeMeter12 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.15));
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.12));
+            }
+            Group #HaywireAbilityQChargeMeter14 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.14));
+            }
+            Group #HaywireAbilityQChargeMeter16 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.16));
+            }
+            Group #HaywireAbilityQChargeMeter18 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.18));
             }
             Group #HaywireAbilityQChargeMeter20 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.20));
             }
-            Group #HaywireAbilityQChargeMeter25 {
+            Group #HaywireAbilityQChargeMeter22 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.25));
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.22));
+            }
+            Group #HaywireAbilityQChargeMeter24 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.24));
+            }
+            Group #HaywireAbilityQChargeMeter26 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.26));
+            }
+            Group #HaywireAbilityQChargeMeter28 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.28));
             }
             Group #HaywireAbilityQChargeMeter30 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.30));
             }
-            Group #HaywireAbilityQChargeMeter35 {
+            Group #HaywireAbilityQChargeMeter32 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.35));
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.32));
+            }
+            Group #HaywireAbilityQChargeMeter34 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.34));
+            }
+            Group #HaywireAbilityQChargeMeter36 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.36));
+            }
+            Group #HaywireAbilityQChargeMeter38 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.38));
             }
             Group #HaywireAbilityQChargeMeter40 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.40));
             }
-            Group #HaywireAbilityQChargeMeter45 {
+            Group #HaywireAbilityQChargeMeter42 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.45));
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.42));
+            }
+            Group #HaywireAbilityQChargeMeter44 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.44));
+            }
+            Group #HaywireAbilityQChargeMeter46 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.46));
+            }
+            Group #HaywireAbilityQChargeMeter48 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.48));
             }
             Group #HaywireAbilityQChargeMeter50 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.50));
             }
-            Group #HaywireAbilityQChargeMeter55 {
+            Group #HaywireAbilityQChargeMeter52 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.55));
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.52));
+            }
+            Group #HaywireAbilityQChargeMeter54 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.54));
+            }
+            Group #HaywireAbilityQChargeMeter56 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.56));
+            }
+            Group #HaywireAbilityQChargeMeter58 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.58));
             }
             Group #HaywireAbilityQChargeMeter60 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.60));
             }
-            Group #HaywireAbilityQChargeMeter65 {
+            Group #HaywireAbilityQChargeMeter62 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.65));
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.62));
+            }
+            Group #HaywireAbilityQChargeMeter64 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.64));
+            }
+            Group #HaywireAbilityQChargeMeter66 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.66));
+            }
+            Group #HaywireAbilityQChargeMeter68 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.68));
             }
             Group #HaywireAbilityQChargeMeter70 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.70));
             }
-            Group #HaywireAbilityQChargeMeter75 {
+            Group #HaywireAbilityQChargeMeter72 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.75));
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.72));
+            }
+            Group #HaywireAbilityQChargeMeter74 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.74));
+            }
+            Group #HaywireAbilityQChargeMeter76 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.76));
+            }
+            Group #HaywireAbilityQChargeMeter78 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.78));
             }
             Group #HaywireAbilityQChargeMeter80 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.80));
             }
-            Group #HaywireAbilityQChargeMeter85 {
+            Group #HaywireAbilityQChargeMeter82 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.85));
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.82));
+            }
+            Group #HaywireAbilityQChargeMeter84 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.84));
+            }
+            Group #HaywireAbilityQChargeMeter86 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.86));
+            }
+            Group #HaywireAbilityQChargeMeter88 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.88));
             }
             Group #HaywireAbilityQChargeMeter90 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
               Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.90));
             }
-            Group #HaywireAbilityQChargeMeter95 {
+            Group #HaywireAbilityQChargeMeter92 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.95));
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.92));
+            }
+            Group #HaywireAbilityQChargeMeter94 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.94));
+            }
+            Group #HaywireAbilityQChargeMeter96 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.96));
+            }
+            Group #HaywireAbilityQChargeMeter98 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.98));
             }
             Group #HaywireAbilityQChargeMeter100 {
               Anchor: (Width: 84, Height: 84);
@@ -306,8 +531,23 @@ Group #HaywireAbilitiesGroup {
           }
 
           Group {
-            Group #HaywireAbilityQError5 {
-              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.05));
+            Group #HaywireAbilityQError2 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.02));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError4 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.04));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError6 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.06));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError8 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.08));
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
@@ -316,8 +556,23 @@ Group #HaywireAbilitiesGroup {
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
-            Group #HaywireAbilityQError15 {
-              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.15));
+            Group #HaywireAbilityQError12 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.12));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError14 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.14));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError16 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.16));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError18 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.18));
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
@@ -326,8 +581,23 @@ Group #HaywireAbilitiesGroup {
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
-            Group #HaywireAbilityQError25 {
-              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.25));
+            Group #HaywireAbilityQError22 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.22));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError24 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.24));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError26 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.26));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError28 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.28));
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
@@ -336,8 +606,23 @@ Group #HaywireAbilitiesGroup {
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
-            Group #HaywireAbilityQError35 {
-              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.35));
+            Group #HaywireAbilityQError32 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.32));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError34 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.34));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError36 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.36));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError38 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.38));
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
@@ -346,8 +631,23 @@ Group #HaywireAbilitiesGroup {
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
-            Group #HaywireAbilityQError45 {
-              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.45));
+            Group #HaywireAbilityQError42 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.42));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError44 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.44));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError46 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.46));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError48 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.48));
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
@@ -356,8 +656,23 @@ Group #HaywireAbilitiesGroup {
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
-            Group #HaywireAbilityQError55 {
-              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.55));
+            Group #HaywireAbilityQError52 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.52));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError54 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.54));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError56 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.56));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError58 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.58));
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
@@ -366,8 +681,23 @@ Group #HaywireAbilitiesGroup {
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
-            Group #HaywireAbilityQError65 {
-              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.65));
+            Group #HaywireAbilityQError62 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.62));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError64 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.64));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError66 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.66));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError68 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.68));
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
@@ -376,8 +706,23 @@ Group #HaywireAbilitiesGroup {
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
-            Group #HaywireAbilityQError75 {
-              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.75));
+            Group #HaywireAbilityQError72 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.72));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError74 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.74));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError76 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.76));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError78 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.78));
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
@@ -386,8 +731,23 @@ Group #HaywireAbilitiesGroup {
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
-            Group #HaywireAbilityQError85 {
-              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.85));
+            Group #HaywireAbilityQError82 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.82));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError84 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.84));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError86 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.86));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError88 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.88));
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
@@ -396,8 +756,23 @@ Group #HaywireAbilitiesGroup {
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
-            Group #HaywireAbilityQError95 {
-              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.95));
+            Group #HaywireAbilityQError92 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.92));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError94 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.94));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError96 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.96));
+              Anchor: (Width: 128, Height: 128);
+              Visible: false;
+            }
+            Group #HaywireAbilityQError98 {
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.98));
               Anchor: (Width: 128, Height: 128);
               Visible: false;
             }
@@ -523,8 +898,23 @@ Group #HaywireAbilitiesGroup {
         }
 
         Group {
-          Group #HaywireAbilityEError5 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.05));
+          Group #HaywireAbilityEError2 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.02));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError4 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.04));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError6 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.06));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError8 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.08));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -533,8 +923,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityEError15 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.15));
+          Group #HaywireAbilityEError12 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.12));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError14 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.14));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError16 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.16));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError18 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.18));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -543,8 +948,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityEError25 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.25));
+          Group #HaywireAbilityEError22 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.22));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError24 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.24));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError26 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.26));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError28 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.28));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -553,8 +973,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityEError35 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.35));
+          Group #HaywireAbilityEError32 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.32));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError34 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.34));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError36 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.36));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError38 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.38));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -563,8 +998,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityEError45 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.45));
+          Group #HaywireAbilityEError42 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.42));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError44 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.44));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError46 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.46));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError48 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.48));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -573,8 +1023,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityEError55 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.55));
+          Group #HaywireAbilityEError52 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.52));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError54 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.54));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError56 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.56));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError58 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.58));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -583,8 +1048,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityEError65 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.65));
+          Group #HaywireAbilityEError62 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.62));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError64 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.64));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError66 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.66));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError68 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.68));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -593,8 +1073,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityEError75 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.75));
+          Group #HaywireAbilityEError72 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.72));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError74 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.74));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError76 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.76));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError78 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.78));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -603,8 +1098,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityEError85 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.85));
+          Group #HaywireAbilityEError82 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.82));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError84 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.84));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError86 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.86));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError88 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.88));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -613,8 +1123,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityEError95 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.95));
+          Group #HaywireAbilityEError92 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.92));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError94 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.94));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError96 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.96));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError98 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.98));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -725,8 +1250,23 @@ Group #HaywireAbilitiesGroup {
         }
 
         Group {
-          Group #HaywireAbilityRError5 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.05));
+          Group #HaywireAbilityRError2 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.02));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError4 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.04));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError6 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.06));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError8 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.08));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -735,8 +1275,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityRError15 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.15));
+          Group #HaywireAbilityRError12 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.12));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError14 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.14));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError16 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.16));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError18 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.18));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -745,8 +1300,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityRError25 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.25));
+          Group #HaywireAbilityRError22 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.22));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError24 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.24));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError26 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.26));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError28 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.28));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -755,8 +1325,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityRError35 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.35));
+          Group #HaywireAbilityRError32 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.32));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError34 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.34));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError36 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.36));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError38 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.38));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -765,8 +1350,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityRError45 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.45));
+          Group #HaywireAbilityRError42 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.42));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError44 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.44));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError46 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.46));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError48 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.48));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -775,8 +1375,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityRError55 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.55));
+          Group #HaywireAbilityRError52 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.52));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError54 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.54));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError56 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.56));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError58 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.58));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -785,8 +1400,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityRError65 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.65));
+          Group #HaywireAbilityRError62 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.62));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError64 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.64));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError66 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.66));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError68 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.68));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -795,8 +1425,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityRError75 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.75));
+          Group #HaywireAbilityRError72 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.72));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError74 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.74));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError76 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.76));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError78 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.78));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -805,8 +1450,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityRError85 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.85));
+          Group #HaywireAbilityRError82 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.82));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError84 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.84));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError86 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.86));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError88 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.88));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -815,8 +1475,23 @@ Group #HaywireAbilitiesGroup {
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
-          Group #HaywireAbilityRError95 {
-            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.95));
+          Group #HaywireAbilityRError92 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.92));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError94 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.94));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError96 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.96));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError98 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.98));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }

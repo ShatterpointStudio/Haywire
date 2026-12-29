@@ -3,7 +3,23 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q deplete animation on use (2026-12-28)
+## Latest retest — finer animation steps (2026-12-28)
+
+Native .ui files carry no tween durations (client
+code drives them; only @ErrorSoundIntervalS 0.5 is
+in the files), and server CustomUI has no client
+tween field, so ours replicates at the 25ms tick.
+Now finer: error/meter alpha in 2% steps (50
+layers, was 5%), Q pulse in 2-unit sizes (was 4),
+dedupe at 1% steps. Pull, mvn package, replace
+jar, restart, boot, join lobby FIRST. Chicken run:
+complete a task (charge), press Q (deplete), press
+Q uncharged (error flash) — all should feel closer
+to vanilla, no disconnect. If timing still feels
+off, a short screen recording of vanilla vs ours
+would let us measure durations frame by frame.
+
+## Previous retest — Q deplete animation on use (2026-12-28)
 
 Vanilla plays a deplete animation when Q is used
 and the charge runs out; ours just flipped state.
