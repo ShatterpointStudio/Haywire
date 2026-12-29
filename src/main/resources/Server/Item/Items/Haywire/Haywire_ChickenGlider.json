@@ -1,1 +1,10 @@
-{"$Comment":"Chicken flutter glider (Alayna 2026-12-29): exact scrap-glider mechanics, not a server simulation. Parents vanilla Glider_Scrap so the client gliding movement state uses its exact Glider config (Speed/DiveSpeed/terminal velocities/multipliers/energy) untouched. Scale shrinks the held model to near-invisible so the chicken flutters on her own wings; the item is equipped only while flutter is engaged and removed on release/land. Never given in setup, Technical quality.","DropOnDeath":false,"Icon":"Icons/ItemsGenerated/Editor_Empty.png","MaxStack":1,"Parent":"Glider_Scrap","Quality":"Technical","Scale":0.01,"TranslationProperties":{"Name":"server.items.Haywire_ChickenGlider.name"}}
+{
+  "$Comment": "UNUSED since 2026-12-29: Alayna rejected the invisible held glider item outright, so flutter equips/gives NOTHING and only sends the vanilla ToggleGlider interaction (server-correction fallback if the client does not engage). This file is kept only because Haywire snapshot pushes cannot delete files from GitHub; it is safe to delete this file (and its server.lang name line) in the GitHub UI. It has no Parent and no Glider config, and is never given to anyone.",
+  "TranslationProperties": {
+    "Name": "server.items.Haywire_ChickenGlider.name"
+  },
+  "Icon": "Icons/ItemsGenerated/Editor_Empty.png",
+  "DropOnDeath": false,
+  "MaxStack": 1,
+  "Quality": "Technical"
+}

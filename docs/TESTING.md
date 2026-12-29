@@ -3,7 +3,42 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — exact scrap-glider flutter (2026-12-29)
+## Latest retest — NO invisible item: no-item ToggleGlider (2026-12-29)
+
+Alayna rejected the invisible held glider item
+outright (inflexible). Removed completely: flutter
+equips/gives NOTHING, hotbar untouched. Alternative
+being tested: vanilla gliding is a client movement
+state toggled by the ToggleGlider interaction, so
+holding Space 0.1s while falling now sends only that
+toggle, with nothing in hand. Honest limit checked
+in the 0.8.3 JAR: glider physics normally come from
+the held item's Glider config — no glider fields
+exist on the model, entity effect or
+MovementSettings, and SetMovementStates only carries
+flying. So the client may refuse to engage, or
+engage with zero/default physics. If client gliding
+is still false 500ms after the toggle, the
+scrap-tuned server-correction flutter automatically
+carries that hold (never left falling) and console
+logs "no-item ToggleGlider did not engage". Pull,
+mvn package, replace jar, restart, boot FIRST,
+join lobby FIRST, chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Risks first: (1) From a height hold Space — watch
+console: "no-item glider engaged, client
+gliding=true" plus scrap-like distance/dive/climb
+means client glide works item-free; "did not engage"
+means the fallback flutter is what you feel (send
+that line either way). (2) Hotbar/slot never changes,
+no item appears. (3) Release/land stops cleanly,
+double jump then hold flows in, flap sound plays.
+
+## Previous retest — exact scrap-glider flutter, SUPERSEDED no invisible item (2026-12-29)
 
 Alayna: glide still not behaving like the regular
 scrap glider; examine how it works and copy the
