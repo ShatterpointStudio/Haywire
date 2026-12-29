@@ -364,6 +364,24 @@ public final class MatchRegistry {
         return contextForPlayer(playerId) != null;
     }
 
+    // Nobody takes damage in Haywire: match roster, plus
+    // anyone still locked by a match on the end-screen /
+    // return-to-lobby trip (same lock as block edits).
+    public boolean isDamageProtected(String playerId) {
+        return playerId != null
+                && (isInMatch(playerId) || isBlockEditLocked(playerId));
+    }
+
+    // A match player respawned (death slipped through):
+    // their own bridge restores role spawn/morph/camera.
+    // Non-match respawns are none of Haywire's business.
+    public void onMatchRespawn(String playerId) {
+        MatchContext context = contextForPlayer(playerId);
+        if (context != null) {
+            context.bridge().onRespawnRestore(playerId);
+        }
+    }
+
     // Is this player an operator for building purposes?
     // Permission checks can throw for a half-loaded player;
     // a failure means "not an operator" (adventure rules),

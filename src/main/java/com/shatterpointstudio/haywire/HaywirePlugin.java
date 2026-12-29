@@ -479,6 +479,15 @@ public class HaywirePlugin extends JavaPlugin {
         // offset diagnostic + far-edit guard from 2026-12-11.
         getEntityStoreRegistry().registerSystem(
                 new BlockDamageGuardSystem(matchRegistry, log));
+        // No death in Haywire (Alayna, 2026-12-28): all
+        // damage to match players is cancelled, and if a
+        // death ever slips through, the respawn restores
+        // role spawn/morph/camera instead of leaving a
+        // default human body in the farm.
+        getEntityStoreRegistry().registerSystem(
+                new com.shatterpointstudio.haywire.world.MatchDamageGuardSystem(matchRegistry, log));
+        getEntityStoreRegistry().registerSystem(
+                new com.shatterpointstudio.haywire.world.MatchRespawnSystem(matchRegistry, log));
         getEntityStoreRegistry().registerSystem(
                 new BreakBlockDiagnosticSystem(matchRegistry, log));
         getEntityStoreRegistry().registerSystem(

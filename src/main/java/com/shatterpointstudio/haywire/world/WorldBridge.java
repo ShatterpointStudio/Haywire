@@ -1291,6 +1291,14 @@ public final class WorldBridge implements MatchListener {
             }
             sendChat(ref, "Haywire: welcome back — rejoining your match.");
             applyMatchAdventure(playerId, "reconnect");
+            // Invulnerability is lost in the transfer back
+            // into the copy (see ensureMatchInvulnerable):
+            // re-assert once the transfer has landed.
+            long invulnGen = session.generation();
+            java.util.concurrent.CompletableFuture.delayedExecutor(
+                    1000, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                if (sessionLive(invulnGen)) ensureMatchInvulnerable(playerId);
+            });
             if (playerWorld == null || !playerWorld.getName().equals(copy.getName())) {
                 teleportPlayer(playerId, isFarmer);
             }
@@ -4308,8 +4316,12 @@ public final class WorldBridge implements MatchListener {
         java.util.concurrent.CompletableFuture.delayedExecutor(
                 500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
             if (sessionLive(scrambleGen)) {
+                ensureMatchInvulnerable(scrambleFarmerId);
                 for (String animalId : morphIds) {
-                    if (game.getAnimalIds().contains(animalId)) morphAnimal(animalId);
+                    if (game.getAnimalIds().contains(animalId)) {
+                        ensureMatchInvulnerable(animalId);
+                        morphAnimal(animalId);
+                    }
                 }
             }
         });
@@ -4326,6 +4338,12 @@ public final class WorldBridge implements MatchListener {
                 // Farmer unchanged: vaulting explicitly ON, so a
                 // player who was an animal last match can never
                 // carry the disabled feature into the farmer role.
+                ensureMatchInvulnerable(scrambleFarmerId);
+                for (String animalId : morphIds) {
+                    if (game.getAnimalIds().contains(animalId)) {
+                        ensureMatchInvulnerable(animalId);
+                    }
+                }
                 applyVaulting(scrambleFarmerId, true, "farmer");
                 setFarmerClicks(scrambleFarmerId);
                 for (String animalId : morphIds) setAnimalClicks(animalId);
@@ -4904,6 +4922,98 @@ public final class WorldBridge implements MatchListener {
                 if (current != null) {
                     disableMap(current);
                 }
+            }
+        });
+    }
+
+    // Match invulnerability does not survive the world
+    // transfer into the farm copy: applyMatchAdventure
+    // runs in the lobby before teleport, the gamemode
+    // carries over (Adventure verified live), but the
+    // Invulnerable component does not — Alayna took fall
+    // damage in a match on 2026-12-28. Re-assert it on
+    // arrival (PlayerReady, morph/camera settle steps,
+    // reconnect settle). Idempotent, silent, no gamemode
+    // switch (that would reset fly/camera-adjacent state).
+    void ensureMatchInvulnerable(String playerId) {
+        if (playerId == null || game.isDummy(playerId)
+                || playerId.startsWith("dummy-")) {
+            return;
+        }
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) return;
+        Universe universe = Universe.get();
+        World world = universe == null ? null
+                : universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) return;
+        safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid() || ref.getStore() == null) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                if (store.getComponent(ref,
+                        Invulnerable.getComponentType()) == null) {
+                    store.putComponent(ref,
+                            Invulnerable.getComponentType(),
+                            Invulnerable.INSTANCE);
+                    log.accept("Haywire: match invulnerability re-asserted for "
+                            + playerRef.getUsername()
+                            + " (lost in world transfer).");
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not re-assert invulnerability for "
+                        + playerRef.getUsername() + ": " + error);
+            }
+        });
+    }
+
+    // Respawn safety net (MatchRespawnSystem): a death
+    // slipped through despite the damage guard, and the
+    // engine respawn cleared entity effects — morph gone,
+    // default human body at the world spawn. Put the
+    // player back together: role spawn inside the copy,
+    // invulnerability, re-morph + camera lock for animals
+    // (escaped animals go back to ghost spectate instead),
+    // farmer speed/clicks for the farmer. Delayed settle
+    // like reconnect, generation-guarded, bounded retries
+    // only via the two fixed steps.
+    void onRespawnRestore(String playerId) {
+        GameState state = game.getState();
+        boolean isFarmer = playerId.equals(game.getFarmerId());
+        if (!isFarmer && !game.getAnimalIds().contains(playerId)) return;
+        if (state != GameState.SCRAMBLE && state != GameState.PLAYING) return;
+        MatchSession session = game.getSession();
+        long gen = session == null ? -1 : session.generation();
+        log.accept("Haywire: " + playerId + " respawned mid-match — "
+                + "restoring role spawn/morph/camera (death should "
+                + "be impossible; damage guard + invulnerability).");
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+            if (!sessionLive(gen)) return;
+            ensureMatchInvulnerable(playerId);
+            if (config.isTemplateFarmSpawnSet(isFarmer)) {
+                teleportPlayerTo(playerId,
+                        config.templateFarmSpawnPosition(isFarmer));
+            }
+            if (isFarmer) {
+                applyFarmerSpeed(playerId);
+                applyVaulting(playerId, true, "farmer");
+                setFarmerClicks(playerId);
+            } else if (game.getPenManager().isEscaped(playerId)) {
+                enterFreecamSpectate(playerId, false);
+            } else {
+                morphAnimal(playerId);
+                java.util.concurrent.CompletableFuture.delayedExecutor(
+                        500, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                    if (!sessionLive(gen)) return;
+                    PlayerRef current = playerRefOf(playerId);
+                    if (current != null) forceThirdPersonCamera(current, playerId);
+                    applyAnimalVaulting(playerId);
+                    setAnimalClicks(playerId);
+                    ensureMatchInvulnerable(playerId);
+                });
             }
         });
     }
@@ -7068,6 +7178,19 @@ public final class WorldBridge implements MatchListener {
     }
 
     public void onLobbyEntryCheck(PlayerRef playerRef) {
+        // PlayerReady also fires on transfer INTO the farm
+        // copy: a match roster player arriving there needs
+        // invulnerability re-asserted (lost in transfer).
+        if (playerRef != null) {
+            String pid = playerRef.getUuid().toString();
+            GameState st = game.getState();
+            if ((pid.equals(game.getFarmerId())
+                    || game.getAnimalIds().contains(pid))
+                    && (st == GameState.SCRAMBLE || st == GameState.PLAYING
+                            || st == GameState.END_SCREEN)) {
+                ensureMatchInvulnerable(pid);
+            }
+        }
         // Reconnect (or transfer back) into the lobby while the
         // big lobby number should be showing for this queued
         // player: their client may have lost the HUD, so add it

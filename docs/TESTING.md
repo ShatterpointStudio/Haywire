@@ -3,7 +3,44 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — double jump push, spike message gone (2026-12-28)
+## Latest retest — hold Space flutter, no fall damage (2026-12-28)
+
+Holding Space after a double jump flung the chicken at
+the ground and dealt damage. Two causes: flutter Set
+the full velocity every poll tick, and repeated Set
+instructions stack as downward split-velocity layers;
+and match invulnerability was lost in the world
+transfer into the farm copy (Adventure carried over,
+the Invulnerable component did not). Now flutter only
+corrects when falling faster than FlutterFallSpeed, at
+most every 100ms, with an upward-only Add delta for
+exactly the excess fall plus a clamped glide nudge —
+at the apex nothing fires, gravity reaches the cap,
+then gentle corrections hold it. Invulnerability is
+re-asserted on arrival in the copy (transfer ready
+event, morph/camera settle, reconnect settle). Pull,
+mvn package, replace jar, restart, boot FIRST, join
+lobby FIRST, chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Jump, double-press Space and KEEP HOLDING through the
+top: flutter/glide down slowly, no slam, no damage.
+Also hold Space from a plain jump and from a ledge
+walk-off; fall from height without Space: no damage
+either. Console may log invulnerability re-asserted
+once after transfer. Death is now impossible in a
+match: all damage to match players is cancelled by a
+guard system (fall/fire/drowning/hits), behind the
+re-asserted invulnerability. If a death ever slips
+through, respawn restores role spawn, morph and camera
+instead of a default human body — watch for the
+"respawned mid-match" console line, which should never
+appear.
+
+## Previous retest — double jump push, spike message gone (2026-12-28)
 
 Double jump threw the chicken downwards: a bare server
 velocity set at 8.5, then flutter took over 250ms later.

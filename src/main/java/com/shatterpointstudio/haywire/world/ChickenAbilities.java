@@ -107,6 +107,7 @@ public final class ChickenAbilities {
         boolean jumpHeld;
         long bufferedJumpAtMs;
         long doubleJumpAtMs;
+        long lastFlutterAtMs;
         long lastGroundPressAtMs;
         long lastHudMs;
         // Simplified ability animation (2026-12-28):
@@ -1114,23 +1115,35 @@ public final class ChickenAbilities {
                                 rotation.pitch(), yaw, rotation.roll()));
                     }
                 }
-                // Flutter/glide PASSIVE (Alayna): hold space
-                // while falling — cap the fall, push along look.
-                // Flutter needs Space still held (input
-                // action, falling back to the movement
-                // state) and must not fight the double
-                // jump's rise: skip the first 250ms after
-                // it while the same press is still held.
+                // Flutter/glide PASSIVE (Alayna): hold Space
+                // while falling — cap the fall, glide along
+                // look. Holding Space through a double jump
+                // must flow straight into flutter at the top.
+                //
+                // NEVER Set the full velocity here, and never
+                // every poll tick: live 2026-12-28, holding
+                // Space after a double jump flung the chicken
+                // at the ground hard enough to take damage.
+                // Repeated Set instructions at poll rate stack
+                // as split-velocity layers, so each tick's
+                // -FlutterFallSpeed added another downward
+                // layer instead of replacing the last.
+                //
+                // Instead: only correct when actually falling
+                // FASTER than the cap, at most every 100ms,
+                // with an Add delta that is upward-only on Y
+                // (exactly the excess fall speed) plus a
+                // clamped nudge toward the glide target. At
+                // the apex nothing fires — gravity brings the
+                // fall to the cap, then gentle corrections
+                // hold it there.
                 boolean holdingJump = state.jumpHeld || statesNow.jumping;
-                boolean justDoubleJumped = state.doubleJumpUsed
-                        && tickNow - state.doubleJumpAtMs < 700;
                 Velocity velocityNow = store.getComponent(ref,
                         Velocity.getComponentType());
-                double clientVy = velocityNow == null
-                        || velocityNow.getClientVelocity() == null ? 0
-                        : velocityNow.getClientVelocity().y();
-                if (holdingJump && statesNow.falling && !justDoubleJumped
-                        && clientVy <= 0.5
+                org.joml.Vector3d clientVel = velocityNow == null
+                        ? null : velocityNow.getClientVelocity();
+                if (holdingJump && statesNow.falling && clientVel != null
+                        && tickNow - state.lastFlutterAtMs >= 100
                         && tickNow - state.airborneSinceMs >= delayMs) {
                     HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
                     double glideX = 0;
@@ -1143,7 +1156,13 @@ public final class ChickenAbilities {
                             glideZ = look.z() / horizontal * config().glideSpeed;
                         }
                     }
-                    setVelocity(store, ref, glideX, -config().flutterFallSpeed, glideZ);
+                    double[] delta = flutterDelta(clientVel.x(), clientVel.y(),
+                            clientVel.z(), glideX, glideZ,
+                            config().flutterFallSpeed);
+                    if (delta != null) {
+                        state.lastFlutterAtMs = tickNow;
+                        addVelocityDelta(store, ref, delta[0], delta[1], delta[2]);
+                    }
                 }
             } catch (RuntimeException error) {
                 if (velocityLogged < 3) {
@@ -1170,6 +1189,40 @@ public final class ChickenAbilities {
             log.accept("Haywire chicken: velocity instruction sent ("
                     + vx + ", " + y + ", " + vz + ")");
         }
+    }
+
+    // Pure flutter correction (harness-tested): null when
+    // the fall is at or under the cap (nothing to do —
+    // this is what keeps the apex and slow falls smooth).
+    // Otherwise an Add delta: Y is upward-only, exactly
+    // the excess fall speed, so it can never push the
+    // chicken down; X/Z nudge toward the glide target,
+    // clamped so one correction never snaps sideways.
+    public static double[] flutterDelta(double vx, double vy, double vz,
+                                        double glideX, double glideZ,
+                                        double fallCap) {
+        if (vy >= -fallCap) return null;
+        double dy = -fallCap - vy;
+        double dx = glideX - vx;
+        double dz = glideZ - vz;
+        double horizontal = Math.hypot(dx, dz);
+        double maxNudge = 3.0;
+        if (horizontal > maxNudge) {
+            dx = dx / horizontal * maxNudge;
+            dz = dz / horizontal * maxNudge;
+        }
+        return new double[] {dx, dy, dz};
+    }
+
+    // Add a velocity delta (split-velocity layer) instead
+    // of Setting the whole velocity. Flutter corrections
+    // use this so they can only ever cancel excess fall.
+    private void addVelocityDelta(Store<EntityStore> store, Ref<EntityStore> ref,
+                                  double x, double y, double z) {
+        Velocity velocity = store.getComponent(ref, Velocity.getComponentType());
+        if (velocity == null) return;
+        velocity.addInstruction(new org.joml.Vector3d(x, y, z),
+                new VelocityConfig(), ChangeVelocityType.Add);
     }
 
     // Fraction of cooldown still remaining, 1 just used
