@@ -33,25 +33,29 @@
 // (EffectWidth 58, EffectHeight 1), uploaded by
 // Alayna 2026-12-28.
 // E/R symbols (>> O) placeholders until icon PNGs land.
-// 2026-12-28 evening pixel measurement (2558x1436,
-// axe held, ours over native): at genuine geometry
-// ours sat 15px left and 15px up, same size (E slot
-// 87px ours vs 85px native = 66 units x ~1.32 UI
-// scale both). Cause: native AbilitiesHud root is
-// inside the client Hud parent, whose container is
-// inset ~12 units from screen edges; server CustomUI
-// root is full-screen with no inset. Copying Right
-// 50/Bottom 40 verbatim therefore lands up-left.
-// Fix: genuine sizes, root Right 50-12=38,
-// Bottom 40-12=28. The 1.08 scale (78346cea) was
-// wrong and is reverted. Native chips measure
-// ~41x39px = 32x30 units (squarer than 32x24),
-// letter larger: FontSize 17. Native
+// 2026-12-28 evening pixel measurement, corrected
+// from the three 2559x1439 screenshots (both,
+// ours-only, vanilla-only), centres ours-minus-native:
+// E/R slots and chips +16px x, +15/+16px y (ours
+// right and DOWN); Q disc +16px x, -7px y; Q chip
+// +16px x, -11px y. Slot 66 units = ~83px, so
+// 16px = ~13 units: the Right 38/Bottom 28 build
+// (5b162692) overshot by exactly the 12 units it
+// subtracted -- genuine root Right 50/Bottom 40 is
+// correct for E/R, no parent inset. Q alone sits
+// ~23px (18 units) too high relative to E/R: native
+// SignatureAbility group has no explicit size and
+// LayoutMode Bottom, so Bottom 15 does not put the
+// 128 background top at container -36 as first
+// transcribed. Measured Q group Top -18, and its
+// chip 3 units lower again (Top 108) to match the
+// native chip row. Native chips ~40x38px = 32x30
+// units, letter FontSize 17. Native
 // SlotInputBindingBackground.png not in pack yet;
 // ../Common/InputBinding.png stands in.
 
 Group #HaywireAbilitiesGroup {
-  Anchor: (Right: 38, Bottom: 28, Width: 329, Height: 136);
+  Anchor: (Right: 50, Bottom: 40, Width: 329, Height: 136);
   Visible: false;
   Group {
     Anchor: (Left: 0, Top: 29, Width: 329, Height: 107);
@@ -59,7 +63,7 @@ Group #HaywireAbilitiesGroup {
 
     // Q — spin, charged by completing a station.
     Group {
-      Anchor: (Left: 11, Top: -36, Width: 128, Height: 128);
+      Anchor: (Left: 11, Top: -18, Width: 128, Height: 128);
       Group #HaywireAbilityQNotReady { Anchor: (Left: 0, Top: 0, Width: 128, Height: 128); Background: "Assets/BackgroundSignatureAbilityNotReady.png"; }
       Group #HaywireAbilityQReady { Anchor: (Left: 0, Top: 0, Width: 128, Height: 128); Background: "Assets/BackgroundSignatureAbilityReady.png"; Visible: false; }
       Group #HaywireAbilityQIconDim { Anchor: (Left: 42, Top: 38, Width: 45, Height: 52); Background: (TexturePath: "Assets/Icons/SignatureAbility.png", Color: #5a6472); }
@@ -68,8 +72,8 @@ Group #HaywireAbilitiesGroup {
         Anchor: (Left: 0, Top: 48, Width: 128, Height: 32);
         Style: (FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
       }
-      Group { Anchor: (Left: 48, Top: 105, Width: 32, Height: 30); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
-      Label { Anchor: (Left: 48, Top: 105, Width: 32, Height: 30); Text: "Q"; Style: (FontSize: 17, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
+      Group { Anchor: (Left: 48, Top: 108, Width: 32, Height: 30); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
+      Label { Anchor: (Left: 48, Top: 108, Width: 32, Height: 30); Text: "Q"; Style: (FontSize: 17, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
     }
     // E — speed burst.
     Group {

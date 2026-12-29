@@ -3,7 +3,33 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — overlay parent-inset offset (2026-12-28)
+## Latest retest — overlay root restored, Q lowered (2026-12-28)
+
+Measured centres from the both/ours-only/vanilla-only
+screenshots: E/R slots and chips sat 16px right and
+15px down from native, Q disc 16px right but 7px up,
+Q chip 11px up. So the parent-inset correction went
+the wrong way: root is back to genuine Right 50 /
+Bottom 40, and Q alone moves down 18 units inside
+the container (group Top -18, chip Top 108) — the
+native Signature group has no explicit size, so its
+Bottom 15 never meant background top -36.
+Pull, mvn package, replace jar, restart, boot check.
+Join lobby first (hints visible), pick chicken, Animal
+pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Hold battle axe in scramble, screenshot bottom-right:
+ours should sit exactly on native Q/E/R and chips,
+Q disc bottom level with E/R. No Inventory/Map hints
+over R; hints back in lobby.
+
+## Previous retest — overlay parent-inset offset (2026-12-28)
 
 Pixel measurement vs native (axe held): genuine
 sizes already matched; ours sat 15px left/up because
