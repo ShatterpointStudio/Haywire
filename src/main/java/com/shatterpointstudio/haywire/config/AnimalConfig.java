@@ -127,6 +127,9 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("SpinParticleIntervalSeconds", Codec.DOUBLE),
                         (config, value) -> config.spinParticleIntervalSeconds = value,
                         config -> config.spinParticleIntervalSeconds).add()
+                .append(new KeyedCodec<>("SpinParticleSystemId", Codec.STRING),
+                        (config, value) -> config.spinParticleSystemId = value,
+                        config -> config.spinParticleSystemId).add()
                 .append(new KeyedCodec<>("ChickenSpinVersion", Codec.INTEGER),
                         (config, value) -> config.chickenSpinVersion = value,
                         config -> config.chickenSpinVersion).add()
@@ -269,6 +272,15 @@ public class AnimalConfig {
     // How often the axe-swing particles re-spawn while
     // spinning. 0 turns the particles off.
     public double spinParticleIntervalSeconds = 0.15;
+    // Which particle system the spin shows. Empty keeps
+    // the vanilla axe whirlwind look. Set another system
+    // id to change the colour/look (validated against
+    // the particle asset map; unknown ids fall back to
+    // vanilla and log once). A true recolour of the axe
+    // particles needs a Haywire copy of the vanilla
+    // spawner, whose colour lives in its animation
+    // frame — point this at that copy once it exists.
+    public String spinParticleSystemId = "";
     // Short anti-double-tap gap only; the real gate is the
     // task-earned charge (SpinCooldownSeconds is retired).
     public double spinChargeCooldownSeconds = 1.0;
@@ -372,6 +384,10 @@ public class AnimalConfig {
         spinDurationSeconds = clamp(spinDurationSeconds, 0.2, 3.0);
         spinChargeCooldownSeconds = clamp(spinChargeCooldownSeconds, 0.0, 30.0);
         spinParticleIntervalSeconds = clamp(spinParticleIntervalSeconds, 0.0, 2.0);
+        if (spinParticleSystemId == null) {
+            spinParticleSystemId = "";
+        }
+        spinParticleSystemId = spinParticleSystemId.trim();
         if (struggleHitsToBreakFree < 1) {
             struggleHitsToBreakFree = 1;
         }

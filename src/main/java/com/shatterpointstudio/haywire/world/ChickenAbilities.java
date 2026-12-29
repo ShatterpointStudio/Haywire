@@ -522,6 +522,29 @@ public final class ChickenAbilities {
     private java.util.List<String> spinParticleIds() {
         if (spinParticleIds != null) return spinParticleIds;
         java.util.List<String> ids = new java.util.ArrayList<>();
+        // Config-chosen system (colour/look swap): use it
+        // alone when it really exists in the asset map,
+        // otherwise fall back to vanilla below.
+        String chosen = config().spinParticleSystemId;
+        if (chosen != null && !chosen.isBlank()) {
+            try {
+                if (com.hypixel.hytale.server.core.asset.type.particle
+                        .config.ParticleSystem.getAssetMap()
+                        .getAsset(chosen) != null) {
+                    ids.add(chosen);
+                    spinParticleIds = ids;
+                    log.accept("Haywire chicken: spin particles use "
+                            + "configured system " + chosen);
+                    return ids;
+                }
+                log.accept("Haywire chicken: SpinParticleSystemId '"
+                        + chosen + "' not found; using vanilla "
+                        + "axe particles");
+            } catch (RuntimeException error) {
+                log.accept("Haywire chicken: spin particle lookup "
+                        + "failed: " + error);
+            }
+        }
         try {
             // The whirlwind swing visual itself (verified in
             // the particle asset map, never spawned blind).

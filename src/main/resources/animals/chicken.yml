@@ -110,3 +110,9 @@ spin_duration_seconds: 1.8
 # Live key: SpinParticleIntervalSeconds. Default: 0.15
 # 0 turns the particles off.
 spin_particle_interval_seconds: 0.15
+# Which particle system the Q spin shows. Empty keeps the
+# vanilla axe whirlwind colour/look. Set another particle
+# system id to change colour/look; unknown ids fall back
+# to vanilla and log once. Restart to apply.
+# Live key: SpinParticleSystemId. Default: "" (vanilla)
+spin_particle_system_id: ""

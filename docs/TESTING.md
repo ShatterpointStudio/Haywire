@@ -3,7 +3,23 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin particles recipients (2026-12-28)
+## Latest retest — Q spin particle colour choice (2026-12-28)
+
+Particle colour lives inside the vanilla spawner's
+animation frame, so recolouring the axe particles
+themselves needs a Haywire copy of that spawner file
+(from Assets.zip Server/Particles) — not guessed.
+Meanwhile SpinParticleSystemId in chicken config
+chooses which particle system the spin shows: empty
+keeps vanilla Battleaxe_Signature_Whirlwind; set
+another system id for a different colour/look;
+unknown ids fall back to vanilla and log once.
+Restart to apply. Pull, mvn package, replace jar,
+restart, boot FIRST, join lobby, chicken run:
+complete a task, press Q — spin + particles as
+before with empty setting.
+
+## Previous retest — Q spin particles recipients (2026-12-28)
 
 Animation worked, particles did not. ParticleUtil
 bytecode: its List argument is the recipients who
