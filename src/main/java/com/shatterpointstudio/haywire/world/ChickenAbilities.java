@@ -91,9 +91,10 @@ public final class ChickenAbilities {
         boolean wasJumping;
         long airborneSinceMs;
         long lastHudMs;
-        long qErrorUntilMs;
-        long eErrorUntilMs;
-        long rErrorUntilMs;
+        long qErrorStartMs;
+        long eErrorStartMs;
+        long rErrorStartMs;
+        long qChargeAnimStartMs;
     }
 
     private final Map<String, State> states = new HashMap<>();
@@ -248,6 +249,7 @@ public final class ChickenAbilities {
         State state = state(playerId);
         boolean already = state.spinCharged;
         state.spinCharged = true;
+        if (!already) state.qChargeAnimStartMs = System.currentTimeMillis();
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.sendChat(ref, already
                 ? "Haywire: spin charge already held (max one)."
@@ -525,19 +527,32 @@ public final class ChickenAbilities {
         return (float) Math.max(0.0, Math.min(1.0, fraction));
     }
 
-    // Native error flash: pressing an unavailable ability
-    // shows its red Overlay*ErrorState texture briefly
-    // (vanilla Q not-ready press). Tick HUD clears it.
+    // Native error flash fades in and out over ~500ms
+    // (Ability.ui @ErrorSoundIntervalS 0.5); alpha is a
+    // sine ramp, HUD tick drives it.
+    private static final long ERROR_FLASH_MS = 500;
+    private static final long CHARGE_ANIM_MS = 700;
+
+    private static float errorAlpha(long startMs, long now) {
+        if (startMs <= 0 || now - startMs >= ERROR_FLASH_MS) return 0.0f;
+        return (float) Math.sin(Math.PI * (now - startMs) / (double) ERROR_FLASH_MS);
+    }
+
     private void flashError(String playerId, State state, long now, int slot) {
-        if (slot == 1) state.qErrorUntilMs = now + 300;
-        else if (slot == 2) state.eErrorUntilMs = now + 300;
-        else state.rErrorUntilMs = now + 300;
+        if (slot == 1) state.qErrorStartMs = now;
+        else if (slot == 2) state.eErrorStartMs = now;
+        else state.rErrorStartMs = now;
         updateHud(playerId, now, true);
     }
 
     private void updateHud(String playerId, long now, boolean force) {
         State state = state(playerId);
-        if (!force && now - state.lastHudMs < 250) return;
+        boolean animating = errorAlpha(state.qErrorStartMs, now) > 0
+                || errorAlpha(state.eErrorStartMs, now) > 0
+                || errorAlpha(state.rErrorStartMs, now) > 0
+                || (state.qChargeAnimStartMs > 0
+                    && now - state.qChargeAnimStartMs < CHARGE_ANIM_MS + 100);
+        if (!force && now - state.lastHudMs < (animating ? 50 : 250)) return;
         state.lastHudMs = now;
         long burst = remainingSeconds(state.burstReadyAtMs, now);
         long egg = remainingSeconds(state.eggReadyAtMs, now);
@@ -553,10 +568,13 @@ public final class ChickenAbilities {
         float rCooldown = cooldownFraction(state.eggReadyAtMs, now,
                 config().eggCooldownSeconds);
         PlayerRef ref = bridge.playerRefOf(playerId);
+        float qChargeAnim = state.qChargeAnimStartMs > 0
+                && now - state.qChargeAnimStartMs < CHARGE_ANIM_MS
+                ? (now - state.qChargeAnimStartMs) / (float) CHARGE_ANIM_MS : -1.0f;
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(
-                qState, qReady, now < state.qErrorUntilMs,
-                eState, burst == 0, eCooldown, now < state.eErrorUntilMs,
-                rState, egg == 0, rCooldown, now < state.rErrorUntilMs));
+                qState, qReady, errorAlpha(state.qErrorStartMs, now), qChargeAnim,
+                eState, burst == 0, eCooldown, errorAlpha(state.eErrorStartMs, now),
+                rState, egg == 0, rCooldown, errorAlpha(state.rErrorStartMs, now)));
     }
 
     // Match end / shutdown: strip burst, hide HUDs, forget.

@@ -22,8 +22,9 @@
 //     bright Q vs vanilla 40x34px, Q letter dim.
 //     So chips are the InputBinding.ui Label
 //     construction (Border 6 background, Padding
-//     Top 1/Horizontal 4) sized Width 32 Height 27
-//     (=40x34px at her UI scale), letter style from
+//     Top 1/Horizontal 4) sized Width 32 Height 29
+//     (measured 2026-12-28: ours 40x34px vs vanilla
+//     40x36px at Height 27; 29 = 36px), letter style from
 //     ActionButton.ui @BindingLabelStyle (Secondary
 //     14 bold uppercase #ccd8e8); unavailable pair
 //     #ccd8e8(0.4) = @UnavailableLabelStyle alpha,
@@ -37,10 +38,10 @@
 //     flashes red, HaywireHud toggles ~300ms); sword
 //     not-ready = native unavailable opacity
 //     #ffffff(0.4), not a grey tint.
-//   - Omitted only where the texture/sound is not in
-//     the pack: charge progress bars
-//     (SignatureEnergyGaugeMask / FrameAbilityOnUseState
-//     / ChargeMeter textures absent), ready/fail sounds.
+//   - Charge progress bars + ChargeMeter included
+//     verbatim; their PNGs upload separately (snapshot
+//     push is text-only). Omitted: ready/fail sounds,
+//     FrameAbilityOnUseState charge bar on E/R.
 // LayoutMode Right/Bottom/Middle/CenterMiddle/Full all
 // appear in server CustomUI gallery files (UI.zip), but
 // this exact nesting is unproven live: join-lobby-first
@@ -106,6 +107,32 @@ Group #HaywireAbilitiesGroup {
               LayoutMode: Full;
               Background: (TexturePath: "Assets/Icons/SignatureAbility.png", Color: #ffffff(0.4));
             }
+
+            // Native charge animation elements, verbatim
+            // SignatureAbility.ui. No Animation fields exist
+            // in native .ui: client code drives Value/scale/
+            // opacity, HaywireHud replicates on the HUD tick.
+            CircularProgressBar #HaywireAbilityQChargeBar {
+              Anchor: (Width: 98, Height: 98, Top: -23, Left: -27);
+              Value: 0;
+              MaskTexturePath: "Assets/SignatureEnergyGaugeMask.png";
+              Color: #ffffff;
+              Visible: false;
+            }
+
+            CircularProgressBar #HaywireAbilityQChargeShadow {
+              Anchor: (Width: 98, Height: 98, Top: -23, Left: -27);
+              Value: 0;
+              MaskTexturePath: "Assets/SignatureEnergyGaugeMask.png";
+              Color: #5fd4e5;
+              Visible: false;
+            }
+
+            Group #HaywireAbilityQChargeMeter {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: "Assets/ChargeMeterSignatureEnergyGain.png";
+            }
           }
 
           Group {
@@ -137,7 +164,7 @@ Group #HaywireAbilitiesGroup {
 
             Label #HaywireAbilityQChip {
               Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
-              Anchor: (Width: 32, Height: 27);
+              Anchor: (Width: 32, Height: 29);
               Padding: (Top: 1, Horizontal: 4);
               Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8, FontName: "Secondary", FontSize: 14, Wrap: true);
               Text: "Q";
@@ -146,7 +173,7 @@ Group #HaywireAbilitiesGroup {
 
             Label #HaywireAbilityQChipDim {
               Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
-              Anchor: (Width: 32, Height: 27);
+              Anchor: (Width: 32, Height: 29);
               Padding: (Top: 1, Horizontal: 4);
               Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8(0.4), FontName: "Secondary", FontSize: 14, Wrap: true);
               Text: "Q";
@@ -214,7 +241,7 @@ Group #HaywireAbilitiesGroup {
 
           Label #HaywireAbilityEChip {
             Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
-            Anchor: (Width: 32, Height: 27);
+            Anchor: (Width: 32, Height: 29);
             Padding: (Top: 1, Horizontal: 4);
             Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8, FontName: "Secondary", FontSize: 14, Wrap: true);
             Text: "E";
@@ -222,7 +249,7 @@ Group #HaywireAbilitiesGroup {
 
           Label #HaywireAbilityEChipDim {
             Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
-            Anchor: (Width: 32, Height: 27);
+            Anchor: (Width: 32, Height: 29);
             Padding: (Top: 1, Horizontal: 4);
             Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8(0.4), FontName: "Secondary", FontSize: 14, Wrap: true);
             Text: "E";
@@ -321,7 +348,7 @@ Group #HaywireAbilitiesGroup {
 
           Label #HaywireAbilityRChip {
             Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
-            Anchor: (Width: 32, Height: 27);
+            Anchor: (Width: 32, Height: 29);
             Padding: (Top: 1, Horizontal: 4);
             Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8, FontName: "Secondary", FontSize: 14, Wrap: true);
             Text: "R";
@@ -329,7 +356,7 @@ Group #HaywireAbilitiesGroup {
 
           Label #HaywireAbilityRChipDim {
             Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
-            Anchor: (Width: 32, Height: 27);
+            Anchor: (Width: 32, Height: 29);
             Padding: (Top: 1, Horizontal: 4);
             Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8(0.4), FontName: "Secondary", FontSize: 14, Wrap: true);
             Text: "R";

@@ -3,7 +3,20 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — chip construction + unavailable letter (2026-12-28)
+## Latest retest — chip height + charge/error animation (2026-12-28)
+
+Upload haywire-charge-textures.zip Assets folder to
+src/main/resources/Common/UI/Custom/Haywire/ first
+(SignatureEnergyGaugeMask.png +
+ChargeMeterSignatureEnergyGain.png), then pull,
+mvn package, replace jar, restart, boot, join lobby
+FIRST. Chicken run: chips 40x36px like vanilla
+(measured ours 40x34 vs vanilla 40x36, Height 29);
+complete a task = Q charge animation (gauge sweep,
+charge meter, ready disc pulse); press Q uncharged
+= red flash fading in and out, same E/R on cooldown.
+
+## Previous retest — chip construction + unavailable letter (2026-12-28)
 
 Audit answer: vanilla chip positions were used
 (parent Bottom -6/-37, Height 21, Center), but
