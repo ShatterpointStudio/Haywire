@@ -3,7 +3,31 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — overlay root restored, Q lowered (2026-12-28)
+## Latest retest — overlay final alignment + native letters (2026-12-28)
+
+Pixel-measured from the both/ours/vanilla screenshots:
+E/R slots sat 1px right of native, chips 1-2px right
+and 2px too tall, Q centre 2px right. Root Right
+50->51, chip height 30->29. Letters were 10x14px
+bright white vs native 8x12px muted: now native
+InputBinding style exactly (FontName Secondary,
+FontSize 12, bold, uppercase, #ccd8e8 tint).
+Pull, mvn package, replace jar, restart, boot check.
+Join lobby first (hints visible), pick chicken, Animal
+pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Hold battle axe in scramble, screenshot bottom-right:
+ours should sit exactly on native Q/E/R and chips,
+letters same size and muted colour as vanilla.
+No Inventory/Map hints over R; hints back in lobby.
+
+## Previous retest — overlay root restored, Q lowered (2026-12-28)
 
 Measured centres from the both/ours-only/vanilla-only
 screenshots: E/R slots and chips sat 16px right and

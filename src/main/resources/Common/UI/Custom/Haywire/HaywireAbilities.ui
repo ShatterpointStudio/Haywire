@@ -53,9 +53,23 @@
 // units, letter FontSize 17. Native
 // SlotInputBindingBackground.png not in pack yet;
 // ../Common/InputBinding.png stands in.
+// 2026-12-28 late screenshots (both/ours/vanilla,
+// 2559x1439) pixel-measured: E/R slots ours +1px x,
+// 0..+1px y, 79px vs native 78px; chips +1..+2px x,
+// tops level, 40x38px vs native 40x36px; Q centre
+// +2/+1px (dark-disc size differs by ready state,
+// not geometry). Root Right 50->51 (1 unit left),
+// chip height 30->29. Letters were wrong: ours
+// 10x14px bright white vs native 8x12px muted.
+// Native InputBinding.ui: FontName Secondary,
+// FontSize 12, bold, #ffffe6; ActionButton binding
+// style (server Common gallery, proven) tints
+// #ccd8e8 uppercase -- copied exactly. FontName
+// Secondary is proven in server CustomUI gallery
+// files (Common.ui/ActionButton.ui in UI.zip).
 
 Group #HaywireAbilitiesGroup {
-  Anchor: (Right: 50, Bottom: 40, Width: 329, Height: 136);
+  Anchor: (Right: 51, Bottom: 40, Width: 329, Height: 136);
   Visible: false;
   Group {
     Anchor: (Left: 0, Top: 29, Width: 329, Height: 107);
@@ -70,10 +84,10 @@ Group #HaywireAbilitiesGroup {
       Group #HaywireAbilityQIcon { Anchor: (Left: 42, Top: 38, Width: 45, Height: 52); Background: "Assets/Icons/SignatureAbility.png"; Visible: false; }
       Label #HaywireAbilityQState {
         Anchor: (Left: 0, Top: 48, Width: 128, Height: 32);
-        Style: (FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+        Style: (FontName: "Secondary", FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
       }
-      Group { Anchor: (Left: 48, Top: 108, Width: 32, Height: 30); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
-      Label { Anchor: (Left: 48, Top: 108, Width: 32, Height: 30); Text: "Q"; Style: (FontSize: 17, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
+      Group { Anchor: (Left: 48, Top: 108, Width: 32, Height: 29); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
+      Label { Anchor: (Left: 48, Top: 108, Width: 32, Height: 29); Text: "Q"; Style: (FontName: "Secondary", FontSize: 12, TextColor: #ccd8e8, RenderBold: true, RenderUppercase: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
     }
     // E — speed burst.
     Group {
@@ -95,10 +109,10 @@ Group #HaywireAbilitiesGroup {
       }
       Label #HaywireAbilityEState {
         Anchor: (Left: 0, Top: 17, Width: 66, Height: 32);
-        Style: (FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+        Style: (FontName: "Secondary", FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
       }
-      Group { Anchor: (Left: 17, Top: 78, Width: 32, Height: 30); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
-      Label { Anchor: (Left: 17, Top: 78, Width: 32, Height: 30); Text: "E"; Style: (FontSize: 17, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
+      Group { Anchor: (Left: 17, Top: 78, Width: 32, Height: 29); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
+      Label { Anchor: (Left: 17, Top: 78, Width: 32, Height: 29); Text: "E"; Style: (FontName: "Secondary", FontSize: 12, TextColor: #ccd8e8, RenderBold: true, RenderUppercase: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
     }
     // R — egg blind.
     Group {
@@ -120,10 +134,10 @@ Group #HaywireAbilitiesGroup {
       }
       Label #HaywireAbilityRState {
         Anchor: (Left: 0, Top: 17, Width: 66, Height: 32);
-        Style: (FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+        Style: (FontName: "Secondary", FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
       }
-      Group { Anchor: (Left: 17, Top: 78, Width: 32, Height: 30); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
-      Label { Anchor: (Left: 17, Top: 78, Width: 32, Height: 30); Text: "R"; Style: (FontSize: 17, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
+      Group { Anchor: (Left: 17, Top: 78, Width: 32, Height: 29); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
+      Label { Anchor: (Left: 17, Top: 78, Width: 32, Height: 29); Text: "R"; Style: (FontName: "Secondary", FontSize: 12, TextColor: #ccd8e8, RenderBold: true, RenderUppercase: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
     }
   }
 }
