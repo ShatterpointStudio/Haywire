@@ -49,6 +49,14 @@ import java.util.function.Consumer;
 // documented last build but never actually wired to
 // cancel; it is now. Root-cause fix depends on what the
 // enriched log shows on the next live test.
+// ADVENTURE RULE (2026-12-28): block edits are refused
+// for match players (operator included) and non-operators
+// anywhere, via MatchRegistry.mayEditBlocks /
+// BlockEditPolicy; operators outside a match build in the
+// lobby and template editor. No current task allows
+// breaking/placing; a future specific task must pass its
+// exact allowance there. The far-place guard below stays
+// as a second net for operator setup near a live match.
 public final class PlaceBlockDiagnosticSystem
         extends EntityEventSystem<EntityStore, PlaceBlockEvent> {
 
@@ -108,6 +116,10 @@ public final class PlaceBlockDiagnosticSystem
             if (escapedGhost) {
                 event.setCancelled(true);
             }
+            boolean editRefused = !registry.mayEditBlocks(player, false);
+            if (editRefused) {
+                event.setCancelled(true);
+            }
             boolean tooFar = inMatch && AimMath.isBreakTooFar(
                     pos.x(), pos.y(), pos.z(),
                     target.x(), target.y(), target.z(), config.maxBlockBreakReach);
@@ -118,7 +130,8 @@ public final class PlaceBlockDiagnosticSystem
             double padDx = target.x() + 0.5 - config.lobbyAnimalPadX;
             double padDz = target.z() + 0.5 - config.lobbyAnimalPadZ;
             double padDistance = Math.sqrt(padDx * padDx + padDz * padDz);
-            if (logged >= MAX_LOGGED || (!inMatch && padDistance > NEAR_PAD_BLOCKS)) {
+            if (logged >= MAX_LOGGED
+                    || (!inMatch && !editRefused && padDistance > NEAR_PAD_BLOCKS)) {
                 return;
             }
             logged++;
@@ -131,7 +144,8 @@ public final class PlaceBlockDiagnosticSystem
                     + player.getUsername() + " (" + role + ") placed '"
                     + (event.getItemInHand() == null ? "?" : event.getItemInHand().getItemId())
                     + "' at (" + target.x() + ", " + target.y() + ", " + target.z() + ")"
-                    + (tooFar ? " CANCELLED (too far)" : "")
+                    + (editRefused ? " CANCELLED (adventure: no block edits)"
+                            : tooFar ? " CANCELLED (too far)" : "")
                     + ", entity at " + format(entityPos)
                     + ", PlayerRef at " + format(refPos)
                     + ", look " + format(look)

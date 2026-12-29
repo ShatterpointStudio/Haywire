@@ -22,7 +22,12 @@ import com.hypixel.hytale.server.core.modules.entity.gamemode.GameModeTypes;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
+import com.hypixel.hytale.protocol.GameMode;
 import com.hypixel.hytale.protocol.MovementControllerType;
+import com.hypixel.hytale.protocol.packets.worldmap.ClearWorldMap;
+import com.hypixel.hytale.protocol.packets.worldmap.UpdateWorldMapSettings;
+import com.hypixel.hytale.server.core.modules.entity.component.Invulnerable;
+import com.hypixel.hytale.server.core.universe.world.worldmap.WorldMapSettings;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.modules.interaction.Interactions;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -382,6 +387,16 @@ public final class WorldBridge implements MatchListener {
     // nothing beyond this bridge's own copy, as before.
     private volatile java.util.function.Predicate<String> ownedElsewhere = id -> false;
     private volatile java.util.function.Predicate<World> protectedWorld = world -> false;
+    // Operator-for-building check + lobby-arrival unlock,
+    // supplied by MatchRegistry (see BlockEditPolicy).
+    private volatile java.util.function.Predicate<PlayerRef> operatorGuard = ref -> false;
+    private volatile java.util.function.Consumer<String> lobbyArrivalHandler = id -> { };
+    // Gamemode each match player had before Haywire put them
+    // in Adventure, so an operator who was building in
+    // Creative gets Creative back on lobby return. Captured
+    // once per match (first apply wins; reconnect re-applies
+    // Adventure without overwriting the captured mode).
+    private final Map<String, GameMode> previousGameModes = new HashMap<>();
 
     public void setOwnedElsewhereGuard(java.util.function.Predicate<String> guard) {
         this.ownedElsewhere = guard == null ? id -> false : guard;
@@ -389,6 +404,22 @@ public final class WorldBridge implements MatchListener {
 
     public void setProtectedWorldGuard(java.util.function.Predicate<World> guard) {
         this.protectedWorld = guard == null ? world -> false : guard;
+    }
+
+    public void setOperatorGuard(java.util.function.Predicate<PlayerRef> guard) {
+        this.operatorGuard = guard == null ? ref -> false : guard;
+    }
+
+    public void setLobbyArrivalHandler(java.util.function.Consumer<String> handler) {
+        this.lobbyArrivalHandler = handler == null ? id -> { } : handler;
+    }
+
+    private boolean isOperator(PlayerRef playerRef) {
+        try {
+            return playerRef != null && operatorGuard.test(playerRef);
+        } catch (RuntimeException error) {
+            return false;
+        }
     }
 
     public HaywireGame game() {
@@ -1234,6 +1265,7 @@ public final class WorldBridge implements MatchListener {
                     continue;
                 }
                 sendChat(ref, "Haywire: welcome back — the end screen recap is showing.");
+                disableMap(ref);
                 if (playerWorld == null || !playerWorld.getName().equals(copy.getName())) {
                     // Shot camera FIRST, before the transfer:
                     // the body lands at farm spawn, but the
@@ -1258,6 +1290,7 @@ public final class WorldBridge implements MatchListener {
                 continue;
             }
             sendChat(ref, "Haywire: welcome back — rejoining your match.");
+            applyMatchAdventure(playerId, "reconnect");
             if (playerWorld == null || !playerWorld.getName().equals(copy.getName())) {
                 teleportPlayer(playerId, isFarmer);
             }
@@ -4261,6 +4294,13 @@ public final class WorldBridge implements MatchListener {
         MatchSession scrambleSession = game.getSession();
         long scrambleGen = scrambleSession == null ? -1 : scrambleSession.generation();
         log.accept("Haywire: scramble transition — teleport now, morph + unlocked third +500ms, lock +1000ms.");
+        // Adventure + no map for the whole roster, operator
+        // included, BEFORE teleport/morph/camera lock so the
+        // gamemode switch never lands on a locked camera.
+        applyMatchAdventure(scrambleFarmerId, "match start");
+        for (String animalId : morphIds) {
+            applyMatchAdventure(animalId, "match start");
+        }
         teleportPlayer(scrambleFarmerId, true);
         for (String animalId : morphIds) {
             if (game.getAnimalIds().contains(animalId)) teleportPlayer(animalId, false);
@@ -4782,6 +4822,254 @@ public final class WorldBridge implements MatchListener {
         } catch (RuntimeException error) {
             log.accept("Haywire: could not set vaulting for "
                     + ref.getUsername() + ": " + error);
+        }
+    }
+
+    // ADVENTURE + NO MAP (Alayna, 2026-12-28): match play
+    // is Adventure for everyone, operator included, with
+    // block edits refused by BlockEditPolicy and the world
+    // map disabled. Operators build (and keep the map) in
+    // the lobby and the template editor; non-operators are
+    // Adventure with no map there too.
+    //
+    // Player.setGameMode is the engine's own switch (0.8.3
+    // JAR): it fires ChangeGameModeEvent, sends SetGameMode,
+    // resets fly, and removes Invulnerable/RespondToHit for
+    // Adventure. Nobody takes damage in Haywire (the grab
+    // system cancels match hits; there is no death design),
+    // so Invulnerable is put back for the match only and
+    // removed again on restore when the restored mode is
+    // Adventure. It also re-sends world-map settings from a
+    // queued world task, which would re-enable the map after
+    // our disable packet — so the disable is sent at once
+    // AND once more after a short bounded delay, guarded to
+    // a still-live match roster.
+    private void applyMatchAdventure(String playerId, String reason) {
+        if (playerId == null || game.isDummy(playerId)
+                || playerId.startsWith("dummy-")) {
+            return;
+        }
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) {
+            return; // offline: reconnect re-applies
+        }
+        Universe universe = Universe.get();
+        World world = universe == null ? null
+                : universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid() || ref.getStore() == null) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                Player player = store.getComponent(ref, Player.getComponentType());
+                if (player == null) {
+                    return;
+                }
+                GameMode before = player.getGameMode();
+                if (before != null) {
+                    previousGameModes.putIfAbsent(playerId, before);
+                }
+                Player.setGameMode(ref, GameMode.Adventure, store);
+                store.putComponent(ref, Invulnerable.getComponentType(),
+                        Invulnerable.INSTANCE);
+                disableMap(playerRef);
+                if (before != GameMode.Adventure) {
+                    log.accept("Haywire: " + playerRef.getUsername()
+                            + " set to Adventure (" + reason + ", was "
+                            + before + "); map disabled, block edits locked.");
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not set Adventure for "
+                        + playerRef.getUsername() + ": " + error);
+            }
+        });
+        // Bounded re-assert after the engine's queued map
+        // settings resend (see above). One shot, then stop;
+        // guarded so a fast match end / lobby return can
+        // never have its restored map disabled again.
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                700, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+            GameState state = game.getState();
+            boolean roster = playerId.equals(game.getFarmerId())
+                    || game.getAnimalIds().contains(playerId);
+            if (roster && (state == GameState.SCRAMBLE
+                    || state == GameState.PLAYING
+                    || state == GameState.END_SCREEN)) {
+                PlayerRef current = playerRefOf(playerId);
+                if (current != null) {
+                    disableMap(current);
+                }
+            }
+        });
+    }
+
+    // Back to lobby rules for one player: operators get
+    // their pre-match gamemode back (Creative if none was
+    // captured — building is their lobby/editor job) and
+    // their map; everyone else stays Adventure, no map.
+    // Block-edit lock is released by the caller on confirmed
+    // lobby arrival (lobbyArrivalHandler), not here, so a
+    // refused return teleport cannot unlock farm edits.
+    private void restoreLobbyGameMode(String playerId) {
+        if (playerId == null || game.isDummy(playerId)
+                || playerId.startsWith("dummy-")) {
+            return;
+        }
+        PlayerRef playerRef = playerRefOf(playerId);
+        if (playerRef == null) {
+            previousGameModes.remove(playerId);
+            return;
+        }
+        Universe universe = Universe.get();
+        World world = universe == null ? null
+                : universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        boolean operator = isOperator(playerRef);
+        GameMode previous = previousGameModes.remove(playerId);
+        GameMode desired = operator
+                ? (previous == null ? GameMode.Creative : previous)
+                : GameMode.Adventure;
+        safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid() || ref.getStore() == null) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                Player player = store.getComponent(ref, Player.getComponentType());
+                if (player == null) {
+                    return;
+                }
+                GameMode before = player.getGameMode();
+                Player.setGameMode(ref, desired, store);
+                if (desired == GameMode.Adventure) {
+                    // Match-only invulnerability comes off;
+                    // setGameMode already removed it, this is
+                    // the belt-and-braces for a no-change call.
+                    store.tryRemoveComponent(ref, Invulnerable.getComponentType());
+                    disableMap(playerRef);
+                } else {
+                    restoreMap(playerRef, world);
+                }
+                if (before != desired) {
+                    log.accept("Haywire: " + playerRef.getUsername()
+                            + " gamemode restored to " + desired
+                            + " for the lobby.");
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not restore gamemode for "
+                        + playerRef.getUsername() + ": " + error);
+            }
+        });
+    }
+
+    // Shutdown safety net: nobody is left in match Adventure
+    // because the server stopped mid-match. Online players
+    // only; an offline operator can switch back by hand and
+    // a non-operator is Adventure in the lobby anyway.
+    public void restoreAllGameModes() {
+        for (String playerId : List.copyOf(previousGameModes.keySet())) {
+            restoreLobbyGameMode(playerId);
+        }
+    }
+
+    // World entry outside a match (join / transfer): the
+    // lobby and template editor are operator building
+    // spaces; everyone else is Adventure with no map.
+    // Operators are left exactly as they are (Creative to
+    // build, or Adventure if they chose it) with the map
+    // restored. Match-owned players are skipped — their
+    // match bridge owns gamemode/map until lobby return.
+    private void applyEntryGameMode(PlayerRef playerRef) {
+        if (playerRef == null
+                || ownedElsewhere.test(playerRef.getUuid().toString())) {
+            return;
+        }
+        Universe universe = Universe.get();
+        World world = universe == null ? null
+                : universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        if (isOperator(playerRef)) {
+            restoreMap(playerRef, world);
+            return;
+        }
+        String playerId = playerRef.getUuid().toString();
+        safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid() || ref.getStore() == null) {
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                Player player = store.getComponent(ref, Player.getComponentType());
+                if (player == null) {
+                    return;
+                }
+                if (player.getGameMode() != GameMode.Adventure) {
+                    Player.setGameMode(ref, GameMode.Adventure, store);
+                    log.accept("Haywire: " + playerRef.getUsername()
+                            + " set to Adventure on entry (non-operator);"
+                            + " map disabled, block edits locked.");
+                }
+                store.tryRemoveComponent(ref, Invulnerable.getComponentType());
+                disableMap(playerRef);
+            } catch (RuntimeException error) {
+                log.accept("Haywire: could not set entry Adventure for "
+                        + playerRef.getUsername() + ": " + error);
+            }
+        });
+        // Same queued map-settings resend as the match path:
+        // one bounded re-assert, skipped if they have since
+        // been taken into a match (that path disables too)
+        // or become an operator.
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                700, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+            if (!ownedElsewhere.test(playerId)) {
+                PlayerRef current = playerRefOf(playerId);
+                if (current != null && !isOperator(current)) {
+                    disableMap(current);
+                }
+            }
+        });
+    }
+
+    // Disable the world map for one player: the engine's
+    // own DISABLED settings packet (enabled=false, every
+    // allow flag false) plus ClearWorldMap so anything
+    // already drawn goes away. A copy is sent, never the
+    // shared DISABLED packet itself.
+    private void disableMap(PlayerRef playerRef) {
+        try {
+            playerRef.getPacketHandler().writeNoCache(
+                    new UpdateWorldMapSettings(
+                            WorldMapSettings.DISABLED.getSettingsPacket()));
+            playerRef.getPacketHandler().writeNoCache(new ClearWorldMap());
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not disable map for "
+                    + playerRef.getUsername() + ": " + error);
+        }
+    }
+
+    // Give the map back exactly as vanilla would for this
+    // world (the tracker's own sendSettings, permission
+    // adjustments included).
+    private void restoreMap(PlayerRef playerRef, World world) {
+        try {
+            if (playerRef.getWorldMapTracker() != null && world != null) {
+                playerRef.getWorldMapTracker().sendSettings(world);
+            }
+        } catch (RuntimeException error) {
+            log.accept("Haywire: could not restore map for "
+                    + playerRef.getUsername() + ": " + error);
         }
     }
 
@@ -6799,11 +7087,37 @@ public final class WorldBridge implements MatchListener {
             }
         }
         attemptLobbyEntryCheck(playerRef, 0);
+        attemptEntryGameMode(playerRef, 0);
         // Selector props share the entry-only lifecycle: spawn/
         // verify/idle-reassert when someone enters the lobby,
         // never on a poll. Bounded retries ride the same loading
         // window as the stale-effect check.
         attemptSelectorEntry(playerRef, 0);
+    }
+
+    // Entry gamemode/map with the same bounded loading
+    // retries as the stale-effect check: PlayerReady can
+    // fire before the world/ref is readable. Entry-only,
+    // never a poll; match-owned players stop at once.
+    private void attemptEntryGameMode(PlayerRef playerRef, int attempt) {
+        if (playerRef == null
+                || ownedElsewhere.test(playerRef.getUuid().toString())) {
+            return;
+        }
+        Universe universe = Universe.get();
+        World world = universe == null ? null
+                : universe.getWorld(playerRef.getWorldUuid());
+        Ref<EntityStore> ref = playerRef.getReference();
+        if (world != null && ref != null && ref.isValid()
+                && ref.getStore() != null) {
+            applyEntryGameMode(playerRef);
+            return;
+        }
+        List<Long> retries = lobbyEntryRetryDelaysMs();
+        if (attempt >= retries.size()) return;
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                retries.get(attempt), java.util.concurrent.TimeUnit.MILLISECONDS)
+                .execute(() -> attemptEntryGameMode(playerRef, attempt + 1));
     }
 
     private void attemptSelectorEntry(PlayerRef playerRef, int attempt) {
@@ -6880,6 +7194,10 @@ public final class WorldBridge implements MatchListener {
         if (!world.getName().equals(lobbyWorldName)) {
             return true;
         }
+        // Confirmed back in the lobby and not match-owned:
+        // any match block-edit lock is released (operator
+        // building rules apply again from here).
+        lobbyArrivalHandler.accept(playerId);
         Ref<EntityStore> entryRef = playerRef.getReference();
         if (entryRef == null || !entryRef.isValid() || entryRef.getStore() == null) {
             return false;
@@ -7486,6 +7804,11 @@ public final class WorldBridge implements MatchListener {
     // handed back after ~3s as a safety net.
     private void returnFromEndScreen(String playerId) {
         if (!returnPlayerToLobby(playerId)) {
+            // Staying where they are (return point/lobby
+            // unset): hand gamemode/map back so they are not
+            // stuck, but keep the block-edit lock until a
+            // real lobby arrival releases it.
+            restoreLobbyGameMode(playerId);
             spikeApplyReturnCamera(playerId);
             return;
         }
@@ -7515,6 +7838,10 @@ public final class WorldBridge implements MatchListener {
                 }
                 applyLobbyReturnCamera(ref, playerId);
                 if (inLobby) {
+                    // Lobby rules again: operator gamemode/map
+                    // restored, block-edit lock released.
+                    restoreLobbyGameMode(playerId);
+                    lobbyArrivalHandler.accept(playerId);
                     // Back in the lobby: selectors may have been
                     // dropped with the unloaded lobby chunk during
                     // the match. Idempotent global entry check.

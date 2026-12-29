@@ -3,7 +3,42 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — chicken double jump + lobby damage bar hidden (2026-12-28)
+## Latest retest — Adventure, no block edits, no map (2026-12-28)
+
+Match play is now Adventure for everyone, operator
+included: block damage/breaking/placing are refused
+(no cracks build up), and the world map is disabled
+(M does nothing; the compass stays). No current task
+allows breaking — a future specific task must allow
+only its own player/target/window. Operators still
+build in the lobby and the farm template editor and
+keep the map there; non-operators are Adventure with
+no map in the lobby too. Match invulnerability is
+kept (nobody takes damage in Haywire). Pull,
+mvn package, replace jar, restart, boot FIRST, join
+lobby FIRST: as operator you should still be Creative
+(if you were), map opens, blocks break/place. Then:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+In the match (try as animal AND as farmer across two
+runs): Adventure, M opens no map, holding left-click
+on a block makes no cracks and breaks nothing,
+placing a held block does nothing, task sign/F,
+pen gate, exit gate and Q/E/R still work, a fall
+does not hurt. Finish/skip to the lobby: operator
+Creative + map + building back. Then instance edit:
+```
+/haywire instance edit
+/haywire instance return
+```
+Building and map work in the editor; back in the
+lobby they still work. Double jump retest below is
+still pending in the same run.
+
+## Previous retest — chicken double jump + lobby damage bar hidden (2026-12-28)
 
 Double jump was inconsistent because the press was
 polled from the jumping movement state and an early

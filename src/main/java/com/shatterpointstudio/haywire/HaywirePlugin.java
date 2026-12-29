@@ -28,6 +28,7 @@ import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.world.DummySpawner;
+import com.shatterpointstudio.haywire.world.BlockDamageGuardSystem;
 import com.shatterpointstudio.haywire.world.BreakBlockDiagnosticSystem;
 import com.shatterpointstudio.haywire.world.PlaceBlockDiagnosticSystem;
 import com.shatterpointstudio.haywire.world.HaywireGrabSystem;
@@ -301,7 +302,12 @@ public class HaywirePlugin extends JavaPlugin {
         // lobby starts closed; start() opens it for real. The
         // game/bridge/dummySpawner fields are the lobby trio —
         // see the facade note on the fields above.
-        matchRegistry = new MatchRegistry(gameConfig, chickenConfig, farmerConfig, log, animalConfigs);
+        // Operator-for-building = the instance-edit command
+        // permission: operators build/keep the map in the
+        // lobby and template editor; match play is Adventure
+        // with no block edits and no map for everyone.
+        matchRegistry = new MatchRegistry(gameConfig, chickenConfig, farmerConfig, log,
+                animalConfigs, getBasePermission() + ".haywireinstance");
         game = matchRegistry.lobbyGame();
         worldBridge = matchRegistry.lobbyBridge();
         dummySpawner = matchRegistry.lobbyDummySpawner();
@@ -466,11 +472,13 @@ public class HaywirePlugin extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(
                 new com.shatterpointstudio.haywire.world.CowActionAnimationSystem(matchRegistry, log));
 
-        // Block-break guard + capped diagnostic (Alayna,
-        // 2026-12-11: offset blocks breaking around the pad):
-        // during a match, breaks landing implausibly far from
-        // the player are cancelled; setup building outside a
-        // match is untouched. See BreakBlockDiagnosticSystem.
+        // Adventure block-edit guards (Alayna, 2026-12-28):
+        // no block damage/break/place for match players or
+        // non-operators; operators build in the lobby and
+        // template editor. Break/place keep the capped
+        // offset diagnostic + far-edit guard from 2026-12-11.
+        getEntityStoreRegistry().registerSystem(
+                new BlockDamageGuardSystem(matchRegistry, log));
         getEntityStoreRegistry().registerSystem(
                 new BreakBlockDiagnosticSystem(matchRegistry, log));
         getEntityStoreRegistry().registerSystem(

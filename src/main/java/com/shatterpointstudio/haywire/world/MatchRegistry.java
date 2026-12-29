@@ -13,6 +13,7 @@ import com.shatterpointstudio.haywire.config.AnimalConfig;
 import com.shatterpointstudio.haywire.config.FarmerConfig;
 import com.shatterpointstudio.haywire.config.GameConfig;
 import com.shatterpointstudio.haywire.game.AnimalType;
+import com.shatterpointstudio.haywire.game.BlockEditPolicy;
 import com.shatterpointstudio.haywire.game.GameState;
 import com.shatterpointstudio.haywire.game.HaywireGame;
 import com.shatterpointstudio.haywire.game.LobbyManager;
@@ -138,6 +139,13 @@ public final class MatchRegistry {
     private final java.util.Map<String, AnimalConfig> animalConfigs;
     private final FarmerConfig farmerConfig;
     private final Consumer<String> log;
+    // Permission that marks an operator for building (the
+    // instance-edit command node): operators build in the
+    // lobby / template editor and keep their map there;
+    // everyone else is adventure, no block edits, no map.
+    // Null (harness / not wired) = nobody is an operator,
+    // the safe default.
+    private final String operatorPermission;
 
     // The permanent lobby context.
     private final HaywireGame lobbyGame;
@@ -151,6 +159,14 @@ public final class MatchRegistry {
     // player ownership map. Guarded by synchronizing on this.
     private final Map<Long, MatchContext> contexts = new LinkedHashMap<>();
     private final Map<String, MatchContext> ownerByPlayerId = new LinkedHashMap<>();
+    // Players locked out of block edits by a match: roster
+    // from launch until they are back in the lobby. Kept
+    // past context removal (match end starts the return
+    // teleport, then frees the slot) so the brief farm-copy
+    // return window cannot be used to break blocks, and past
+    // a disconnect so rejoining elsewhere stays locked until
+    // a lobby entry. Guarded by synchronizing on this.
+    private final Set<String> blockEditLockedPlayerIds = new LinkedHashSet<>();
 
     private long nextGeneration = 1;
     private int consecutiveSpawnFailures = 0;
@@ -172,6 +188,14 @@ public final class MatchRegistry {
     public MatchRegistry(GameConfig config, AnimalConfig chickenConfig,
                          FarmerConfig farmerConfig, Consumer<String> log,
                          java.util.Map<String, AnimalConfig> animalConfigs) {
+        this(config, chickenConfig, farmerConfig, log, animalConfigs, null);
+    }
+
+    public MatchRegistry(GameConfig config, AnimalConfig chickenConfig,
+                         FarmerConfig farmerConfig, Consumer<String> log,
+                         java.util.Map<String, AnimalConfig> animalConfigs,
+                         String operatorPermission) {
+        this.operatorPermission = operatorPermission;
         this.config = config;
         this.chickenConfig = chickenConfig;
         this.animalConfigs = animalConfigs == null
@@ -340,6 +364,49 @@ public final class MatchRegistry {
         return contextForPlayer(playerId) != null;
     }
 
+    // Is this player an operator for building purposes?
+    // Permission checks can throw for a half-loaded player;
+    // a failure means "not an operator" (adventure rules),
+    // never a crash in a block-edit event.
+    public boolean isOperator(PlayerRef playerRef) {
+        if (playerRef == null || operatorPermission == null) {
+            return false;
+        }
+        try {
+            return playerRef.hasPermission(operatorPermission);
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
+    public synchronized boolean isBlockEditLocked(String playerId) {
+        return playerId != null && blockEditLockedPlayerIds.contains(playerId);
+    }
+
+    // The one block-edit judgement every damage/break/place
+    // system uses (see BlockEditPolicy). taskAllows is for a
+    // future specific task that needs breaking: it must be
+    // true only for that task's exact player/target/window.
+    // No current task allows it, so callers pass false.
+    public boolean mayEditBlocks(PlayerRef playerRef, boolean taskAllows) {
+        if (playerRef == null) {
+            return false;
+        }
+        String playerId = playerRef.getUuid().toString();
+        boolean matchLocked = isInMatch(playerId) || isBlockEditLocked(playerId);
+        return BlockEditPolicy.mayEditBlocks(
+                isOperator(playerRef), matchLocked, taskAllows);
+    }
+
+    // A match player is back in the lobby: block edits follow
+    // the normal operator rule again. Called by the bridges
+    // on confirmed lobby arrival / lobby entry only.
+    public synchronized void unlockBlockEdits(String playerId) {
+        if (playerId != null) {
+            blockEditLockedPlayerIds.remove(playerId);
+        }
+    }
+
     // Is this player a COW animal in a live match right now
     // (scramble or playing)? Used by CowActionAnimationSystem
     // to swap the cow's dig/use/activate swing for its hurt
@@ -372,6 +439,8 @@ public final class MatchRegistry {
             return owner != null && owner.bridge() != bridge;
         });
         bridge.setProtectedWorldGuard(this::isProtectedWorld);
+        bridge.setOperatorGuard(this::isOperator);
+        bridge.setLobbyArrivalHandler(this::unlockBlockEdits);
     }
 
     // Is this world a live farm copy owned by a match context
@@ -462,6 +531,7 @@ public final class MatchRegistry {
             contexts.put(context.id(), context);
             for (String playerId : context.rosterIds()) {
                 ownerByPlayerId.put(playerId, context);
+                blockEditLockedPlayerIds.add(playerId);
             }
         }
         log.accept("Haywire: match #" + generation + " launched ("
@@ -505,6 +575,10 @@ public final class MatchRegistry {
                                      List<LobbyManager.LobbyEntry> pendingEntries,
                                      boolean requeued) {
         removeContext(context);
+        // Never left the lobby: no block-edit lock to keep.
+        synchronized (this) {
+            blockEditLockedPlayerIds.removeAll(context.rosterIds());
+        }
         synchronized (this) {
             consecutiveSpawnFailures = requeued
                     ? context.game().getConsecutiveSpawnFailures() : 0;
@@ -674,6 +748,10 @@ public final class MatchRegistry {
             try { bridge.releaseAllCarryEffects(); } catch (RuntimeException e) { log.accept("Haywire shutdown: carry release failed: " + e); }
             try { bridge.clearStationMarkers(); } catch (RuntimeException e) { log.accept("Haywire shutdown: marker clear failed: " + e); }
             try { bridge.shutdownInstance(); } catch (RuntimeException e) { log.accept("Haywire shutdown: instance cleanup failed: " + e); }
+            try { bridge.restoreAllGameModes(); } catch (RuntimeException e) { log.accept("Haywire shutdown: gamemode restore failed: " + e); }
+        }
+        synchronized (this) {
+            blockEditLockedPlayerIds.clear();
         }
     }
 
