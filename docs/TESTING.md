@@ -3,7 +3,26 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin chain crash fix (2026-12-28)
+## Latest retest — Q spin exact Weapons.zip chain (2026-12-28)
+
+Exact copy of vanilla battleaxe whirlwind chain
+from Weapons.zip into Haywire_Chicken_Spin*
+(Interactions/Haywire/), tweakable: windup
+WhirlwindCharging, Repeat 10x fork spin effect
+(WhirlwindChargedSpin + Battleaxe_Signature_
+Whirlwind particles at Hip + trail/sounds) and
+selector, end WhirlwindCharged. Gates removed:
+StatsCondition SignatureEnergy cost and ChangeStat
+-100 gone; selector HitBlock/HitEntity removed so
+no block breaking/damage (Java farmer knockback
+unchanged). Pull, mvn package, replace jar,
+restart, boot FIRST (new interaction assets
+validate at boot; if boot fails send validation
+lines), join lobby, chicken run: complete a task,
+press Q — looping spin + particles like axe,
+nothing lingering on floor.
+
+## Previous retest — Q spin chain crash fix (2026-12-28)
 
 Boot crashed: ApplyEffect Entity "Self" is not a
 valid value (valid: User/Owner/Target). Fixed to

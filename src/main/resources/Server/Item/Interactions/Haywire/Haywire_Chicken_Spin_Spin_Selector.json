@@ -1,0 +1,16 @@
+{
+  "Type": "Selector",
+  "RunTime": 0.087,
+  "Selector": {
+    "Id": "Horizontal",
+    "Direction": "ToLeft",
+    "TestLineOfSight": true,
+    "ExtendTop": 0.5,
+    "ExtendBottom": 1.5,
+    "StartDistance": 0.1,
+    "EndDistance": 3,
+    "Length": 360,
+    "RollOffset": 0,
+    "YawStartOffset": -180
+  }
+}

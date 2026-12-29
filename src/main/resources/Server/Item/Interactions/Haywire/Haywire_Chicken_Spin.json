@@ -1,1 +1,43 @@
-{"Interactions":[{"Duration":1.8,"EffectId":"Battleaxe_Whirlwind","Entity":"User","Type":"ApplyEffect"},{"Effects":{"ClearAnimationOnFinish":true,"ItemAnimationId":"Whirlwind","ItemPlayerAnimationsId":"Battleaxe","Particles":[{"SystemId":"Battleaxe_Signature_Whirlwind"}]},"RunTime":1.8,"Type":"Simple"}],"Type":"Serial"}
+{
+  "Type": "Serial",
+  "Interactions": [
+    {
+      "Type": "ApplyEffect",
+      "EffectId": "Battleaxe_Whirlwind"
+    },
+    {
+      "Type": "Replace",
+      "Var": "Signature_Whirlwind_Windup",
+      "DefaultOk": true,
+      "DefaultValue": {
+        "Interactions": [
+          "Haywire_Chicken_Spin_Windup"
+        ]
+      }
+    },
+    {
+      "Type": "Replace",
+      "Var": "Signature_Whirlwind_Spin_Repeat",
+      "DefaultOk": true,
+      "DefaultValue": {
+        "Interactions": [
+          "Haywire_Chicken_Spin_Spin_Repeat"
+        ]
+      }
+    },
+    {
+      "Type": "Replace",
+      "Var": "Signature_Whirlwind_End",
+      "DefaultOk": true,
+      "DefaultValue": {
+        "Interactions": [
+          "Haywire_Chicken_Spin_End"
+        ]
+      }
+    },
+    {
+      "Type": "ClearEntityEffect",
+      "EntityEffectId": "Battleaxe_Whirlwind"
+    }
+  ]
+}

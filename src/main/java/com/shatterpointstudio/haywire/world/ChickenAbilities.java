@@ -295,12 +295,12 @@ public final class ChickenAbilities {
             TransformComponent transform = store.getComponent(ref,
                     TransformComponent.getComponentType());
             boolean axeClipPlayed = runVanillaWhirlwind(ref, store);
-            // Visual guarantee: the chain's animation may
-            // not render on the chicken morph (no axe held,
-            // trail nodes missing — no spin/particles live
-            // 2026-12-28). The direct clip play is proven
-            // visible on the morph.
-            playBattleaxeSpin(ref, store);
+            // Exact Weapons.zip chain copy now owns the
+            // animation (WhirlwindCharging -> 10x
+            // WhirlwindChargedSpin repeat -> WhirlwindCharged)
+            // and particles. Direct clip play would fight
+            // it, so it is fallback only if chain missing.
+            if (!axeClipPlayed) playBattleaxeSpin(ref, store);
             if (!axeClipPlayed) {
                 // Fallback only: flap + server body-yaw turn.
                 if (transform != null) {

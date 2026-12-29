@@ -1,0 +1,19 @@
+{
+  "Type": "Selector",
+  "RunTime": 0.145,
+  "Effects": {
+    "ItemAnimationId": "WhirlwindCharged"
+  },
+  "Selector": {
+    "Id": "Horizontal",
+    "Direction": "ToLeft",
+    "TestLineOfSight": true,
+    "ExtendTop": 0.5,
+    "ExtendBottom": 1.5,
+    "StartDistance": 0.1,
+    "EndDistance": 3,
+    "Length": 210,
+    "RollOffset": 0,
+    "YawStartOffset": -180
+  }
+}
