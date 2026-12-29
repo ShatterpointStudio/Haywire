@@ -100,6 +100,13 @@ public final class ChickenAbilities {
         float qGaugeFrom;
         float qGaugeTo;
         long qGaugeStartMs;
+        // Colored-background fade-out alpha (deplete):
+        // decays at vanilla's disc crossfade rate
+        // (5/s, from the client binary) instead of
+        // tracking the fast gauge sweep, which cut
+        // the gold off early (2026-12-28).
+        float qFadeAlpha;
+        long qFadeLastMs;
         final long[] errUntilMs = new long[3];
         boolean wasAnimating;
     }
@@ -547,12 +554,33 @@ public final class ChickenAbilities {
     private static final long ERROR_FLASH_MS = 350;
 
     private void setQEnergy(State state, float target, long now) {
+        // Starting a deplete: capture the gold alpha
+        // currently on screen so it fades away from
+        // there, vanilla-style, rather than snapping.
+        if (target < state.qGaugeTo) {
+            state.qFadeAlpha = meterAlpha(state);
+            state.qFadeLastMs = now;
+        }
         state.qGaugeFrom = state.qGauge;
         state.qGaugeTo = target;
         state.qGaugeStartMs = now;
     }
 
+    // Vanilla disc crossfade rate (client binary):
+    // alpha lerps toward target at 5/s.
+    private static final float Q_FADE_RATE = 5.0f;
+
     private static void stepAnimations(State state, long now) {
+        // Fade-out runs on its own clock so the gold
+        // background eases away after the gauge sweep
+        // finishes, mirroring vanilla's crossfade.
+        if (state.qGaugeTo < 1.0f && state.qFadeAlpha > 0.0f) {
+            float dt = Math.max(0.0f,
+                    (now - state.qFadeLastMs) / 1000.0f);
+            state.qFadeLastMs = now;
+            state.qFadeAlpha *= (float) Math.exp(-Q_FADE_RATE * dt);
+            if (state.qFadeAlpha < 0.02f) state.qFadeAlpha = 0.0f;
+        }
         if (state.qGauge == state.qGaugeTo) return;
         float t = Math.min(1.0f,
                 (now - state.qGaugeStartMs) / (float) Q_GAUGE_MS);
@@ -564,9 +592,12 @@ public final class ChickenAbilities {
         if (t >= 1.0f) state.qGauge = state.qGaugeTo;
     }
 
-    // Gold meter alpha: 0 until the gauge passes 55%,
-    // smoothstep to full at 100% (reverse on deplete).
+    // Gold alpha on screen. Charging: 0 until the
+    // gauge passes 55%, smoothstep to full at 100%.
+    // Depleting: the captured fade-out alpha above,
+    // decaying at vanilla's 5/s crossfade rate.
     private static float meterAlpha(State state) {
+        if (state.qGaugeTo < 1.0f) return state.qFadeAlpha;
         float x = Math.max(0.0f, Math.min(1.0f,
                 (state.qGauge - 0.55f) / 0.45f));
         return x * x * (3.0f - 2.0f * x);
@@ -574,6 +605,7 @@ public final class ChickenAbilities {
 
     private static boolean animating(State state, long now) {
         return state.qGauge != state.qGaugeTo
+                || state.qFadeAlpha > 0.0f
                 || now < state.errUntilMs[0]
                 || now < state.errUntilMs[1]
                 || now < state.errUntilMs[2];
@@ -599,7 +631,10 @@ public final class ChickenAbilities {
         long burst = remainingSeconds(state.burstReadyAtMs, now);
         long egg = remainingSeconds(state.eggReadyAtMs, now);
         long spin = remainingSeconds(state.spinReadyAtMs, now);
-        String qState = spin > 0 ? Long.toString(spin) : "";
+        // No number on Q: vanilla signature slot shows
+        // no countdown after use (2026-12-28). E/R keep
+        // theirs, like vanilla ability cooldowns.
+        String qState = "";
         boolean qReady = spin == 0 && state.spinCharged;
         String eState = burst == 0 ? "" : Long.toString(burst);
         String rState = egg == 0 ? "" : Long.toString(egg);

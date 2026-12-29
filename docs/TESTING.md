@@ -3,7 +3,20 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — gold meter fade + gauge ease-out (2026-12-28)
+## Latest retest — Q fade-out + no Q number (2026-12-28)
+
+The colored (gold) background now fades away at
+vanilla's disc crossfade rate (5/s, from the client
+binary) on its own clock after using Q, instead of
+tracking the fast gauge sweep which cut it off
+early. Q also no longer shows a number countdown
+after activating — vanilla's signature slot has
+none (E/R keep theirs). Pull, mvn package, replace
+jar, restart, boot, join lobby FIRST. Chicken run:
+complete a task, press Q — gold background should
+fade out smoothly and no number should appear on Q.
+
+## Previous retest — gold meter fade + gauge ease-out (2026-12-28)
 
 Better, but the yellow/gold ChargeMeter stuttered
 while overlaying the gauge and popped in
