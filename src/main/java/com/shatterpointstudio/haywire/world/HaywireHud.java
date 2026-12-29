@@ -225,11 +225,12 @@ public final class HaywireHud extends CustomUIHud {
     // qChargeAnim: -1 idle, else 0..1 through the native
     // charge animation. *ErrorAlpha: 0 idle, else the
     // fading red overlay opacity (native fade in/out).
-    void showAbilities(String qState, boolean qReady, float qErrorAlpha, float qChargeAnim,
+    void showAbilities(String qState, boolean qReady, float qErrorAlpha, float qChargeAnim, float qDepleteAnim,
                        String eState, boolean eReady, float eCooldown, float eErrorAlpha,
                        String rState, boolean rReady, float rCooldown, float rErrorAlpha) {
         String shown = qState + "|" + qReady + "|" + Math.round(qErrorAlpha * 20)
-                + "|" + Math.round(qChargeAnim * 40) + "|" + eState + "|" + eReady
+                + "|" + Math.round(qChargeAnim * 40) + "|" + Math.round(qDepleteAnim * 40)
+                + "|" + eState + "|" + eReady
                 + "|" + Math.round(eCooldown * 20) + "|" + Math.round(eErrorAlpha * 20)
                 + "|" + rState + "|" + rReady
                 + "|" + Math.round(rCooldown * 20) + "|" + Math.round(rErrorAlpha * 20);
@@ -251,7 +252,7 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityQChip.Visible", qReady);
         commands.set("#HaywireAbilityQChipDim.Visible", !qReady);
         setErrorOverlay(commands, "#HaywireAbilityQError", qErrorAlpha);
-        setChargeAnimation(commands, qChargeAnim, qReady);
+        setChargeAnimation(commands, qChargeAnim, qDepleteAnim, qReady);
         commands.set("#HaywireAbilityEState.Text", eState);
         commands.set("#HaywireAbilityEStateShadow.Text", eState);
         commands.set("#HaywireAbilityEReady.Visible", eReady);
@@ -298,8 +299,13 @@ public final class HaywireHud extends CustomUIHud {
     // ChargeMeter fade, ready-disc pulse — all via
     // predefined layers toggled with .Visible (see
     // crash fix above; no setObject Anchor/Background).
-    private static void setChargeAnimation(UICommandBuilder commands, float anim,
-                                           boolean qReady) {
+    private static void setChargeAnimation(UICommandBuilder commands, float chargeAnim,
+                                           float depleteAnim, boolean qReady) {
+        // Vanilla deplete on use is the charge animation in
+        // reverse: gauge drains 1->0, meter fades, ready disc
+        // pulses and settles into not-ready (Alayna 2026-12-28).
+        boolean depleting = depleteAnim >= 0.0f;
+        float anim = depleting ? depleteAnim : chargeAnim;
         boolean active = anim >= 0.0f;
         commands.set("#HaywireAbilityQChargeBar.Visible", active);
         commands.set("#HaywireAbilityQChargeShadow.Visible", active);
@@ -312,9 +318,11 @@ public final class HaywireHud extends CustomUIHud {
         float eased = 1.0f - (float) Math.pow(1.0f - t, 3);
         float pulse = active ? (float) Math.sin(Math.PI * t) : 0.0f;
         if (active) {
-            commands.set("#HaywireAbilityQChargeBar.Value", eased);
-            commands.set("#HaywireAbilityQChargeShadow.Value",
-                    Math.max(0.0f, eased - 0.08f));
+            float gauge = depleting ? 1.0f - eased : eased;
+            commands.set("#HaywireAbilityQChargeBar.Value", gauge);
+            commands.set("#HaywireAbilityQChargeShadow.Value", depleting
+                    ? Math.min(1.0f, gauge + 0.08f)
+                    : Math.max(0.0f, gauge - 0.08f));
         }
         int meterBucket = pulse <= 0.0f ? 0
                 : Math.min(100, Math.max(5, Math.round(pulse * 20) * 5));

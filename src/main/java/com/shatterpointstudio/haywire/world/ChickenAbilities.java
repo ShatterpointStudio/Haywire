@@ -95,6 +95,7 @@ public final class ChickenAbilities {
         long eErrorStartMs;
         long rErrorStartMs;
         long qChargeAnimStartMs;
+        long qDepleteAnimStartMs;
     }
 
     private final Map<String, State> states = new HashMap<>();
@@ -221,6 +222,8 @@ public final class ChickenAbilities {
             return;
         }
         state.spinCharged = false;
+        state.qChargeAnimStartMs = 0;
+        state.qDepleteAnimStartMs = now; // vanilla deplete animation on use
         AnimalConfig config = config();
         state.spinReadyAtMs = now + (long) (config.spinChargeCooldownSeconds * 1000);
         state.spinStartedAtMs = now;
@@ -551,7 +554,9 @@ public final class ChickenAbilities {
                 || errorAlpha(state.eErrorStartMs, now) > 0
                 || errorAlpha(state.rErrorStartMs, now) > 0
                 || (state.qChargeAnimStartMs > 0
-                    && now - state.qChargeAnimStartMs < CHARGE_ANIM_MS + 100);
+                    && now - state.qChargeAnimStartMs < CHARGE_ANIM_MS + 100)
+                || (state.qDepleteAnimStartMs > 0
+                    && now - state.qDepleteAnimStartMs < CHARGE_ANIM_MS + 100);
         if (!force && now - state.lastHudMs < (animating ? 25 : 250)) return;
         state.lastHudMs = now;
         long burst = remainingSeconds(state.burstReadyAtMs, now);
@@ -571,8 +576,11 @@ public final class ChickenAbilities {
         float qChargeAnim = state.qChargeAnimStartMs > 0
                 && now - state.qChargeAnimStartMs < CHARGE_ANIM_MS
                 ? (now - state.qChargeAnimStartMs) / (float) CHARGE_ANIM_MS : -1.0f;
+        float qDepleteAnim = state.qDepleteAnimStartMs > 0
+                && now - state.qDepleteAnimStartMs < CHARGE_ANIM_MS
+                ? (now - state.qDepleteAnimStartMs) / (float) CHARGE_ANIM_MS : -1.0f;
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(
-                qState, qReady, errorAlpha(state.qErrorStartMs, now), qChargeAnim,
+                qState, qReady, errorAlpha(state.qErrorStartMs, now), qChargeAnim, qDepleteAnim,
                 eState, burst == 0, eCooldown, errorAlpha(state.eErrorStartMs, now),
                 rState, egg == 0, rCooldown, errorAlpha(state.rErrorStartMs, now)));
     }

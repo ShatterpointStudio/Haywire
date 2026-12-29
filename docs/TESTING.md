@@ -3,7 +3,19 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — smooth Q charge animation (2026-12-28)
+## Latest retest — Q deplete animation on use (2026-12-28)
+
+Vanilla plays a deplete animation when Q is used
+and the charge runs out; ours just flipped state.
+Now the charge animation in reverse over 700ms at
+25ms tick: gauge drains, meter fades, ready disc
+pulses and settles into not-ready. Pull, mvn
+package, replace jar, restart, boot, join lobby
+FIRST. Chicken run: complete a task (charge
+animation), press Q — deplete animation should
+play smoothly like vanilla, no disconnect.
+
+## Previous retest — smooth Q charge animation (2026-12-28)
 
 Q charge now replicates vanilla client tween at
 25ms tick: ease-out gauge fill, cyan shadow trailing,
