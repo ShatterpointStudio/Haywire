@@ -3,13 +3,14 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin particles + longer spin (2026-12-28)
+## Latest retest — Q spin near axe length + swing particles (2026-12-28)
 
-Q spin now lasts 1.2s (was 0.6; saved 0.6 in
-chicken.json migrates once, edit SpinDurationSeconds
-to tune), whirlwind clip replays halfway, and the
-vanilla axe-swing particles (read from the
-Battleaxe_Whirlwind effect) re-spawn every
+Q spin now lasts 1.8s, just under the ~2s axe
+whirlwind (saved 0.6/1.2 in chicken.json migrates
+once, edit SpinDurationSeconds to tune), whirlwind
+clip replays every 0.6s, and the vanilla
+Battleaxe_Signature_Whirlwind swing particles
+re-spawn every
 SpinParticleIntervalSeconds (0.15, 0 = off) through
 the spin. Farmer stepping into radius mid-spin is
 knocked back once. Pull, mvn package, replace jar,

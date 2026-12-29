@@ -102,8 +102,8 @@ spin_charge_cooldown_seconds: 1.0
 spin_radius: 2.5
 spin_knockback: 9.0
 # Extended 2026-12-28: whirlwind clip replays halfway.
-# Live key: SpinDurationSeconds. Default: 1.2
-spin_duration_seconds: 1.2
+# Live key: SpinDurationSeconds. Default: 1.8
+spin_duration_seconds: 1.8
 # Axe-swing particles re-spawn this often while spinning
 # (vanilla Battleaxe_Whirlwind effect particles).
 # Live key: SpinParticleIntervalSeconds. Default: 0.15

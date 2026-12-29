@@ -86,7 +86,7 @@ public final class ChickenAbilities {
         long spinEndsAtMs;
         long spinStartedAtMs;
         long spinNextParticleMs;
-        boolean spinClipReplayed;
+        long spinNextClipReplayMs;
         boolean spinHitDone;
         float spinStartYaw;
         boolean spinYawKnown;
@@ -247,7 +247,7 @@ public final class ChickenAbilities {
         state.spinStartedAtMs = now;
         state.spinEndsAtMs = now + (long) (config.spinDurationSeconds * 1000);
         state.spinNextParticleMs = now;
-        state.spinClipReplayed = false;
+        state.spinNextClipReplayMs = now + 600;
         state.spinHitDone = false;
         state.spinYawKnown = false;
         log.accept("Haywire chicken: spin attack for " + playerId);
@@ -346,15 +346,14 @@ public final class ChickenAbilities {
         AnimalConfig config = config();
         boolean particlesDue = config.spinParticleIntervalSeconds > 0
                 && now >= state.spinNextParticleMs;
-        boolean replayDue = !state.spinClipReplayed
-                && now >= state.spinStartedAtMs
-                        + (state.spinEndsAtMs - state.spinStartedAtMs) / 2;
+        boolean replayDue = now >= state.spinNextClipReplayMs
+                && now < state.spinEndsAtMs;
         if (!particlesDue && !replayDue && state.spinHitDone) return;
         if (particlesDue) {
             state.spinNextParticleMs = now
                     + (long) (config.spinParticleIntervalSeconds * 1000);
         }
-        if (replayDue) state.spinClipReplayed = true;
+        if (replayDue) state.spinNextClipReplayMs = now + 600;
         Universe universe = Universe.get();
         World world = universe == null ? null
                 : universe.getWorld(playerRef.getWorldUuid());
@@ -415,6 +414,13 @@ public final class ChickenAbilities {
         if (spinParticleIds != null) return spinParticleIds;
         java.util.List<String> ids = new java.util.ArrayList<>();
         try {
+            // The whirlwind swing visual itself (verified in
+            // the particle asset map, never spawned blind).
+            if (com.hypixel.hytale.server.core.asset.type.particle
+                    .config.ParticleSystem.getAssetMap()
+                    .getAsset("Battleaxe_Signature_Whirlwind") != null) {
+                ids.add("Battleaxe_Signature_Whirlwind");
+            }
             var effect = com.hypixel.hytale.server.core.asset.type
                     .entityeffect.config.EntityEffect.getAssetMap()
                     .getAsset("Battleaxe_Whirlwind");

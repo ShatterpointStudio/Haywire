@@ -265,7 +265,7 @@ public class AnimalConfig {
     public double spinKnockback = 9.0;
     // Extended 2026-12-28 (Alayna): 0.6 felt too short;
     // clip replays halfway so the whirlwind fills it.
-    public double spinDurationSeconds = 1.2;
+    public double spinDurationSeconds = 1.8;
     // How often the axe-swing particles re-spawn while
     // spinning. 0 turns the particles off.
     public double spinParticleIntervalSeconds = 0.15;
@@ -312,12 +312,13 @@ public class AnimalConfig {
     }
 
     // Spin-duration migration (2026-12-28): untouched saved
-    // 0.6 moves to the extended 1.2 once; custom values win.
+    // 0.6 -> 1.2 -> 1.8 (just under the ~2s axe whirlwind);
+    // custom values win.
     public boolean applyChickenSpinMigration() {
-        if (chickenSpinVersion >= 1) return false;
-        chickenSpinVersion = 1;
-        if (spinDurationSeconds == 0.6) {
-            spinDurationSeconds = 1.2;
+        if (chickenSpinVersion >= 2) return false;
+        chickenSpinVersion = 2;
+        if (spinDurationSeconds == 0.6 || spinDurationSeconds == 1.2) {
+            spinDurationSeconds = 1.8;
             return true;
         }
         return false;

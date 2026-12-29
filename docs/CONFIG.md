@@ -61,7 +61,7 @@ Chicken kit keys (`chicken.json` only, 2026-12-26):
 `FlutterFallSpeed` 1.4, `GlideSpeed` 6 (passive: hold space
 while falling), `DoubleJumpVelocity` 8.5, `SpinChargeCooldownSeconds` 1 (spin itself needs a
 charge earned by completing a task station, max one), `SpinRadius` 2.5, `SpinKnockback` 9, `SpinDurationSeconds`
-1.2 (extended 2026-12-28, clip replays halfway; saved 0.6 migrated once), `SpinParticleIntervalSeconds` 0.15 (axe-swing particles while spinning, 0 = off) (Q 360 spin attack, E burst, R egg). Q/E/R rebindable as Haywire Ability 1/2/3. Small hitbox
+1.8 (just under ~2s axe whirlwind, clip replays every 0.6s; saved 0.6/1.2 migrated once), `SpinParticleIntervalSeconds` 0.15 (axe-swing particles while spinning, 0 = off) (Q 360 spin attack, E burst, R egg). Q/E/R rebindable as Haywire Ability 1/2/3. Small hitbox
 0.6x0.9 is the `Haywire_Chicken_Small` model asset.
 
 Lobby selector spots live in `lobby.json`
