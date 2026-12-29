@@ -113,6 +113,13 @@ public final class ChickenAbilities {
         final float[] errAlpha = {1, 1, 1};
         final int[] errFlips = new int[3];
         final boolean[] errActive = new boolean[3];
+        // End-settle delivery: keep sending at tick rate
+        // briefly after the animation maths settles, and
+        // force the final frame, so the last step is not
+        // delayed by the idle 250ms throttle (stutter at
+        // the end, Alayna 2026-12-28).
+        boolean wasAnimating;
+        long settleUntilMs;
     }
 
     private final Map<String, State> states = new HashMap<>();
@@ -638,19 +645,31 @@ public final class ChickenAbilities {
             }
         } else if (state.qScaleDown) {
             state.qSize = lerpRate(state.qSize, 128.0f, dt, 20.0f);
-            if (state.qSize < 1.01f * 128.0f) {
+            // Finish within half a unit, not 1.01x (129.3):
+            // the old snap jumped the disc ~1.3 units in
+            // one frame at the very end of the pulse.
+            if (state.qSize < 128.5f) {
                 state.qSize = 128.0f;
                 state.qScaleDown = false;
             }
         }
         for (int slot = 0; slot < 3; slot++) {
             if (!state.errActive[slot]) continue;
+            // After the native 5 flips, fade to zero instead
+            // of hiding instantly at ~0.5 alpha (visible pop
+            // at the end). Faster rate so total time stays
+            // close to native.
+            float rate = state.errTarget[slot] == 0.0f ? 20.0f : 10.0f;
             state.errAlpha[slot] = lerpRate(state.errAlpha[slot],
-                    state.errTarget[slot], dt, 10.0f);
-            if (state.errFlips[slot] > 4) {
-                state.errActive[slot] = false;
-                state.errAlpha[slot] = 1.0f;
-                state.errTarget[slot] = 1.0f;
+                    state.errTarget[slot], dt, rate);
+            if (state.errTarget[slot] == 0.0f) {
+                if (state.errAlpha[slot] < 0.02f) {
+                    state.errActive[slot] = false;
+                    state.errAlpha[slot] = 1.0f;
+                    state.errTarget[slot] = 1.0f;
+                }
+            } else if (state.errFlips[slot] > 4) {
+                state.errTarget[slot] = 0.0f;
             } else if (state.errAlpha[slot] > 0.9f
                     && state.errTarget[slot] == 1.0f) {
                 state.errTarget[slot] = 0.4f;
@@ -683,7 +702,23 @@ public final class ChickenAbilities {
     private void updateHud(String playerId, long now, boolean force) {
         State state = state(playerId);
         stepAnimations(state, now);
-        if (!force && now - state.lastHudMs < (animating(state) ? 25 : 250)) return;
+        boolean animatingNow = animating(state);
+        if (animatingNow) state.settleUntilMs = now + 200;
+        // The transition to settled forces one final frame
+        // immediately; without it the last values waited
+        // out the idle 250ms throttle and the animation
+        // visibly stuttered at the end.
+        boolean settleFrame = state.wasAnimating && !animatingNow;
+        state.wasAnimating = animatingNow;
+        // Throttle BELOW the 25ms tick period while
+        // animating (12ms): at exactly 25ms, tick jitter
+        // dropped every other frame (24ms gap = skip,
+        // 49ms = send), halving delivery to an irregular
+        // ~20Hz. 12ms lets every fast tick send (~40Hz);
+        // faster sends would only queue in world.execute
+        // and burst-apply on the world thread.
+        long throttle = now < state.settleUntilMs ? 12 : 250;
+        if (!force && !settleFrame && now - state.lastHudMs < throttle) return;
         state.lastHudMs = now;
         long burst = remainingSeconds(state.burstReadyAtMs, now);
         long egg = remainingSeconds(state.eggReadyAtMs, now);

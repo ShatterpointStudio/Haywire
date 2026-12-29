@@ -336,6 +336,11 @@ Group #HaywireAbilitiesGroup {
 
           // Predefined pulse sizes every 2 units (crash
           // fix: no dynamic Anchor updates from server).
+          Group #HaywireAbilityQReadyPulse129 {
+            Anchor: (Width: 129, Height: 129, Left: 0, Top: 0);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
           Group #HaywireAbilityQReadyPulse130 {
             Anchor: (Width: 130, Height: 130, Left: -1, Top: -1);
             Background: "Assets/BackgroundSignatureAbilityReady.png";

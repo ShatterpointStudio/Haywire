@@ -3,7 +3,29 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — animation speed + blue line (2026-12-28)
+## Latest retest — animation smoothness + end stutter (2026-12-28)
+
+Less smooth than vanilla, stutter at the end. Causes
+found: the 25ms HUD throttle equalled the 25ms tick
+period, so jitter dropped every other frame (~20Hz
+irregular); each frame re-sent ~34 static fields;
+1% dedupe rounding swallowed slow end values then
+jumped; the final settled frame waited out the idle
+250ms throttle; error flash hid instantly at ~0.5
+alpha; pulse snapped 130 -> 128. Now: 12ms throttle
+while animating (every tick sends), only changed
+fields per frame, 0.1% gauge dedupe, forced final
+settle frame + 200ms settle tail, error fades to
+zero, 129 pulse layer. No Transition/Animation/
+Opacity tween exists in server CustomUI (checked all
+166 gallery .ui files); Sprite is the one proven
+client-side animation, held as next experiment if
+this still feels off. Pull, mvn package, replace jar,
+restart, boot, join lobby FIRST. Chicken run:
+complete a task (charge smoothness + end), press Q
+(deplete + end), press Q uncharged (error pulse end).
+
+## Previous retest — animation speed + blue line (2026-12-28)
 
 Speed felt much different and a blue line sat on
 the sword top. Causes: every animation update sent

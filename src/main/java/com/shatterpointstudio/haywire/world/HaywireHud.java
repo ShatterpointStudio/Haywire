@@ -123,6 +123,15 @@ public final class HaywireHud extends CustomUIHud {
     // speed (Alayna, 2026-12-28).
     private final java.util.Map<String, Integer> layerBuckets =
             new java.util.HashMap<>();
+    // Last sent value per ability-overlay field, so an
+    // animation frame only sends fields that actually
+    // changed (~6 commands) instead of re-sending all
+    // ~34 static fields every tick. Smaller packets =
+    // less client apply work per frame = smoother
+    // (Alayna, 2026-12-28). Cleared on hide so the next
+    // show re-asserts everything.
+    private final java.util.Map<String, Object> abilityFields =
+            new java.util.HashMap<>();
     private boolean inputBindingsHidden;
     private final PlayerRef playerRef;
     private boolean eggSplatShown;
@@ -237,13 +246,18 @@ public final class HaywireHud extends CustomUIHud {
                        float qWhite, float qShadow, float qBgAlpha, int qSize,
                        String eState, boolean eReady, float eCooldown, float eErrorAlpha,
                        String rState, boolean rReady, float rCooldown, float rErrorAlpha) {
+        // Finer dedupe on the continuous gauge values
+        // (0.1% steps, was 1%): near the end of charge/
+        // deplete the values move slowly, and 1% rounding
+        // swallowed several ticks then jumped — part of
+        // the end stutter.
         String shown = qState + "|" + qReady + "|" + Math.round(qErrorAlpha * 50)
-                + "|" + Math.round(qWhite * 100) + "|" + Math.round(qShadow * 100)
+                + "|" + Math.round(qWhite * 1000) + "|" + Math.round(qShadow * 1000)
                 + "|" + Math.round(qBgAlpha * 50) + "|" + qSize
                 + "|" + eState + "|" + eReady
-                + "|" + Math.round(eCooldown * 20) + "|" + Math.round(eErrorAlpha * 50)
+                + "|" + Math.round(eCooldown * 200) + "|" + Math.round(eErrorAlpha * 50)
                 + "|" + rState + "|" + rReady
-                + "|" + Math.round(rCooldown * 20) + "|" + Math.round(rErrorAlpha * 50);
+                + "|" + Math.round(rCooldown * 200) + "|" + Math.round(rErrorAlpha * 50);
         // Re-assert hint hiding on every tick call, before
         // the dedupe return, so a failed first attempt
         // during scramble retries until it lands.
@@ -252,38 +266,48 @@ public final class HaywireHud extends CustomUIHud {
         abilitiesShown = true;
         abilitiesTextShown = shown;
         UICommandBuilder commands = new UICommandBuilder();
-        commands.set("#HaywireAbilitiesGroup.Visible", true);
-        commands.set("#HaywireAbilityQState.Text", qState);
-        commands.set("#HaywireAbilityQStateShadow.Text", qState);
-        commands.set("#HaywireAbilityQReady.Visible", qReady);
-        commands.set("#HaywireAbilityQNotReady.Visible", !qReady);
-        commands.set("#HaywireAbilityQIcon.Visible", qReady);
-        commands.set("#HaywireAbilityQIconDim.Visible", !qReady);
-        commands.set("#HaywireAbilityQChip.Visible", qReady);
-        commands.set("#HaywireAbilityQChipDim.Visible", !qReady);
+        setField(commands, "#HaywireAbilitiesGroup.Visible", true);
+        setField(commands, "#HaywireAbilityQState.Text", qState);
+        setField(commands, "#HaywireAbilityQStateShadow.Text", qState);
+        // QReady/QNotReady discs are owned by
+        // setChargeAnimation (crossfade/pulse), not here.
+        setField(commands, "#HaywireAbilityQIcon.Visible", qReady);
+        setField(commands, "#HaywireAbilityQIconDim.Visible", !qReady);
+        setField(commands, "#HaywireAbilityQChip.Visible", qReady);
+        setField(commands, "#HaywireAbilityQChipDim.Visible", !qReady);
         setErrorOverlay(commands, "#HaywireAbilityQError", qErrorAlpha);
         setChargeAnimation(commands, qWhite, qShadow, qBgAlpha, qSize, qReady);
-        commands.set("#HaywireAbilityEState.Text", eState);
-        commands.set("#HaywireAbilityEStateShadow.Text", eState);
-        commands.set("#HaywireAbilityEReady.Visible", eReady);
-        commands.set("#HaywireAbilityENotReady.Visible", !eReady);
-        commands.set("#HaywireAbilityEIcon.Visible", eReady);
-        commands.set("#HaywireAbilityEIconDim.Visible", !eReady);
-        commands.set("#HaywireAbilityECooldown.Value", eCooldown);
-        commands.set("#HaywireAbilityEChip.Visible", eReady);
-        commands.set("#HaywireAbilityEChipDim.Visible", !eReady);
+        setField(commands, "#HaywireAbilityEState.Text", eState);
+        setField(commands, "#HaywireAbilityEStateShadow.Text", eState);
+        setField(commands, "#HaywireAbilityEReady.Visible", eReady);
+        setField(commands, "#HaywireAbilityENotReady.Visible", !eReady);
+        setField(commands, "#HaywireAbilityEIcon.Visible", eReady);
+        setField(commands, "#HaywireAbilityEIconDim.Visible", !eReady);
+        setField(commands, "#HaywireAbilityECooldown.Value", eCooldown);
+        setField(commands, "#HaywireAbilityEChip.Visible", eReady);
+        setField(commands, "#HaywireAbilityEChipDim.Visible", !eReady);
         setErrorOverlay(commands, "#HaywireAbilityEError", eErrorAlpha);
-        commands.set("#HaywireAbilityRState.Text", rState);
-        commands.set("#HaywireAbilityRStateShadow.Text", rState);
-        commands.set("#HaywireAbilityRReady.Visible", rReady);
-        commands.set("#HaywireAbilityRNotReady.Visible", !rReady);
-        commands.set("#HaywireAbilityRIcon.Visible", rReady);
-        commands.set("#HaywireAbilityRIconDim.Visible", !rReady);
-        commands.set("#HaywireAbilityRCooldown.Value", rCooldown);
-        commands.set("#HaywireAbilityRChip.Visible", rReady);
-        commands.set("#HaywireAbilityRChipDim.Visible", !rReady);
+        setField(commands, "#HaywireAbilityRState.Text", rState);
+        setField(commands, "#HaywireAbilityRStateShadow.Text", rState);
+        setField(commands, "#HaywireAbilityRReady.Visible", rReady);
+        setField(commands, "#HaywireAbilityRNotReady.Visible", !rReady);
+        setField(commands, "#HaywireAbilityRIcon.Visible", rReady);
+        setField(commands, "#HaywireAbilityRIconDim.Visible", !rReady);
+        setField(commands, "#HaywireAbilityRCooldown.Value", rCooldown);
+        setField(commands, "#HaywireAbilityRChip.Visible", rReady);
+        setField(commands, "#HaywireAbilityRChipDim.Visible", !rReady);
         setErrorOverlay(commands, "#HaywireAbilityRError", rErrorAlpha);
         update(false, commands);
+    }
+
+    // Send one ability field only when its value changed
+    // since the last frame (see abilityFields).
+    private void setField(UICommandBuilder commands, String id, Object value) {
+        if (java.util.Objects.equals(abilityFields.get(id), value)) return;
+        abilityFields.put(id, value);
+        if (value instanceof Boolean b) commands.set(id, b);
+        else if (value instanceof Float f) commands.set(id, f);
+        else commands.set(id, String.valueOf(value));
     }
 
     // Native error flash fades in and out. CRASH FIX
@@ -332,27 +356,35 @@ public final class HaywireHud extends CustomUIHud {
         // shadow arc showed as a blue line on the sword
         // top (Alayna, 2026-12-28); vanilla shows no
         // gauge ring at rest either way.
-        boolean gaugeActive = (qWhite > 0.005f || qShadow > 0.005f)
-                && !(qWhite > 0.995f && qShadow > 0.995f);
-        commands.set("#HaywireAbilityQChargeBar.Visible", gaugeActive);
-        commands.set("#HaywireAbilityQChargeShadow.Visible", gaugeActive);
+        // Thresholds tightened (0.001/0.999, was
+        // 0.005/0.995) so the ring finishes draining/
+        // filling before it hides instead of vanishing
+        // a visible step early at the end.
+        boolean gaugeActive = (qWhite > 0.001f || qShadow > 0.001f)
+                && !(qWhite > 0.999f && qShadow > 0.999f);
+        setField(commands, "#HaywireAbilityQChargeBar.Visible", gaugeActive);
+        setField(commands, "#HaywireAbilityQChargeShadow.Visible", gaugeActive);
         if (gaugeActive) {
-            commands.set("#HaywireAbilityQChargeBar.Value", qWhite);
-            commands.set("#HaywireAbilityQChargeShadow.Value", qShadow);
+            setField(commands, "#HaywireAbilityQChargeBar.Value", qWhite);
+            setField(commands, "#HaywireAbilityQChargeShadow.Value", qShadow);
         }
         // ChargeMeter shows only while ready (native
         // SetVisible on ready toggle, no fade).
         setLayer(commands, "#HaywireAbilityQChargeMeter",
                 qReady ? 100 : 0);
-        int pulseSize = qSize <= 129 ? 0
+        // 129 layer included so the pulse settles
+        // 130 -> 129 -> 128 instead of jumping 130 -> 128
+        // in the final frame.
+        int pulseSize = qSize <= 128 ? 0
+                : qSize == 129 ? 129
                 : Math.min(256, 128 + Math.round((qSize - 128) / 2.0f) * 2);
         setLayer(commands, "#HaywireAbilityQReadyPulse", pulseSize);
         // Crossfade: ready disc alpha layers by qBgAlpha,
         // base ready disc only at full alpha / no pulse.
         int bgBucket = Math.round(qBgAlpha * 50) * 2;
-        commands.set("#HaywireAbilityQReady.Visible",
+        setField(commands, "#HaywireAbilityQReady.Visible",
                 pulseSize == 0 && bgBucket >= 100);
-        commands.set("#HaywireAbilityQNotReady.Visible", bgBucket < 100);
+        setField(commands, "#HaywireAbilityQNotReady.Visible", bgBucket < 100);
         setLayer(commands, "#HaywireAbilityQReadyAlpha",
                 pulseSize == 0 && bgBucket < 100 ? bgBucket : 0);
     }
@@ -362,6 +394,7 @@ public final class HaywireHud extends CustomUIHud {
         if (!abilitiesShown) return;
         abilitiesShown = false;
         abilitiesTextShown = null;
+        abilityFields.clear();
         UICommandBuilder commands = new UICommandBuilder();
         commands.set("#HaywireAbilitiesGroup.Visible", false);
         update(false, commands);
