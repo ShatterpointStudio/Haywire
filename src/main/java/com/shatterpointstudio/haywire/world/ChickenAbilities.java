@@ -336,23 +336,17 @@ public final class ChickenAbilities {
         }
     }
 
-    // While spinning: re-spawn axe-swing particles on the
-    // config interval, stopping 600 ms before the end so
-    // the last system dies with the spin (Alayna: they
-    // lingered after). The clip is NOT replayed — vanilla
-    // plays it once; the asset's looping/blending loops it
-    // smoothly client-side, restarting broke that.
+    // While spinning: knockback check only. Particles
+    // spawn ONCE at spin start, exactly like vanilla —
+    // the Battleaxe_Whirlwind effect applies its particle
+    // system once and the system's own lifeSpan runs the
+    // whole channel. Re-spawning every 0.15s stacked ~12
+    // systems whose tails persisted after the spin
+    // (Alayna, twice). The clip likewise plays once: it
+    // is one ~2s channel clip, not a loop to restart.
     private void spinTick(PlayerRef playerRef, String playerId,
                           State state, long now) {
-        AnimalConfig config = config();
-        boolean particlesDue = config.spinParticleIntervalSeconds > 0
-                && now >= state.spinNextParticleMs
-                && now < state.spinEndsAtMs - 600;
-        if (!particlesDue && state.spinHitDone) return;
-        if (particlesDue) {
-            state.spinNextParticleMs = now
-                    + (long) (config.spinParticleIntervalSeconds * 1000);
-        }
+        if (state.spinHitDone) return;
         Universe universe = Universe.get();
         World world = universe == null ? null
                 : universe.getWorld(playerRef.getWorldUuid());
@@ -364,7 +358,6 @@ public final class ChickenAbilities {
                 Store<EntityStore> store = ref.getStore();
                 TransformComponent transform = store.getComponent(ref,
                         TransformComponent.getComponentType());
-                if (particlesDue) spawnSpinParticles(ref, store, transform);
                 if (!state.spinHitDone && transform != null) {
                     spinKnockback(playerId, playerRef, state, transform, store);
                 }
@@ -439,10 +432,22 @@ public final class ChickenAbilities {
         spinParticleIds = ids;
         if (!spinParticlesLogged) {
             spinParticlesLogged = true;
+            // Exact lifeSpan per system (asset value, never
+            // guessed) — proves the once-spawned system
+            // dies with the ~2s channel.
+            StringBuilder detail = new StringBuilder();
+            for (String id : ids) {
+                var system = com.hypixel.hytale.server.core.asset.type
+                        .particle.config.ParticleSystem.getAssetMap()
+                        .getAsset(id);
+                detail.append(id).append(" lifeSpan=")
+                        .append(system == null ? "?" : system.getLifeSpan())
+                        .append("s; ");
+            }
             log.accept("Haywire chicken: axe-swing particle systems "
-                    + "from Battleaxe_Whirlwind: " + ids
+                    + "spawned once per spin: " + detail
                     + (ids.isEmpty()
-                            ? " — none found, spin has no particles" : ""));
+                            ? "none found, spin has no particles" : ""));
         }
         return ids;
     }
@@ -490,8 +495,18 @@ public final class ChickenAbilities {
             String clip = chooseBattleaxeSpinAnimation(names);
             if (!spinAnimationLogged) {
                 spinAnimationLogged = true;
+                // Exact asset flags: looping/speed/blending
+                // decide whether the client loops the clip
+                // or plays one channel-length pass.
+                var itemAnim = clip == null ? null
+                        : battleaxe.getAnimations().get(clip);
                 log.accept("Haywire chicken: Battleaxe animations " + names
-                        + " — spin clip chosen: " + clip);
+                        + " — spin clip chosen: " + clip
+                        + (itemAnim == null ? ""
+                                : " looping=" + itemAnim.looping
+                                        + " speed=" + itemAnim.speed
+                                        + " blending=" + itemAnim.blendingDuration
+                                        + " thirdPerson=" + itemAnim.thirdPerson));
             }
             if (clip == null) return false;
             AnimationUtils.playAnimation(ref, AnimationSlot.Action,
@@ -576,7 +591,12 @@ public final class ChickenAbilities {
             updateHud(playerId, now, false);
             if (now < state.spinEndsAtMs) {
                 spinTick(playerRef, playerId, state, now);
-            } else if (state.spinEndsAtMs > 0 && !state.spinAnimationStopped) {
+            } else if (state.spinEndsAtMs > 0 && !state.spinAnimationStopped
+                    && now >= state.spinStartedAtMs + 2100) {
+                // Stop only after the ~2s channel clip has
+                // finished its pass — stopping at the 1.8s
+                // gameplay end cut the clip's tail, which
+                // read as not looping like vanilla.
                 state.spinAnimationStopped = true;
                 Universe universe = Universe.get();
                 World world = universe == null ? null

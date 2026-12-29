@@ -104,8 +104,9 @@ spin_knockback: 9.0
 # Extended 2026-12-28: whirlwind clip replays halfway.
 # Live key: SpinDurationSeconds. Default: 1.8
 spin_duration_seconds: 1.8
-# Axe-swing particles re-spawn this often while spinning
-# (vanilla Battleaxe_Whirlwind effect particles).
+# Axe-swing particles spawn ONCE per spin, like vanilla
+# (the effect applies its system once; its lifeSpan runs
+# the channel). Only 0 matters here: it turns them off.
 # Live key: SpinParticleIntervalSeconds. Default: 0.15
 # 0 turns the particles off.
 spin_particle_interval_seconds: 0.15

@@ -3,17 +3,23 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin smooth loop, particles end with spin (2026-12-28)
+## Latest retest — Q spin vanilla channel, particles once (2026-12-28)
 
-The whirlwind clip now plays ONCE like vanilla — the
-asset's own looping/blending loops it smoothly
-client-side (restarting it every 0.6s broke the loop);
-it stops when the spin ends. Swing particles stop
-spawning 600 ms before the end so they die with the
-spin instead of lingering. Pull, mvn package, replace
+Root cause found: vanilla's whirlwind is one ~2s
+channel — the effect applies its particle system
+ONCE and the system's own lifeSpan runs the channel;
+the clip is one channel-length pass, not a loop.
+Ours re-spawned particles every 0.15s (~12 stacked
+systems, tails persisted) and stopped the clip at
+the 1.8s gameplay end, cutting its tail. Now:
+particles spawn once at spin start, clip plays its
+full pass (stop sent at 2.1s). Console logs each
+particle system's exact lifeSpan and the clip's
+looping/speed/blending flags once — send that line
+if it still feels off. Pull, mvn package, replace
 jar, restart, boot, join lobby FIRST. Chicken run:
-complete a task, press Q — smooth continuous spin
-animation, particles gone when it ends.
+complete a task, press Q — one smooth spin like the
+axe, particles gone when it ends.
 
 ## Previous retest — Q spin near axe length + swing particles (2026-12-28)
 
