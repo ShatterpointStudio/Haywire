@@ -3,7 +3,25 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin animation/particles context fix (2026-12-28)
+## Latest retest — Q spin direct exact clips (2026-12-28)
+
+Log proved chain queues (originalItem=none, held
+axe in memory, vars=null) yet renders nothing:
+chain effects are client-simulated against the
+synced held slot, empty on the chicken. Direct
+AnimationUtils play is proven on the morph, so Q
+now also drives exact vanilla clips at exact chain
+timings: WhirlwindCharging windup, then
+WhirlwindChargedSpin + whirlwind particles every
+87ms at current position (capped 0.15s, no floor
+linger), WhirlwindCharged at end. Pull, mvn
+package, replace jar, restart, boot FIRST, join
+lobby, chicken run: complete a task, press Q,
+walk away — looping spin + particles, nothing
+lingering. If a clip name is missing, console
+logs the Battleaxe set names.
+
+## Previous retest — Q spin animation/particles context fix (2026-12-28)
 
 Exact chain rendered nothing: client resolves
 ItemAnimationId against the item actually in hand

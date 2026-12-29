@@ -247,8 +247,8 @@ public final class ChickenAbilities {
         state.spinReadyAtMs = now + (long) (config.spinChargeCooldownSeconds * 1000);
         state.spinStartedAtMs = now;
         state.spinEndsAtMs = now + (long) (config.spinDurationSeconds * 1000);
-        state.spinNextParticleMs = now;
-        state.spinNextClipMs = now + 450;
+        state.spinNextParticleMs = now + 145;
+        state.spinNextClipMs = now + 145;
         state.spinAnimationStopped = false;
         state.spinHitDone = false;
         state.spinYawKnown = false;
@@ -295,12 +295,23 @@ public final class ChickenAbilities {
             TransformComponent transform = store.getComponent(ref,
                     TransformComponent.getComponentType());
             boolean axeClipPlayed = runVanillaWhirlwind(ref, store);
-            // Exact Weapons.zip chain copy now owns the
-            // animation (WhirlwindCharging -> 10x
-            // WhirlwindChargedSpin repeat -> WhirlwindCharged)
-            // and particles. Direct clip play would fight
-            // it, so it is fallback only if chain missing.
-            if (!axeClipPlayed) playBattleaxeSpin(ref, store);
+            // Log 2026-12-28 proved the chain queues
+            // (originalItem=none, held axe in memory,
+            // vars=null) yet renders nothing: chain
+            // effects are client-simulated against the
+            // synced held slot, which is empty on the
+            // chicken, so the client never plays them.
+            // Direct AnimationUtils play IS proven on
+            // the morph, so drive the exact vanilla
+            // clips at the exact chain timings alongside
+            // the chain: WhirlwindCharging windup now,
+            // WhirlwindChargedSpin + particles every
+            // 87ms repeat in spinTick, WhirlwindCharged
+            // at the end.
+            boolean directPlayed = playBattleaxeClip(ref, store,
+                    "WhirlwindCharging");
+            if (!directPlayed) axeClipPlayed = playBattleaxeSpin(ref, store);
+            else axeClipPlayed = true;
             if (!axeClipPlayed) {
                 // Fallback only: flap + server body-yaw turn.
                 if (transform != null) {
@@ -353,7 +364,8 @@ public final class ChickenAbilities {
     // is one ~2s channel clip, not a loop to restart.
     private void spinTick(PlayerRef playerRef, String playerId,
                           State state, long now) {
-        if (state.spinHitDone) return;
+        boolean clipDue = now >= state.spinNextClipMs;
+        if (state.spinHitDone && !clipDue) return;
         Universe universe = Universe.get();
         World world = universe == null ? null
                 : universe.getWorld(playerRef.getWorldUuid());
@@ -365,11 +377,41 @@ public final class ChickenAbilities {
                 Store<EntityStore> store = ref.getStore();
                 TransformComponent transform = store.getComponent(ref,
                         TransformComponent.getComponentType());
+                long tickNow = System.currentTimeMillis();
+                // Exact vanilla repeat: WhirlwindChargedSpin
+                // segment + whirlwind particles every 87ms
+                // after the 145ms windup (Weapons.zip).
+                if (tickNow >= state.spinNextClipMs
+                        && tickNow < state.spinEndsAtMs) {
+                    playBattleaxeClip(ref, store, "WhirlwindChargedSpin");
+                    spawnSpinParticles(ref, store, transform);
+                    while (state.spinNextClipMs <= tickNow) {
+                        state.spinNextClipMs += 87;
+                    }
+                    state.spinNextParticleMs = state.spinNextClipMs;
+                }
                 if (!state.spinHitDone && transform != null) {
                     spinKnockback(playerId, playerRef, state, transform, store);
                 }
             } catch (RuntimeException error) {
                 log.accept("Haywire chicken: spin tick failed: " + error);
+            }
+        });
+    }
+
+    // Spin end: exact vanilla end clip once.
+    private void spinEnd(PlayerRef playerRef, State state) {
+        Universe universe = Universe.get();
+        World world = universe == null ? null
+                : universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) return;
+        bridge.safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) return;
+                playBattleaxeClip(ref, ref.getStore(), "WhirlwindCharged");
+            } catch (RuntimeException error) {
+                log.accept("Haywire chicken: spin end failed: " + error);
             }
         });
     }
@@ -534,23 +576,54 @@ public final class ChickenAbilities {
         if (transform == null) return;
         if (config().spinParticleIntervalSeconds <= 0) return;
         org.joml.Vector3d pos = transform.getPosition();
+        // Vanilla particle offset is Y+1.0 at Hip.
         org.joml.Vector3d at = new org.joml.Vector3d(
-                pos.x(), pos.y() + 0.5, pos.z());
+                pos.x(), pos.y() + 1.0, pos.z());
         for (String id : spinParticleIds()) {
             try {
-                // Cap the system at the spin length:
-                // uncapped, its ground spawners linger
-                // on the floor where the spin happened
-                // long after it ends (Alayna live).
+                // One spawn per 87ms repeat at the
+                // chicken's current position, capped
+                // short so ground spawners die with
+                // the repeat instead of lingering on
+                // the floor (Alayna live, repeatedly).
                 ParticleUtil.spawnParticleEffect(id,
                         at.x(), at.y(), at.z(),
                         0f, 0f, 0f, 1f, null, ref, null, store,
-                        (float) config().spinDurationSeconds);
+                        0.15f);
             } catch (RuntimeException error) {
                 log.accept("Haywire chicken: spin particle " + id
                         + " failed: " + error);
                 break;
             }
+        }
+    }
+
+    // Play one exact Battleaxe clip by name, only if the
+    // set really contains it (Weapons.zip names:
+    // WhirlwindCharging/ChargedSpin/Charged).
+    private boolean playBattleaxeClip(Ref<EntityStore> ref,
+                                      Store<EntityStore> store, String clip) {
+        try {
+            ItemPlayerAnimations battleaxe =
+                    ItemPlayerAnimations.getAssetMap().getAsset("Battleaxe");
+            if (battleaxe == null || battleaxe.getAnimations() == null
+                    || !battleaxe.getAnimations().containsKey(clip)) {
+                if (!spinAnimationLogged) {
+                    spinAnimationLogged = true;
+                    log.accept("Haywire chicken: Battleaxe clip " + clip
+                            + " missing; set="
+                            + (battleaxe == null ? "none"
+                                    : battleaxe.getAnimations().keySet()));
+                }
+                return false;
+            }
+            AnimationUtils.playAnimation(ref, AnimationSlot.Action,
+                    "Battleaxe", clip, true, store);
+            return true;
+        } catch (RuntimeException error) {
+            log.accept("Haywire chicken: battleaxe clip " + clip
+                    + " failed: " + error);
+            return false;
         }
     }
 
@@ -674,6 +747,9 @@ public final class ChickenAbilities {
             updateHud(playerId, now, false);
             if (now < state.spinEndsAtMs) {
                 spinTick(playerRef, playerId, state, now);
+            } else if (state.spinEndsAtMs > 0 && !state.spinAnimationStopped) {
+                state.spinAnimationStopped = true;
+                spinEnd(playerRef, state);
             }
             pollMovement(playerRef, playerId, state, now);
         }
