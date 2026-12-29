@@ -3,7 +3,25 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin direct exact clips (2026-12-28)
+## Latest retest — Q spin particles recipients (2026-12-28)
+
+Animation worked, particles did not. ParticleUtil
+bytecode: its List argument is the recipients who
+receive the particle packet and its Ref argument
+is an excluded entity. We passed null recipients
+(threw every repeat, caught) and the chicken as
+excluded. Now particles go to every player in the
+match world, nobody excluded, same id
+(Battleaxe_Signature_Whirlwind), Y+1.0 position,
+0.15s cap per 87ms repeat. Spin length is
+SpinDurationSeconds in chicken config (default
+1.8, clamp 0.2-3.0); clip/particle repeats run
+until it ends. Pull, mvn package, replace jar,
+restart, boot FIRST, join lobby, chicken run:
+complete a task, press Q, walk away — spin +
+particles, nothing lingering on the floor.
+
+## Previous retest — Q spin direct exact clips (2026-12-28)
 
 Log proved chain queues (originalItem=none, held
 axe in memory, vars=null) yet renders nothing:

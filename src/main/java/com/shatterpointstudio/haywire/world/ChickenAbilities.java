@@ -384,7 +384,7 @@ public final class ChickenAbilities {
                 if (tickNow >= state.spinNextClipMs
                         && tickNow < state.spinEndsAtMs) {
                     playBattleaxeClip(ref, store, "WhirlwindChargedSpin");
-                    spawnSpinParticles(ref, store, transform);
+                    spawnSpinParticles(world, store, transform);
                     while (state.spinNextClipMs <= tickNow) {
                         state.spinNextClipMs += 87;
                     }
@@ -570,7 +570,7 @@ public final class ChickenAbilities {
         return ids;
     }
 
-    private void spawnSpinParticles(Ref<EntityStore> ref,
+    private void spawnSpinParticles(World world,
                                     Store<EntityStore> store,
                                     TransformComponent transform) {
         if (transform == null) return;
@@ -579,6 +579,24 @@ public final class ChickenAbilities {
         // Vanilla particle offset is Y+1.0 at Hip.
         org.joml.Vector3d at = new org.joml.Vector3d(
                 pos.x(), pos.y() + 1.0, pos.z());
+        // ParticleUtil bytecode (0.8.3): the List is the
+        // recipients who get the SpawnParticleSystem
+        // packet, and the Ref is an EXCLUDED entity
+        // skipped in that list. Passing null recipients
+        // threw every repeat (caught below) and passing
+        // the chicken ref would have hidden particles
+        // from the chicken player — animation worked,
+        // no particles (Alayna live). Send to every
+        // player in the match world, exclude nobody.
+        java.util.List<Ref<EntityStore>> recipients =
+                new java.util.ArrayList<>();
+        for (PlayerRef player : world.getPlayerRefs()) {
+            Ref<EntityStore> recipient = player.getReference();
+            if (recipient != null && recipient.isValid()) {
+                recipients.add(recipient);
+            }
+        }
+        if (recipients.isEmpty()) return;
         for (String id : spinParticleIds()) {
             try {
                 // One spawn per 87ms repeat at the
@@ -588,7 +606,7 @@ public final class ChickenAbilities {
                 // the floor (Alayna live, repeatedly).
                 ParticleUtil.spawnParticleEffect(id,
                         at.x(), at.y(), at.z(),
-                        0f, 0f, 0f, 1f, null, ref, null, store,
+                        0f, 0f, 0f, 1f, null, null, recipients, store,
                         0.15f);
             } catch (RuntimeException error) {
                 log.accept("Haywire chicken: spin particle " + id
