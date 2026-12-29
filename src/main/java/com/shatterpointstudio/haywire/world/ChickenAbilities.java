@@ -110,6 +110,11 @@ public final class ChickenAbilities {
         long lastFlutterAtMs;
         long flutterHoldSinceMs;
         long flutterActiveSinceMs;
+        // Wall check sample: where flutter last saw the
+        // chicken actually move (see pollMovement).
+        double flutterSampleX;
+        double flutterSampleZ;
+        long flutterSampleAtMs;
         long lastGroundPressAtMs;
         long lastHudMs;
         // Simplified ability animation (2026-12-28):
@@ -983,7 +988,7 @@ public final class ChickenAbilities {
 
     void jumpReleased(String playerId) {
         State state = states.get(playerId);
-        if (state != null) { state.jumpHeld = false; state.flutterHoldSinceMs = 0; state.flutterActiveSinceMs = 0; }
+        if (state != null) { state.jumpHeld = false; state.flutterHoldSinceMs = 0; state.flutterActiveSinceMs = 0; state.flutterSampleAtMs = 0; }
     }
 
     // Mark used before queueing so a second press (or the
@@ -1068,6 +1073,7 @@ public final class ChickenAbilities {
                     state.doubleJumpUsed = false;
                     state.flutterHoldSinceMs = 0;
                     state.flutterActiveSinceMs = 0;
+                    state.flutterSampleAtMs = 0;
                     // Keep a fresh buffered press: the poll
                     // may still see ground for a tick after
                     // takeoff. Stale buffers expire here.
@@ -1147,11 +1153,28 @@ public final class ChickenAbilities {
                 // motion is blocked (wall) after a short
                 // grace, flutter pauses and she slides down
                 // instead of stacking corrections.
+                Velocity velocityNow = store.getComponent(ref,
+                        Velocity.getComponentType());
+                org.joml.Vector3d clientVel = velocityNow == null
+                        ? null : velocityNow.getClientVelocity();
+                // Hold clock runs on actually falling
+                // (client velocity), NOT the falling
+                // movement flag: holding Space can keep
+                // the client in a jumping state with the
+                // falling flag off, which reset the clock
+                // every poll and the glide never engaged
+                // (live 2026-12-29). Rising or releasing
+                // resets it.
                 boolean holdingJump = state.jumpHeld || statesNow.jumping;
-                if (!holdingJump || !statesNow.falling) {
+                boolean fallingNow = statesNow.falling
+                        || (clientVel != null && clientVel.y() < -0.5);
+                boolean risingNow = clientVel != null
+                        && clientVel.y() > 1.0;
+                if (!holdingJump || risingNow) {
                     state.flutterHoldSinceMs = 0;
                     state.flutterActiveSinceMs = 0;
-                } else if (state.flutterHoldSinceMs == 0) {
+                    state.flutterSampleAtMs = 0;
+                } else if (fallingNow && state.flutterHoldSinceMs == 0) {
                     state.flutterHoldSinceMs = tickNow;
                 }
                 long holdDelayMs = (long) (config()
@@ -1159,10 +1182,6 @@ public final class ChickenAbilities {
                 boolean flutterReady = state.flutterHoldSinceMs > 0
                         && tickNow - state.flutterHoldSinceMs >= holdDelayMs
                         && tickNow - state.airborneSinceMs >= delayMs;
-                Velocity velocityNow = store.getComponent(ref,
-                        Velocity.getComponentType());
-                org.joml.Vector3d clientVel = velocityNow == null
-                        ? null : velocityNow.getClientVelocity();
                 if (flutterReady && clientVel != null
                         && tickNow - state.lastFlutterAtMs >= 100) {
                     if (state.flutterActiveSinceMs == 0) {
@@ -1181,15 +1200,38 @@ public final class ChickenAbilities {
                         }
                         pitch = Math.max(-1.0, Math.min(1.0, look.y()));
                     }
-                    // Wall check: after 400ms of active flutter,
-                    // if almost no velocity remains along the
-                    // glide direction, something is blocking
-                    // her — pause corrections (slide down).
-                    double along = clientVel.x() * dirX
-                            + clientVel.z() * dirZ;
-                    boolean wallBlocked = tickNow
-                            - state.flutterActiveSinceMs > 400
-                            && (dirX != 0 || dirZ != 0) && along < 0.5;
+                    // Wall check by actual movement, NOT
+                    // client velocity along the glide:
+                    // client velocity excludes the split-
+                    // velocity layers flutter itself adds,
+                    // so it stays near zero along the glide
+                    // and the old check paused corrections
+                    // permanently after 400ms — the glide
+                    // simply stopped (live 2026-12-29).
+                    // If the chicken barely moved sideways
+                    // over a 300ms sample while gliding,
+                    // a wall is blocking her: pause this
+                    // correction and slide down.
+                    boolean wallBlocked = false;
+                    TransformComponent pos = store.getComponent(ref,
+                            TransformComponent.getComponentType());
+                    if (pos != null && (dirX != 0 || dirZ != 0)) {
+                        var p = pos.getPosition();
+                        if (state.flutterSampleAtMs == 0) {
+                            state.flutterSampleX = p.x();
+                            state.flutterSampleZ = p.z();
+                            state.flutterSampleAtMs = tickNow;
+                        } else if (tickNow
+                                - state.flutterSampleAtMs >= 300) {
+                            double moved = Math.hypot(
+                                    p.x() - state.flutterSampleX,
+                                    p.z() - state.flutterSampleZ);
+                            wallBlocked = moved < 0.1;
+                            state.flutterSampleX = p.x();
+                            state.flutterSampleZ = p.z();
+                            state.flutterSampleAtMs = tickNow;
+                        }
+                    }
                     if (!wallBlocked) {
                         double[] delta = flutterDelta(clientVel.x(),
                                 clientVel.y(), clientVel.z(),
@@ -1255,8 +1297,12 @@ public final class ChickenAbilities {
         double glideSpeed = p < 0
                 ? baseGlideSpeed + (-p) * 6.0
                 : baseGlideSpeed * (1.0 - 0.4 * p);
+        // Cap is finite (wall stacking) but must beat
+        // gravity between 100ms corrections: the 1.0
+        // cap shipped 2026-12-29 could not hold the
+        // fall cap and the glide never slowed her.
         double dy = vy < -fallCap
-                ? Math.min(-fallCap - vy, 1.0) : 0.0;
+                ? Math.min(-fallCap - vy, 3.0) : 0.0;
         double along = vx * dirX + vz * dirZ;
         double targetSpeed = Math.max(glideSpeed, along);
         double dx = dirX * targetSpeed - vx;
@@ -1278,8 +1324,14 @@ public final class ChickenAbilities {
                                   double x, double y, double z) {
         Velocity velocity = store.getComponent(ref, Velocity.getComponentType());
         if (velocity == null) return;
+        // Threshold 0: the default VelocityConfig
+        // threshold is 1.0, at/above the size of a
+        // gentle flutter correction, so small deltas
+        // could be swallowed before they moved her.
+        VelocityConfig config = new VelocityConfig();
+        config.setThreshold(0.0f);
         velocity.addInstruction(new org.joml.Vector3d(x, y, z),
-                new VelocityConfig(), ChangeVelocityType.Add);
+                config, ChangeVelocityType.Add);
     }
 
     // Fraction of cooldown still remaining, 1 just used

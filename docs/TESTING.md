@@ -3,7 +3,36 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — scrap-glider flutter, hold to activate (2026-12-29)
+## Latest retest — glide fix (2026-12-29)
+
+The scrap-glider flutter did not engage at all. Three
+causes, all ours: the hold clock required the falling
+movement flag, which holding Space can keep off (the
+client stays in a jumping state), resetting the clock
+every poll; the upward correction was capped at 1.0
+per 100ms, too weak to hold the fall cap against
+gravity; and the wall check read client velocity,
+which excludes flutter's own split-velocity layers,
+so it paused corrections permanently after 400ms.
+Now the hold clock runs on actual fall velocity, the
+correction cap is 3.0, small corrections use a zero
+velocity threshold, and the wall check samples real
+sideways movement. Pull, mvn package, replace jar,
+restart, boot FIRST, join lobby FIRST, chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Risks first: (1) Jump/ledge, hold Space — brief fall
+(0.3s), then flutter/glide engages and keeps going;
+look down = dive, look up = slower descent, level =
+gentle glide; release = normal fall. (2) Double-press
+Space and keep holding through the top — flows into
+flutter, no slam. (3) Hold Space against a wall while
+falling — slide down, no upward fling.
+
+## Previous retest — scrap-glider flutter, hold to activate (2026-12-29)
 
 Flutter now copies the scrap glider feel: momentum is
 kept, looking down dives (faster fall, faster forward),

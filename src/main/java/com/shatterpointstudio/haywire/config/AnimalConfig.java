@@ -486,6 +486,7 @@ public class AnimalConfig {
         eggBlindSeconds = clamp(eggBlindSeconds, 0.1, 30.0);
         flutterFallSpeed = clamp(flutterFallSpeed, 0.1, 10.0);
         glideSpeed = clamp(glideSpeed, 0.0, 20.0);
+        flutterHoldDelaySeconds = clamp(flutterHoldDelaySeconds, 0.0, 2.0);
         doubleJumpVelocity = clamp(doubleJumpVelocity, 1.0, 20.0);
         doubleJumpTakeoffDelaySeconds = clamp(doubleJumpTakeoffDelaySeconds, 0.0, 1.0);
         doubleJumpBufferSeconds = clamp(doubleJumpBufferSeconds, 0.0, 1.0);
