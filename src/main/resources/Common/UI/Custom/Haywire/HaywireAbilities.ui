@@ -89,7 +89,7 @@ Group #HaywireAbilitiesGroup {
             Group #HaywireAbilityQIconDim {
               Anchor: (Width: 45, Height: 52, Left: 0);
               LayoutMode: Full;
-              Background: (TexturePath: "Assets/Icons/SignatureAbility.png", Color: #5a6472);
+              Background: (TexturePath: "Assets/Icons/SignatureAbility.png", Color: #ffffff);
             }
           }
 
