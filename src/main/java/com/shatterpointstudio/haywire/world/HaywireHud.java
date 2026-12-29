@@ -281,7 +281,11 @@ public final class HaywireHud extends CustomUIHud {
     // CustomUI HUD commands") when a task completed.
     // Only proven .Visible/.Text/.Value commands are
     // sent now: the .ui file predefines alpha layers
-    // (25/50/75/100%) and we toggle the nearest one.
+    // and we toggle the nearest one. Error flash uses
+    // 5% steps (20 layers) updated every 25ms tick so
+    // the sine fade reads smooth like vanilla's client
+    // tween; 25% steps at 50ms read choppy (2026-12-28).
+    // Charge meter keeps coarse 25% steps.
     private static int alphaBucket(float alpha) {
         if (alpha <= 0.0f) return 0;
         if (alpha < 0.375f) return 25;
@@ -292,8 +296,9 @@ public final class HaywireHud extends CustomUIHud {
 
     private static void setErrorOverlay(UICommandBuilder commands, String baseId,
                                         float alpha) {
-        int bucket = alphaBucket(alpha);
-        for (int step : new int[]{25, 50, 75, 100}) {
+        int bucket = alpha <= 0.0f ? 0
+                : Math.min(100, Math.max(5, Math.round(alpha * 20) * 5));
+        for (int step = 5; step <= 100; step += 5) {
             commands.set(baseId + step + ".Visible", bucket == step);
         }
     }

@@ -552,7 +552,7 @@ public final class ChickenAbilities {
                 || errorAlpha(state.rErrorStartMs, now) > 0
                 || (state.qChargeAnimStartMs > 0
                     && now - state.qChargeAnimStartMs < CHARGE_ANIM_MS + 100);
-        if (!force && now - state.lastHudMs < (animating ? 50 : 250)) return;
+        if (!force && now - state.lastHudMs < (animating ? 25 : 250)) return;
         state.lastHudMs = now;
         long burst = remainingSeconds(state.burstReadyAtMs, now);
         long egg = remainingSeconds(state.eggReadyAtMs, now);

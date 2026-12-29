@@ -3,7 +3,19 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — CustomUI disconnect fix (2026-12-28)
+## Latest retest — smooth error flash (2026-12-28)
+
+Vanilla error flash is a smooth client fade; ours
+stepped through 4 alpha layers at 50ms and read
+choppy. Now 20 alpha layers (5% steps) toggled
+every 25ms tick, same 500ms sine fade in/out,
+proven .Visible commands only (no setObject).
+Pull, mvn package, replace jar, restart, boot,
+join lobby FIRST. Chicken run: press Q uncharged
+and E/R on cooldown — red flash should fade
+smoothly like vanilla, no disconnect.
+
+## Previous retest — CustomUI disconnect fix (2026-12-28)
 
 Dynamic setObject Background/Anchor updates crashed
 the client on task completion ("Failed to apply
