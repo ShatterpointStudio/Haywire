@@ -3,7 +3,30 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — native ActionButton chips (2026-12-28)
+## Latest retest — chip size + error flash + sword opacity (2026-12-28)
+
+Upload haywire-error-textures.zip Assets folder to
+src/main/resources/Common/UI/Custom/Haywire/ first
+(OverlaySignatureAbilityErrorState.png +
+OverlayAbilityErrorState.png), then pull, mvn package,
+replace jar, restart, boot, join lobby FIRST.
+Chicken run: chips 40x36px like vanilla; sword
+transparent/dim when Q uncharged, bright when charged;
+press Q uncharged = red flash on Q; press E/R, then
+press again on cooldown = red flash on that slot.
+
+## Previous retest — chip size 32x29 (2026-12-28)
+
+Letters/alignment right, chips measured ours 28x30px
+vs vanilla 40x36px: server ActionButton defaults to
+text-width x 24 units, native chip is 32x29 units
+(InputBinding MinWidth 32). Chips now Anchor
+Width 32 Height 29, nothing else moved. Pull, mvn
+package, replace jar, restart, boot, join lobby
+FIRST, chicken run, axe screenshot: chips same
+40x36px as vanilla, letters unchanged.
+
+## Previous retest — native ActionButton chips (2026-12-28)
 
 Side-by-side measured: icons/alignment perfect, but
 Label-copy chips were 40x26px bright white vs native

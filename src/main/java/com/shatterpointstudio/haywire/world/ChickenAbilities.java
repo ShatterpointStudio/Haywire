@@ -91,6 +91,9 @@ public final class ChickenAbilities {
         boolean wasJumping;
         long airborneSinceMs;
         long lastHudMs;
+        long qErrorUntilMs;
+        long eErrorUntilMs;
+        long rErrorUntilMs;
     }
 
     private final Map<String, State> states = new HashMap<>();
@@ -133,7 +136,7 @@ public final class ChickenAbilities {
         if (!isFreeChicken(game, playerId)) return;
         long now = System.currentTimeMillis();
         State state = state(playerId);
-        if (now < state.burstReadyAtMs) return;
+        if (now < state.burstReadyAtMs) { flashError(playerId, state, now, 2); return; }
         AnimalConfig config = config();
         state.burstReadyAtMs = now + (long) (config.speedBurstCooldownSeconds * 1000);
         state.burstEndsAtMs = now + (long) (config.speedBurstDurationSeconds * 1000);
@@ -147,7 +150,7 @@ public final class ChickenAbilities {
         if (!isFreeChicken(game, playerId)) return;
         long now = System.currentTimeMillis();
         State state = state(playerId);
-        if (now < state.eggReadyAtMs) return;
+        if (now < state.eggReadyAtMs) { flashError(playerId, state, now, 3); return; }
         String farmerId = game.getFarmerId();
         if (farmerId == null || game.isDummy(farmerId)) {
             // Solo test: no real farmer to blind. Say so once
@@ -208,8 +211,9 @@ public final class ChickenAbilities {
         if (!isFreeChicken(game, playerId)) return;
         long now = System.currentTimeMillis();
         State state = state(playerId);
-        if (now < state.spinReadyAtMs) return;
+        if (now < state.spinReadyAtMs) { flashError(playerId, state, now, 1); return; }
         if (!state.spinCharged) {
+            flashError(playerId, state, now, 1);
             PlayerRef ref = bridge.playerRefOf(playerId);
             if (ref != null) bridge.sendChat(ref,
                     "Haywire: no spin charge — complete a task station to earn one.");
@@ -521,6 +525,16 @@ public final class ChickenAbilities {
         return (float) Math.max(0.0, Math.min(1.0, fraction));
     }
 
+    // Native error flash: pressing an unavailable ability
+    // shows its red Overlay*ErrorState texture briefly
+    // (vanilla Q not-ready press). Tick HUD clears it.
+    private void flashError(String playerId, State state, long now, int slot) {
+        if (slot == 1) state.qErrorUntilMs = now + 300;
+        else if (slot == 2) state.eErrorUntilMs = now + 300;
+        else state.rErrorUntilMs = now + 300;
+        updateHud(playerId, now, true);
+    }
+
     private void updateHud(String playerId, long now, boolean force) {
         State state = state(playerId);
         if (!force && now - state.lastHudMs < 250) return;
@@ -540,8 +554,9 @@ public final class ChickenAbilities {
                 config().eggCooldownSeconds);
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(
-                qState, qReady, eState, burst == 0, eCooldown,
-                rState, egg == 0, rCooldown));
+                qState, qReady, now < state.qErrorUntilMs,
+                eState, burst == 0, eCooldown, now < state.eErrorUntilMs,
+                rState, egg == 0, rCooldown, now < state.rErrorUntilMs));
     }
 
     // Match end / shutdown: strip burst, hide HUDs, forget.

@@ -222,12 +222,12 @@ public final class HaywireHud extends CustomUIHud {
     // exact vanilla ready texture when ready/charged,
     // not-ready texture on cooldown
     // or no charge. Plain String Text only (crash fix).
-    void showAbilities(String qState, boolean qReady,
-                       String eState, boolean eReady, float eCooldown,
-                       String rState, boolean rReady, float rCooldown) {
-        String shown = qState + "|" + qReady + "|" + eState + "|" + eReady
-                + "|" + Math.round(eCooldown * 20) + "|" + rState + "|" + rReady
-                + "|" + Math.round(rCooldown * 20);
+    void showAbilities(String qState, boolean qReady, boolean qError,
+                       String eState, boolean eReady, float eCooldown, boolean eError,
+                       String rState, boolean rReady, float rCooldown, boolean rError) {
+        String shown = qState + "|" + qReady + "|" + qError + "|" + eState + "|" + eReady
+                + "|" + Math.round(eCooldown * 20) + "|" + eError + "|" + rState + "|" + rReady
+                + "|" + Math.round(rCooldown * 20) + "|" + rError;
         // Re-assert hint hiding on every tick call, before
         // the dedupe return, so a failed first attempt
         // during scramble retries until it lands.
@@ -244,6 +244,7 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityQIcon.Visible", qReady);
         commands.set("#HaywireAbilityQIconDim.Visible", !qReady);
         commands.set("#HaywireAbilityQChip.Disabled", !qReady);
+        commands.set("#HaywireAbilityQError.Visible", qError);
         commands.set("#HaywireAbilityEState.Text", eState);
         commands.set("#HaywireAbilityEStateShadow.Text", eState);
         commands.set("#HaywireAbilityEReady.Visible", eReady);
@@ -252,6 +253,7 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityEIconDim.Visible", !eReady);
         commands.set("#HaywireAbilityECooldown.Value", eCooldown);
         commands.set("#HaywireAbilityEChip.Disabled", !eReady);
+        commands.set("#HaywireAbilityEError.Visible", eError);
         commands.set("#HaywireAbilityRState.Text", rState);
         commands.set("#HaywireAbilityRStateShadow.Text", rState);
         commands.set("#HaywireAbilityRReady.Visible", rReady);
@@ -260,6 +262,7 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityRIconDim.Visible", !rReady);
         commands.set("#HaywireAbilityRCooldown.Value", rCooldown);
         commands.set("#HaywireAbilityRChip.Disabled", !rReady);
+        commands.set("#HaywireAbilityRError.Visible", rError);
         update(false, commands);
     }
 

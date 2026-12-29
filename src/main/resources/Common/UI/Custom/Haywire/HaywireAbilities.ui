@@ -13,9 +13,13 @@
 //     ../Common/InputBinding.png stands in.
 //   - Chips are the native ActionButton element itself
 //     (Disabled + KeyBindingLabel, proven in server
-//     CustomUI ToolsLegendsCommon.ui): native chip
-//     height, muted letter and disabled dimming come
-//     from the element. HaywireHud toggles Disabled
+//     CustomUI ToolsLegendsCommon.ui): muted letter
+//     and disabled dimming come from the element.
+//     Server ActionButton defaults to text-width x 24
+//     (measured 28x30px) vs native client chip
+//     40x36px = 32x29 units (InputBinding Label
+//     MinWidth 32), so Anchor Width 32 Height 29 is
+//     set explicitly. HaywireHud toggles Disabled
 //     with ready state. A Label copy measured 40x26px
 //     bright vs native 40x36px muted (2026-12-28).
 //   - Ready/NotReady background pairs and bright/dim
@@ -23,8 +27,12 @@
 //     swaps/tints them itself).
 //   - E/R placeholder symbols (>> O) sit in the native
 //     54x54 Middle icon group until icon PNGs land.
+//   - Error overlays native (press while unavailable
+//     flashes red, HaywireHud toggles ~300ms); sword
+//     not-ready = native unavailable opacity
+//     #ffffff(0.4), not a grey tint.
 //   - Omitted only where the texture/sound is not in
-//     the pack: error overlays, charge progress bars
+//     the pack: charge progress bars
 //     (SignatureEnergyGaugeMask / FrameAbilityOnUseState
 //     / ChargeMeter textures absent), ready/fail sounds.
 // LayoutMode Right/Bottom/Middle/CenterMiddle/Full all
@@ -90,7 +98,15 @@ Group #HaywireAbilitiesGroup {
             Group #HaywireAbilityQIconDim {
               Anchor: (Width: 45, Height: 52, Left: 0);
               LayoutMode: Full;
-              Background: (TexturePath: "Assets/Icons/SignatureAbility.png", Color: #ffffff);
+              Background: (TexturePath: "Assets/Icons/SignatureAbility.png", Color: #ffffff(0.4));
+            }
+          }
+
+          Group {
+            Group #HaywireAbilityQError {
+              Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+              Background: "Assets/OverlaySignatureAbilityErrorState.png";
+              Visible: false;
             }
           }
 
@@ -114,6 +130,7 @@ Group #HaywireAbilitiesGroup {
             );
 
             ActionButton #HaywireAbilityQChip {
+              Anchor: (Width: 32, Height: 29);
               Disabled: true;
               KeyBindingLabel: "Q";
             }
@@ -179,8 +196,17 @@ Group #HaywireAbilitiesGroup {
           );
 
           ActionButton #HaywireAbilityEChip {
+            Anchor: (Width: 32, Height: 29);
             Disabled: true;
             KeyBindingLabel: "E";
+          }
+        }
+
+        Group {
+          Group #HaywireAbilityEError {
+            Background: PatchStyle(TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff);
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
           }
         }
 
@@ -266,8 +292,17 @@ Group #HaywireAbilitiesGroup {
           );
 
           ActionButton #HaywireAbilityRChip {
+            Anchor: (Width: 32, Height: 29);
             Disabled: true;
             KeyBindingLabel: "R";
+          }
+        }
+
+        Group {
+          Group #HaywireAbilityRError {
+            Background: PatchStyle(TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff);
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
           }
         }
 
