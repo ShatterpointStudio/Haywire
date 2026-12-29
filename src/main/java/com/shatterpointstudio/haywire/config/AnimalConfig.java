@@ -287,7 +287,7 @@ public class AnimalConfig {
     // held this long while falling before flutter engages,
     // so a tap / the double-jump press itself never snaps
     // straight into a glide. Slightly longer than instant.
-    public double flutterHoldDelaySeconds = 0.3;
+    public double flutterHoldDelaySeconds = 0.2;
     public double doubleJumpVelocity = 14.0; // fallback only; chain asset Force 14
     // Double-jump feel (2026-12-28): a second Space press
     // this soon after leaving the ground is ignored as the
@@ -368,15 +368,23 @@ public class AnimalConfig {
     // A saved custom value is left alone. Returns true if it
     // changed the cooldown (for the log line).
     public boolean applyChickenCooldownMigration() {
-        if (chickenCooldownVersion >= 1) {
+        if (chickenCooldownVersion >= 2) {
             return false;
         }
-        chickenCooldownVersion = 1;
-        if (speedBurstCooldownSeconds == 12.0) {
+        boolean changed = false;
+        if (chickenCooldownVersion < 1
+                && speedBurstCooldownSeconds == 12.0) {
             speedBurstCooldownSeconds = 15.0;
-            return true;
+            changed = true;
         }
-        return false;
+        // Version 2 (2026-12-29): flutter hold delay
+        // 0.3 -> 0.2 (Alayna); a custom saved value wins.
+        if (flutterHoldDelaySeconds == 0.3) {
+            flutterHoldDelaySeconds = 0.2;
+            changed = true;
+        }
+        chickenCooldownVersion = 2;
+        return changed;
     }
 
     // Spin migration (2026-12-28): untouched saved

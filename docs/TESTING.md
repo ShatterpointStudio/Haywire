@@ -25,7 +25,7 @@ restart, boot FIRST, join lobby FIRST, chicken run:
 /haywire skip
 ```
 Risks first: (1) Jump/ledge, hold Space — brief fall
-(0.3s), then flutter/glide engages and keeps going;
+(0.2s), then flutter/glide engages and keeps going;
 look down = dive, look up = slower descent, level =
 gentle glide; release = normal fall. (2) Double-press
 Space and keep holding through the top — flows into
