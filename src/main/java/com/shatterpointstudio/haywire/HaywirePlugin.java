@@ -258,9 +258,10 @@ public class HaywirePlugin extends JavaPlugin {
                     + "EggCooldownSeconds in chicken.json to tune).");
         }
         if (chickenConfig.applyChickenSpinMigration()) {
-            logInfo("Haywire: chicken spin duration extended once "
-                    + "from 0.6s to 1.2s in chicken.json "
-                    + "(edit SpinDurationSeconds to tune).");
+            logInfo("Haywire: chicken spin settings migrated once "
+                    + "in chicken.json (SpinDurationSeconds, "
+                    + "SpinParticleSystemId and SpinParticleColor "
+                    + "are now in the file to edit).");
         }
         if (animalConfigs.get(AnimalType.PIG.id()).applyPigSizeMigration()) {
             logInfo("Haywire: pig size increased to 1.35x (Scale, grab box and "

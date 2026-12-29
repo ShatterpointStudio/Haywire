@@ -609,12 +609,16 @@ public final class ChickenAbilities {
     }
 
     // SpinParticleColor "#rrggbb" -> spawn packet tint.
-    // Empty/invalid = null (exact vanilla colours).
+    // Empty, "#ffffff" or invalid = null (exact vanilla
+    // colours; white is the visible saved default).
     private com.hypixel.hytale.protocol.Color spinParticleTint() {
         if (spinParticleTintResolved) return spinParticleTint;
         spinParticleTintResolved = true;
         String hex = config().spinParticleColor;
-        if (hex == null || hex.isBlank()) return null;
+        if (hex == null || hex.isBlank()
+                || hex.trim().equalsIgnoreCase("#ffffff")) {
+            return null;
+        }
         String digits = hex.trim().replaceFirst("^#", "");
         try {
             int rgb = Integer.parseInt(digits, 16);

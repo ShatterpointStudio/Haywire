@@ -3,7 +3,21 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin particle recolour (2026-12-28)
+## Latest retest — spin particle keys in chicken.json (2026-12-28)
+
+SpinParticleSystemId and SpinParticleColor were missing
+from the saved chicken.json: their empty-string defaults
+are omitted when Hytale saves config. They now default
+to "Haywire_Chicken_Spin" and "#ffffff" (white = no
+tint, exact vanilla), and a one-time migration adds
+them to an existing file, preserving every saved value
+(custom system id / colour kept). Pull, mvn package,
+replace jar, restart, boot FIRST, then open chicken.json:
+both keys should now be there. Set SpinParticleColor
+"#ff66cc", restart, join lobby, chicken run, complete a
+task, press Q — particles tinted pink, nothing lingering.
+
+## Previous retest — Q spin particle recolour (2026-12-28)
 
 Exact vanilla whirlwind particles copied into Haywire
 assets (Particles.zip): Haywire_Chicken_Spin system +

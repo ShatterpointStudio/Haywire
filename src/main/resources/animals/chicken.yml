@@ -110,15 +110,15 @@ spin_duration_seconds: 1.8
 # Live key: SpinParticleIntervalSeconds. Default: 0.15
 # 0 turns the particles off.
 spin_particle_interval_seconds: 0.15
-# Which particle system the Q spin shows. Empty uses
+# Which particle system the Q spin shows. Default is
 # Haywire_Chicken_Spin, an exact renamed copy of the
 # vanilla axe whirlwind in Server/Particles (edit its
 # spawners' Color values to recolour). Set another
 # particle system id to swap the look; unknown ids fall
 # back to the Haywire copy and log once. Restart to apply.
-# Live key: SpinParticleSystemId. Default: "" (Haywire copy)
-spin_particle_system_id: ""
+# Live key: SpinParticleSystemId. Default: "Haywire_Chicken_Spin"
+spin_particle_system_id: "Haywire_Chicken_Spin"
 # Tint for the spin particles, "#rrggbb" e.g. "#ff66cc".
-# Empty = no tint, exact vanilla colours.
-# Live key: SpinParticleColor. Default: ""
-spin_particle_color: ""
+# "#ffffff" = no tint, exact vanilla colours.
+# Live key: SpinParticleColor. Default: "#ffffff"
+spin_particle_color: "#ffffff"

@@ -61,7 +61,7 @@ Chicken kit keys (`chicken.json` only, 2026-12-26):
 `FlutterFallSpeed` 1.4, `GlideSpeed` 6 (passive: hold space
 while falling), `DoubleJumpVelocity` 8.5, `SpinChargeCooldownSeconds` 1 (spin itself needs a
 charge earned by completing a task station, max one), `SpinRadius` 2.5, `SpinKnockback` 9, `SpinDurationSeconds`
-1.8 (just under ~2s axe whirlwind, one ~2s channel clip played once; saved 0.6/1.2 migrated once), `SpinParticleIntervalSeconds` 0.15 (axe-swing particles; 0 = off), `SpinParticleSystemId` "" (empty = `Haywire_Chicken_Spin`, exact renamed copy of vanilla axe whirlwind in Server/Particles — edit its spawners' `Color` values to recolour; set another system id to swap look, unknown ids fall back and log once), `SpinParticleColor` "" (empty = no tint; "#rrggbb" tints spin particles; restart to apply) (Q 360 spin attack, E burst, R egg). Q/E/R rebindable as Haywire Ability 1/2/3. Small hitbox
+1.8 (just under ~2s axe whirlwind, one ~2s channel clip played once; saved 0.6/1.2 migrated once), `SpinParticleIntervalSeconds` 0.15 (axe-swing particles; 0 = off), `SpinParticleSystemId` "Haywire_Chicken_Spin" (exact renamed copy exact renamed copy of vanilla axe whirlwind in Server/Particles — edit its spawners' `Color` values to recolour; set another system id to swap look, unknown ids fall back and log once), `SpinParticleColor` "#ffffff" (white = no tint; "#rrggbb" e.g. "#ff66cc" tints spin particles; restart to apply). Both keys are added to an existing chicken.json once by migration, preserving every saved value (Q 360 spin attack, E burst, R egg). Q/E/R rebindable as Haywire Ability 1/2/3. Small hitbox
 0.6x0.9 is the `Haywire_Chicken_Small` model asset.
 
 Lobby selector spots live in `lobby.json`

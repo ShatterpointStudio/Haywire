@@ -275,19 +275,23 @@ public class AnimalConfig {
     // How often the axe-swing particles re-spawn while
     // spinning. 0 turns the particles off.
     public double spinParticleIntervalSeconds = 0.15;
-    // Which particle system the spin shows. Empty uses
+    // Which particle system the spin shows. Default is
     // Haywire_Chicken_Spin, an exact renamed copy of the
     // vanilla axe whirlwind (Server/Particles), so its
     // Color values can be edited. Set another system id
     // to swap the look entirely (validated against the
     // particle asset map; unknown ids fall back to the
-    // Haywire copy and log once).
-    public String spinParticleSystemId = "";
+    // Haywire copy and log once). Non-empty default on
+    // purpose: Hytale omits empty strings when saving
+    // config, so "" made this key invisible in the file.
+    public String spinParticleSystemId = "Haywire_Chicken_Spin";
     // Tint for the spin particles, "#rrggbb" (for example
-    // "#ff66cc" pink). Empty = no tint, exact vanilla
-    // colours. Sent as the spawn packet's Color; invalid
-    // values log once and mean no tint.
-    public String spinParticleColor = "";
+    // "#ff66cc" pink). "#ffffff" = no tint, exact vanilla
+    // colours (empty also means no tint). Sent as the
+    // spawn packet's Color; invalid values log once and
+    // mean no tint. Non-empty default so the key shows
+    // in the saved file (see above).
+    public String spinParticleColor = "#ffffff";
     // Short anti-double-tap gap only; the real gate is the
     // task-earned charge (SpinCooldownSeconds is retired).
     public double spinChargeCooldownSeconds = 1.0;
@@ -330,17 +334,35 @@ public class AnimalConfig {
         return false;
     }
 
-    // Spin-duration migration (2026-12-28): untouched saved
+    // Spin migration (2026-12-28): untouched saved
     // 0.6 -> 1.2 -> 1.8 (just under the ~2s axe whirlwind);
-    // custom values win.
+    // custom values win. Version 3 also fills the particle
+    // keys: their old empty-string defaults were omitted
+    // when Hytale saved chicken.json, so the keys never
+    // appeared in the file for Alayna to edit. Blank values
+    // become the visible defaults; a custom system id or
+    // colour already saved is preserved untouched.
     public boolean applyChickenSpinMigration() {
-        if (chickenSpinVersion >= 2) return false;
-        chickenSpinVersion = 2;
-        if (spinDurationSeconds == 0.6 || spinDurationSeconds == 1.2) {
+        if (chickenSpinVersion >= 3) return false;
+        boolean changed = false;
+        if (chickenSpinVersion < 2
+                && (spinDurationSeconds == 0.6
+                        || spinDurationSeconds == 1.2)) {
             spinDurationSeconds = 1.8;
-            return true;
+            changed = true;
         }
-        return false;
+        if (spinParticleSystemId == null
+                || spinParticleSystemId.isBlank()) {
+            spinParticleSystemId = "Haywire_Chicken_Spin";
+            changed = true;
+        }
+        if (spinParticleColor == null
+                || spinParticleColor.isBlank()) {
+            spinParticleColor = "#ffffff";
+            changed = true;
+        }
+        chickenSpinVersion = 3;
+        return changed;
     }
 
     // Big-pig migration (2026-12-26): a saved pig.json from
