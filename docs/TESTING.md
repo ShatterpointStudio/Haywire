@@ -3,7 +3,19 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin near axe length + swing particles (2026-12-28)
+## Latest retest — Q spin smooth loop, particles end with spin (2026-12-28)
+
+The whirlwind clip now plays ONCE like vanilla — the
+asset's own looping/blending loops it smoothly
+client-side (restarting it every 0.6s broke the loop);
+it stops when the spin ends. Swing particles stop
+spawning 600 ms before the end so they die with the
+spin instead of lingering. Pull, mvn package, replace
+jar, restart, boot, join lobby FIRST. Chicken run:
+complete a task, press Q — smooth continuous spin
+animation, particles gone when it ends.
+
+## Previous retest — Q spin near axe length + swing particles (2026-12-28)
 
 Q spin now lasts 1.8s, just under the ~2s axe
 whirlwind (saved 0.6/1.2 in chicken.json migrates

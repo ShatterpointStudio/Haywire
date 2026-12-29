@@ -86,7 +86,7 @@ public final class ChickenAbilities {
         long spinEndsAtMs;
         long spinStartedAtMs;
         long spinNextParticleMs;
-        long spinNextClipReplayMs;
+        boolean spinAnimationStopped;
         boolean spinHitDone;
         float spinStartYaw;
         boolean spinYawKnown;
@@ -247,7 +247,7 @@ public final class ChickenAbilities {
         state.spinStartedAtMs = now;
         state.spinEndsAtMs = now + (long) (config.spinDurationSeconds * 1000);
         state.spinNextParticleMs = now;
-        state.spinNextClipReplayMs = now + 600;
+        state.spinAnimationStopped = false;
         state.spinHitDone = false;
         state.spinYawKnown = false;
         log.accept("Haywire chicken: spin attack for " + playerId);
@@ -336,24 +336,23 @@ public final class ChickenAbilities {
         }
     }
 
-    // While spinning (extended duration): re-spawn the
-    // axe-swing particles on the config interval, replay
-    // the whirlwind clip halfway so the animation fills
-    // the whole spin, and knock the farmer back if they
-    // step into radius mid-spin (once per spin).
+    // While spinning: re-spawn axe-swing particles on the
+    // config interval, stopping 600 ms before the end so
+    // the last system dies with the spin (Alayna: they
+    // lingered after). The clip is NOT replayed — vanilla
+    // plays it once; the asset's looping/blending loops it
+    // smoothly client-side, restarting broke that.
     private void spinTick(PlayerRef playerRef, String playerId,
                           State state, long now) {
         AnimalConfig config = config();
         boolean particlesDue = config.spinParticleIntervalSeconds > 0
-                && now >= state.spinNextParticleMs;
-        boolean replayDue = now >= state.spinNextClipReplayMs
-                && now < state.spinEndsAtMs;
-        if (!particlesDue && !replayDue && state.spinHitDone) return;
+                && now >= state.spinNextParticleMs
+                && now < state.spinEndsAtMs - 600;
+        if (!particlesDue && state.spinHitDone) return;
         if (particlesDue) {
             state.spinNextParticleMs = now
                     + (long) (config.spinParticleIntervalSeconds * 1000);
         }
-        if (replayDue) state.spinNextClipReplayMs = now + 600;
         Universe universe = Universe.get();
         World world = universe == null ? null
                 : universe.getWorld(playerRef.getWorldUuid());
@@ -366,7 +365,6 @@ public final class ChickenAbilities {
                 TransformComponent transform = store.getComponent(ref,
                         TransformComponent.getComponentType());
                 if (particlesDue) spawnSpinParticles(ref, store, transform);
-                if (replayDue) playBattleaxeSpin(ref, store);
                 if (!state.spinHitDone && transform != null) {
                     spinKnockback(playerId, playerRef, state, transform, store);
                 }
@@ -578,6 +576,20 @@ public final class ChickenAbilities {
             updateHud(playerId, now, false);
             if (now < state.spinEndsAtMs) {
                 spinTick(playerRef, playerId, state, now);
+            } else if (state.spinEndsAtMs > 0 && !state.spinAnimationStopped) {
+                state.spinAnimationStopped = true;
+                Universe universe = Universe.get();
+                World world = universe == null ? null
+                        : universe.getWorld(playerRef.getWorldUuid());
+                if (world != null) {
+                    bridge.safeExecute(world, () -> {
+                        Ref<EntityStore> ref = playerRef.getReference();
+                        if (ref != null && ref.isValid()) {
+                            AnimationUtils.stopAnimation(ref,
+                                    AnimationSlot.Action, ref.getStore());
+                        }
+                    });
+                }
             }
             pollMovement(playerRef, playerId, state, now);
         }
