@@ -3,7 +3,22 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — animation smoothness + end stutter (2026-12-28)
+## Latest retest — simplified ability animation (2026-12-28)
+
+Still clunky overall, so the server-side simulation
+of vanilla's client tween is gone: no disc pulse, no
+crossfade, no layered alpha (314 predefined layers
+removed from HaywireAbilities.ui). Q charge/deplete
+is one 400ms gauge sweep ending on the exact value,
+disc swaps instantly, error flash is a single red
+overlay on for 350ms then off. Pull, mvn package,
+replace jar, restart, boot, join lobby FIRST.
+Chicken run: complete a task (quick gauge sweep,
+gold ring), press Q (sweep down, no blue line),
+press Q uncharged and E/R on cooldown (single red
+flash, no stutter at the end).
+
+## Previous retest — animation smoothness + end stutter (2026-12-28)
 
 Less smooth than vanilla, stutter at the end. Causes
 found: the 25ms HUD throttle equalled the 25ms tick

@@ -115,14 +115,6 @@ public final class HaywireHud extends CustomUIHud {
     private String countdownTextShown;
     private boolean abilitiesShown;
     private String abilitiesTextShown;
-    // Last shown bucket per predefined-layer group, so an
-    // animation update only sends the two layers that
-    // changed instead of all ~313. Sending every layer
-    // at 40Hz made the client apply hundreds of commands
-    // per frame and the animation lagged behind vanilla
-    // speed (Alayna, 2026-12-28).
-    private final java.util.Map<String, Integer> layerBuckets =
-            new java.util.HashMap<>();
     // Last sent value per ability-overlay field, so an
     // animation frame only sends fields that actually
     // changed (~6 commands) instead of re-sending all
@@ -239,25 +231,19 @@ public final class HaywireHud extends CustomUIHud {
     // exact vanilla ready texture when ready/charged,
     // not-ready texture on cooldown
     // or no charge. Plain String Text only (crash fix).
-    // qChargeAnim: -1 idle, else 0..1 through the native
-    // charge animation. *ErrorAlpha: 0 idle, else the
-    // fading red overlay opacity (native fade in/out).
-    void showAbilities(String qState, boolean qReady, float qErrorAlpha,
-                       float qWhite, float qShadow, float qBgAlpha, int qSize,
-                       String eState, boolean eReady, float eCooldown, float eErrorAlpha,
-                       String rState, boolean rReady, float rCooldown, float rErrorAlpha) {
-        // Finer dedupe on the continuous gauge values
-        // (0.1% steps, was 1%): near the end of charge/
-        // deplete the values move slowly, and 1% rounding
-        // swallowed several ticks then jumped — part of
-        // the end stutter.
-        String shown = qState + "|" + qReady + "|" + Math.round(qErrorAlpha * 50)
-                + "|" + Math.round(qWhite * 1000) + "|" + Math.round(qShadow * 1000)
-                + "|" + Math.round(qBgAlpha * 50) + "|" + qSize
+    // qGauge: 0..1 charge sweep. *Error: red flash on.
+    void showAbilities(String qState, boolean qReady, boolean qError,
+                       float qGauge,
+                       String eState, boolean eReady, float eCooldown,
+                       boolean eError,
+                       String rState, boolean rReady, float rCooldown,
+                       boolean rError) {
+        String shown = qState + "|" + qReady + "|" + qError
+                + "|" + Math.round(qGauge * 200)
                 + "|" + eState + "|" + eReady
-                + "|" + Math.round(eCooldown * 200) + "|" + Math.round(eErrorAlpha * 50)
+                + "|" + Math.round(eCooldown * 200) + "|" + eError
                 + "|" + rState + "|" + rReady
-                + "|" + Math.round(rCooldown * 200) + "|" + Math.round(rErrorAlpha * 50);
+                + "|" + Math.round(rCooldown * 200) + "|" + rError;
         // Re-assert hint hiding on every tick call, before
         // the dedupe return, so a failed first attempt
         // during scramble retries until it lands.
@@ -269,14 +255,25 @@ public final class HaywireHud extends CustomUIHud {
         setField(commands, "#HaywireAbilitiesGroup.Visible", true);
         setField(commands, "#HaywireAbilityQState.Text", qState);
         setField(commands, "#HaywireAbilityQStateShadow.Text", qState);
-        // QReady/QNotReady discs are owned by
-        // setChargeAnimation (crossfade/pulse), not here.
+        // Simplified animation (2026-12-28): instant disc
+        // swap, one gauge sweep, single error overlay.
+        // The layered pulse/crossfade/alpha simulation
+        // read slow and choppy at server tick rate.
+        setField(commands, "#HaywireAbilityQReady.Visible", qReady);
+        setField(commands, "#HaywireAbilityQNotReady.Visible", !qReady);
         setField(commands, "#HaywireAbilityQIcon.Visible", qReady);
         setField(commands, "#HaywireAbilityQIconDim.Visible", !qReady);
         setField(commands, "#HaywireAbilityQChip.Visible", qReady);
         setField(commands, "#HaywireAbilityQChipDim.Visible", !qReady);
-        setErrorOverlay(commands, "#HaywireAbilityQError", qErrorAlpha);
-        setChargeAnimation(commands, qWhite, qShadow, qBgAlpha, qSize, qReady);
+        setField(commands, "#HaywireAbilityQError.Visible", qError);
+        boolean gaugeActive = qGauge > 0.001f && qGauge < 0.999f;
+        setField(commands, "#HaywireAbilityQChargeBar.Visible", gaugeActive);
+        setField(commands, "#HaywireAbilityQChargeShadow.Visible", gaugeActive);
+        if (gaugeActive) {
+            setField(commands, "#HaywireAbilityQChargeBar.Value", qGauge);
+            setField(commands, "#HaywireAbilityQChargeShadow.Value", qGauge);
+        }
+        setField(commands, "#HaywireAbilityQChargeMeter.Visible", qReady);
         setField(commands, "#HaywireAbilityEState.Text", eState);
         setField(commands, "#HaywireAbilityEStateShadow.Text", eState);
         setField(commands, "#HaywireAbilityEReady.Visible", eReady);
@@ -286,7 +283,7 @@ public final class HaywireHud extends CustomUIHud {
         setField(commands, "#HaywireAbilityECooldown.Value", eCooldown);
         setField(commands, "#HaywireAbilityEChip.Visible", eReady);
         setField(commands, "#HaywireAbilityEChipDim.Visible", !eReady);
-        setErrorOverlay(commands, "#HaywireAbilityEError", eErrorAlpha);
+        setField(commands, "#HaywireAbilityEError.Visible", eError);
         setField(commands, "#HaywireAbilityRState.Text", rState);
         setField(commands, "#HaywireAbilityRStateShadow.Text", rState);
         setField(commands, "#HaywireAbilityRReady.Visible", rReady);
@@ -296,7 +293,7 @@ public final class HaywireHud extends CustomUIHud {
         setField(commands, "#HaywireAbilityRCooldown.Value", rCooldown);
         setField(commands, "#HaywireAbilityRChip.Visible", rReady);
         setField(commands, "#HaywireAbilityRChipDim.Visible", !rReady);
-        setErrorOverlay(commands, "#HaywireAbilityRError", rErrorAlpha);
+        setField(commands, "#HaywireAbilityRError.Visible", rError);
         update(false, commands);
     }
 
@@ -308,85 +305,6 @@ public final class HaywireHud extends CustomUIHud {
         if (value instanceof Boolean b) commands.set(id, b);
         else if (value instanceof Float f) commands.set(id, f);
         else commands.set(id, String.valueOf(value));
-    }
-
-    // Native error flash fades in and out. CRASH FIX
-    // 2026-12-28: setObject(...Background) PatchStyle
-    // updates disconnected the client ("Failed to apply
-    // CustomUI HUD commands") when a task completed.
-    // Only proven .Visible/.Text/.Value commands are
-    // sent now: the .ui file predefines alpha layers
-    // and we toggle the nearest one. Error flash uses
-    // 2% steps (50 layers) updated every 25ms tick so
-    // the sine fade reads smooth like vanilla's client
-    // tween; 25% steps at 50ms read choppy (2026-12-28).
-    private void setErrorOverlay(UICommandBuilder commands, String baseId,
-                                 float alpha) {
-        int bucket = alpha <= 0.0f ? 0
-                : Math.min(100, Math.max(2, Math.round(alpha * 50) * 2));
-        setLayer(commands, baseId, bucket);
-    }
-
-    // Toggle one predefined layer group to bucket (0 =
-    // none), sending only the changed layers.
-    private void setLayer(UICommandBuilder commands, String baseId,
-                          int bucket) {
-        int previous = layerBuckets.getOrDefault(baseId, 0);
-        if (previous == bucket) return;
-        if (previous > 0) {
-            commands.set(baseId + previous + ".Visible", false);
-        }
-        if (bucket > 0) {
-            commands.set(baseId + bucket + ".Visible", true);
-        }
-        layerBuckets.put(baseId, bucket);
-    }
-
-    // Exact native Q animation values simulated in
-    // ChickenAbilities from HytaleClient.exe constants:
-    // white/shadow gauge Values, ready-disc crossfade
-    // alpha (not-ready = 1 - alpha), disc pulse size
-    // 128 -> 256 -> 128. Predefined layers + .Visible
-    // only (setObject crash fix 2026-12-28).
-    private void setChargeAnimation(UICommandBuilder commands,
-                                           float qWhite, float qShadow,
-                                           float qBgAlpha, int qSize,
-                                           boolean qReady) {
-        // Hide once settled empty or full: a residual
-        // shadow arc showed as a blue line on the sword
-        // top (Alayna, 2026-12-28); vanilla shows no
-        // gauge ring at rest either way.
-        // Thresholds tightened (0.001/0.999, was
-        // 0.005/0.995) so the ring finishes draining/
-        // filling before it hides instead of vanishing
-        // a visible step early at the end.
-        boolean gaugeActive = (qWhite > 0.001f || qShadow > 0.001f)
-                && !(qWhite > 0.999f && qShadow > 0.999f);
-        setField(commands, "#HaywireAbilityQChargeBar.Visible", gaugeActive);
-        setField(commands, "#HaywireAbilityQChargeShadow.Visible", gaugeActive);
-        if (gaugeActive) {
-            setField(commands, "#HaywireAbilityQChargeBar.Value", qWhite);
-            setField(commands, "#HaywireAbilityQChargeShadow.Value", qShadow);
-        }
-        // ChargeMeter shows only while ready (native
-        // SetVisible on ready toggle, no fade).
-        setLayer(commands, "#HaywireAbilityQChargeMeter",
-                qReady ? 100 : 0);
-        // 129 layer included so the pulse settles
-        // 130 -> 129 -> 128 instead of jumping 130 -> 128
-        // in the final frame.
-        int pulseSize = qSize <= 128 ? 0
-                : qSize == 129 ? 129
-                : Math.min(256, 128 + Math.round((qSize - 128) / 2.0f) * 2);
-        setLayer(commands, "#HaywireAbilityQReadyPulse", pulseSize);
-        // Crossfade: ready disc alpha layers by qBgAlpha,
-        // base ready disc only at full alpha / no pulse.
-        int bgBucket = Math.round(qBgAlpha * 50) * 2;
-        setField(commands, "#HaywireAbilityQReady.Visible",
-                pulseSize == 0 && bgBucket >= 100);
-        setField(commands, "#HaywireAbilityQNotReady.Visible", bgBucket < 100);
-        setLayer(commands, "#HaywireAbilityQReadyAlpha",
-                pulseSize == 0 && bgBucket < 100 ? bgBucket : 0);
     }
 
     void hideAbilities() {

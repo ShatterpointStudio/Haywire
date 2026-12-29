@@ -91,35 +91,17 @@ public final class ChickenAbilities {
         boolean wasJumping;
         long airborneSinceMs;
         long lastHudMs;
-        // Exact native SignatureAbility animation state,
-        // read from HytaleClient.exe disassembly
-        // 2026-12-28 (see stepAnimations).
-        float qWhite;        // white gauge value
-        float qShadow;       // cyan shadow gauge value
-        float qShadowTarget;
-        float qTarget;       // energy target 0 or 1
-        float qTimer;        // 1s gauge timer
-        float qBgTarget;     // ready-disc alpha target
-        float qBgAlpha;      // ready-disc alpha
-        float qSize = 128;   // disc size, pulses to 256
-        boolean qScaleUp;
-        boolean qScaleDown;
-        boolean qReadyShown;
-        long lastAnimMs;
-        // Error pulse per slot: alpha lerps rate 10/s
-        // between 1.0 and 0.4, flips at 0.9 / 0.5,
-        // hides after 5 flips (native exact).
-        final float[] errTarget = {1, 1, 1};
-        final float[] errAlpha = {1, 1, 1};
-        final int[] errFlips = new int[3];
-        final boolean[] errActive = new boolean[3];
-        // End-settle delivery: keep sending at tick rate
-        // briefly after the animation maths settles, and
-        // force the final frame, so the last step is not
-        // delayed by the idle 250ms throttle (stutter at
-        // the end, Alayna 2026-12-28).
+        // Simplified ability animation (2026-12-28):
+        // simulating vanilla's client tween server-side
+        // at 40Hz read slow and choppy with an end
+        // stutter, so Q is one short gauge sweep and the
+        // error flash is a single on/off overlay.
+        float qGauge;        // 0 empty .. 1 charged
+        float qGaugeFrom;
+        float qGaugeTo;
+        long qGaugeStartMs;
+        final long[] errUntilMs = new long[3];
         boolean wasAnimating;
-        long settleUntilMs;
     }
 
     private final Map<String, State> states = new HashMap<>();
@@ -246,7 +228,7 @@ public final class ChickenAbilities {
             return;
         }
         state.spinCharged = false;
-        setQEnergy(state, 0.0f); // vanilla deplete on use
+        setQEnergy(state, 0.0f, now); // deplete sweep on use
         AnimalConfig config = config();
         state.spinReadyAtMs = now + (long) (config.spinChargeCooldownSeconds * 1000);
         state.spinStartedAtMs = now;
@@ -275,7 +257,7 @@ public final class ChickenAbilities {
         State state = state(playerId);
         boolean already = state.spinCharged;
         state.spinCharged = true;
-        if (!already) setQEnergy(state, 1.0f);
+        if (!already) setQEnergy(state, 1.0f, System.currentTimeMillis());
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.sendChat(ref, already
                 ? "Haywire: spin charge already held (max one)."
@@ -553,171 +535,52 @@ public final class ChickenAbilities {
         return (float) Math.max(0.0, Math.min(1.0, fraction));
     }
 
-    // Exact native ability animation, constants read
-    // from HytaleClient.exe (SignatureAbility update
-    // 0x4bfcf0, error apply 0x4bff60 / 0x4bdc80):
-    // - SetEnergy: 1s timer; white gauge lerps toward
-    //   target by (1 - timer) each frame.
-    // - Cyan shadow target follows white past 85% of
-    //   target; shadow lerps rate 5/s.
-    // - Ready at shadow > 0.99: icon alpha 1 (else
-    //   0.4), ready/not-ready discs crossfade rate 5/s,
-    //   disc scales rate 20/s toward 256, past 95%
-    //   scales back toward 128, done within 1.01x.
-    // - Error: alpha starts 1, target 0.4, lerp rate
-    //   10/s; flips target at >0.9 / <0.5; hides
-    //   after 5 flips. Same for Q, E and R.
-    private static void setQEnergy(State state, float target) {
-        state.qTarget = target;
-        state.qTimer = 1.0f;
-    }
+    // Simplified Q gauge: one 400ms linear sweep on
+    // charge/deplete, exact end value, then stop. No
+    // pulse, crossfade or layered alpha (removed
+    // 2026-12-28 — server-side tween simulation felt
+    // slow/choppy vs vanilla's refresh-rate client
+    // animation, with a stutter at the end).
+    private static final long Q_GAUGE_MS = 400;
+    private static final long ERROR_FLASH_MS = 350;
 
-    private static float lerpRate(float current, float target,
-                                  float dt, float rate) {
-        // Native runs per client frame (dt ~1/60+), so its
-        // factor never overshoots. A delayed server tick
-        // could: rate 20 x dt 0.1 = factor 2, bouncing the
-        // disc past 256 and back. Clamp to the target.
-        float factor = Math.min(1.0f, dt * rate);
-        return current + (target - current) * factor;
+    private void setQEnergy(State state, float target, long now) {
+        state.qGaugeFrom = state.qGauge;
+        state.qGaugeTo = target;
+        state.qGaugeStartMs = now;
     }
 
     private static void stepAnimations(State state, long now) {
-        if (state.lastAnimMs == 0) state.lastAnimMs = now;
-        float dt = Math.min(0.1f, (now - state.lastAnimMs) / 1000.0f);
-        state.lastAnimMs = now;
-        if (dt <= 0) return;
-        // Native tweens run per client frame; the white
-        // gauge formula is frame-rate dependent (each
-        // frame blends by 1-timer), so one 25ms server
-        // step lands at a different speed than vanilla's
-        // ~60-240fps steps (Alayna: speed feels much
-        // different, 2026-12-28). Substep at 240Hz so the
-        // simulated curve matches a high-refresh client
-        // regardless of server tick jitter.
-        int steps = Math.max(1, (int) Math.ceil(dt * 240.0f));
-        float subDt = dt / steps;
-        for (int i = 0; i < steps; i++) {
-            stepAnimationsOnce(state, subDt);
-        }
+        if (state.qGauge == state.qGaugeTo) return;
+        float t = Math.min(1.0f,
+                (now - state.qGaugeStartMs) / (float) Q_GAUGE_MS);
+        state.qGauge = state.qGaugeFrom
+                + (state.qGaugeTo - state.qGaugeFrom) * t;
+        if (t >= 1.0f) state.qGauge = state.qGaugeTo;
     }
 
-    private static void stepAnimationsOnce(State state, float dt) {
-        if (state.qTimer > 0) {
-            state.qTimer -= dt;
-            float t = Math.max(0.0f, state.qTimer);
-            state.qWhite = t * state.qWhite + (1.0f - t) * state.qTarget;
-        }
-        if (state.qWhite > 0.85f * state.qTarget
-                && state.qTarget > 0) {
-            state.qShadowTarget = state.qWhite;
-        } else if (state.qTarget == 0) {
-            state.qShadowTarget = state.qWhite;
-        }
-        if (Math.abs(state.qShadowTarget - state.qShadow) > 0.001f) {
-            state.qShadow = lerpRate(state.qShadow,
-                    state.qShadowTarget, dt, 5.0f);
-        } else {
-            // Snap: a residual shadow of ~0.005 left a
-            // small cyan arc at the top of the sword
-            // (blue line, Alayna 2026-12-28); vanilla
-            // shows nothing once depleted.
-            state.qShadow = state.qShadowTarget;
-        }
-        boolean ready = state.qShadow > 0.99f;
-        if (ready != state.qReadyShown) {
-            state.qReadyShown = ready;
-            state.qBgTarget = ready ? 1.0f : 0.0f;
-            if (ready) state.qScaleUp = true;
-        }
-        if (state.qBgAlpha != state.qBgTarget) {
-            state.qBgAlpha = lerpRate(state.qBgAlpha,
-                    state.qBgTarget, dt, 5.0f);
-            if (Math.abs(state.qBgAlpha - state.qBgTarget) < 0.001f) {
-                state.qBgAlpha = state.qBgTarget;
-            }
-        }
-        if (state.qScaleUp) {
-            state.qSize = lerpRate(state.qSize, 256.0f, dt, 20.0f);
-            if (state.qSize > 0.95f * 256.0f) {
-                state.qScaleUp = false;
-                state.qScaleDown = true;
-            }
-        } else if (state.qScaleDown) {
-            state.qSize = lerpRate(state.qSize, 128.0f, dt, 20.0f);
-            // Finish within half a unit, not 1.01x (129.3):
-            // the old snap jumped the disc ~1.3 units in
-            // one frame at the very end of the pulse.
-            if (state.qSize < 128.5f) {
-                state.qSize = 128.0f;
-                state.qScaleDown = false;
-            }
-        }
-        for (int slot = 0; slot < 3; slot++) {
-            if (!state.errActive[slot]) continue;
-            // After the native 5 flips, fade to zero instead
-            // of hiding instantly at ~0.5 alpha (visible pop
-            // at the end). Faster rate so total time stays
-            // close to native.
-            float rate = state.errTarget[slot] == 0.0f ? 20.0f : 10.0f;
-            state.errAlpha[slot] = lerpRate(state.errAlpha[slot],
-                    state.errTarget[slot], dt, rate);
-            if (state.errTarget[slot] == 0.0f) {
-                if (state.errAlpha[slot] < 0.02f) {
-                    state.errActive[slot] = false;
-                    state.errAlpha[slot] = 1.0f;
-                    state.errTarget[slot] = 1.0f;
-                }
-            } else if (state.errFlips[slot] > 4) {
-                state.errTarget[slot] = 0.0f;
-            } else if (state.errAlpha[slot] > 0.9f
-                    && state.errTarget[slot] == 1.0f) {
-                state.errTarget[slot] = 0.4f;
-                state.errFlips[slot]++;
-            } else if (state.errAlpha[slot] < 0.5f
-                    && state.errTarget[slot] == 0.4f) {
-                state.errTarget[slot] = 1.0f;
-                state.errFlips[slot]++;
-            }
-        }
-    }
-
-    private static boolean animating(State state) {
-        return state.qTimer > 0 || state.qScaleUp || state.qScaleDown
-                || state.qBgAlpha != state.qBgTarget
-                || Math.abs(state.qShadowTarget - state.qShadow) > 0.001f
-                || state.errActive[0] || state.errActive[1]
-                || state.errActive[2];
+    private static boolean animating(State state, long now) {
+        return state.qGauge != state.qGaugeTo
+                || now < state.errUntilMs[0]
+                || now < state.errUntilMs[1]
+                || now < state.errUntilMs[2];
     }
 
     private void flashError(String playerId, State state, long now, int slot) {
-        int index = slot - 1;
-        state.errActive[index] = true;
-        state.errAlpha[index] = 1.0f;
-        state.errTarget[index] = 0.4f;
-        state.errFlips[index] = 0;
+        state.errUntilMs[slot - 1] = now + ERROR_FLASH_MS;
         updateHud(playerId, now, true);
     }
 
     private void updateHud(String playerId, long now, boolean force) {
         State state = state(playerId);
         stepAnimations(state, now);
-        boolean animatingNow = animating(state);
-        if (animatingNow) state.settleUntilMs = now + 200;
-        // The transition to settled forces one final frame
-        // immediately; without it the last values waited
-        // out the idle 250ms throttle and the animation
-        // visibly stuttered at the end.
+        // 12ms throttle while animating so every 25ms
+        // tick sends; 250ms idle. The settled frame is
+        // forced so the exact end value never waits.
+        boolean animatingNow = animating(state, now);
         boolean settleFrame = state.wasAnimating && !animatingNow;
         state.wasAnimating = animatingNow;
-        // Throttle BELOW the 25ms tick period while
-        // animating (12ms): at exactly 25ms, tick jitter
-        // dropped every other frame (24ms gap = skip,
-        // 49ms = send), halving delivery to an irregular
-        // ~20Hz. 12ms lets every fast tick send (~40Hz);
-        // faster sends would only queue in world.execute
-        // and burst-apply on the world thread.
-        long throttle = now < state.settleUntilMs ? 12 : 250;
+        long throttle = animatingNow ? 12 : 250;
         if (!force && !settleFrame && now - state.lastHudMs < throttle) return;
         state.lastHudMs = now;
         long burst = remainingSeconds(state.burstReadyAtMs, now);
@@ -733,14 +596,9 @@ public final class ChickenAbilities {
                 config().eggCooldownSeconds);
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(
-                qState, qReady,
-                state.errActive[0] ? state.errAlpha[0] : 0.0f,
-                state.qWhite, state.qShadow, state.qBgAlpha,
-                Math.round(state.qSize),
-                eState, burst == 0, eCooldown,
-                state.errActive[1] ? state.errAlpha[1] : 0.0f,
-                rState, egg == 0, rCooldown,
-                state.errActive[2] ? state.errAlpha[2] : 0.0f));
+                qState, qReady, now < state.errUntilMs[0], state.qGauge,
+                eState, burst == 0, eCooldown, now < state.errUntilMs[1],
+                rState, egg == 0, rCooldown, now < state.errUntilMs[2]));
     }
 
     // Match end / shutdown: strip burst, hide HUDs, forget.
