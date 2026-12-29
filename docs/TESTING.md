@@ -3,7 +3,23 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin particle colour choice (2026-12-28)
+## Latest retest — Q spin particle recolour (2026-12-28)
+
+Exact vanilla whirlwind particles copied into Haywire
+assets (Particles.zip): Haywire_Chicken_Spin system +
+Spin/Spin_Soft/Sparks spawners, renamed only, colours
+unchanged. Spin defaults to that copy. Recolour two
+ways: SpinParticleColor "#rrggbb" in chicken config
+(empty = exact vanilla), or edit Color values in the
+Haywire_Chicken_Spin_* spawner files. Pull, mvn
+package, replace jar, restart, boot FIRST (new
+particle assets validate at boot; if boot fails send
+validation lines), join lobby, chicken run: complete
+a task, press Q — spin + particles as before; then
+set SpinParticleColor "#ff66cc", restart, Q again —
+particles tinted pink.
+
+## Previous retest — Q spin particle colour choice (2026-12-28)
 
 Particle colour lives inside the vanilla spawner's
 animation frame, so recolouring the axe particles

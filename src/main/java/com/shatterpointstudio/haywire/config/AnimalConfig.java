@@ -130,6 +130,9 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("SpinParticleSystemId", Codec.STRING),
                         (config, value) -> config.spinParticleSystemId = value,
                         config -> config.spinParticleSystemId).add()
+                .append(new KeyedCodec<>("SpinParticleColor", Codec.STRING),
+                        (config, value) -> config.spinParticleColor = value,
+                        config -> config.spinParticleColor).add()
                 .append(new KeyedCodec<>("ChickenSpinVersion", Codec.INTEGER),
                         (config, value) -> config.chickenSpinVersion = value,
                         config -> config.chickenSpinVersion).add()
@@ -272,15 +275,19 @@ public class AnimalConfig {
     // How often the axe-swing particles re-spawn while
     // spinning. 0 turns the particles off.
     public double spinParticleIntervalSeconds = 0.15;
-    // Which particle system the spin shows. Empty keeps
-    // the vanilla axe whirlwind look. Set another system
-    // id to change the colour/look (validated against
-    // the particle asset map; unknown ids fall back to
-    // vanilla and log once). A true recolour of the axe
-    // particles needs a Haywire copy of the vanilla
-    // spawner, whose colour lives in its animation
-    // frame — point this at that copy once it exists.
+    // Which particle system the spin shows. Empty uses
+    // Haywire_Chicken_Spin, an exact renamed copy of the
+    // vanilla axe whirlwind (Server/Particles), so its
+    // Color values can be edited. Set another system id
+    // to swap the look entirely (validated against the
+    // particle asset map; unknown ids fall back to the
+    // Haywire copy and log once).
     public String spinParticleSystemId = "";
+    // Tint for the spin particles, "#rrggbb" (for example
+    // "#ff66cc" pink). Empty = no tint, exact vanilla
+    // colours. Sent as the spawn packet's Color; invalid
+    // values log once and mean no tint.
+    public String spinParticleColor = "";
     // Short anti-double-tap gap only; the real gate is the
     // task-earned charge (SpinCooldownSeconds is retired).
     public double spinChargeCooldownSeconds = 1.0;
@@ -388,6 +395,10 @@ public class AnimalConfig {
             spinParticleSystemId = "";
         }
         spinParticleSystemId = spinParticleSystemId.trim();
+        if (spinParticleColor == null) {
+            spinParticleColor = "";
+        }
+        spinParticleColor = spinParticleColor.trim();
         if (struggleHitsToBreakFree < 1) {
             struggleHitsToBreakFree = 1;
         }

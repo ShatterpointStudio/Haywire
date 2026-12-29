@@ -1,0 +1,20 @@
+{
+  "$Comment": "Exact copy of vanilla Battleaxe_Signature_Whirlwind (Alayna Particles.zip, 2026-12-28), renamed so Haywire can recolour it: edit Color values in the Haywire_Chicken_Spin_* spawners, or set SpinParticleColor in chicken config for a tint.",
+  "Spawners": [
+    {
+      "SpawnerId": "Haywire_Chicken_Spin_Spin"
+    },
+    {
+      "SpawnerId": "Haywire_Chicken_Spin_Spin"
+    },
+    {
+      "SpawnerId": "Haywire_Chicken_Spin_Spin_Soft"
+    },
+    {
+      "SpawnerId": "Haywire_Chicken_Spin_Sparks",
+      "FixedRotation": false
+    }
+  ],
+  "BoundingRadius": 10,
+  "IsImportant": false
+}

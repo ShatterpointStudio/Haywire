@@ -123,6 +123,8 @@ public final class ChickenAbilities {
     private boolean spinAnimationLogged;
     private java.util.List<String> spinParticleIds;
     private boolean spinParticlesLogged;
+    private com.hypixel.hytale.protocol.Color spinParticleTint;
+    private boolean spinParticleTintResolved;
 
     ChickenAbilities(HaywireGame game, WorldBridge bridge, Consumer<String> log) {
         this.game = game;
@@ -538,16 +540,29 @@ public final class ChickenAbilities {
                     return ids;
                 }
                 log.accept("Haywire chicken: SpinParticleSystemId '"
-                        + chosen + "' not found; using vanilla "
-                        + "axe particles");
+                        + chosen + "' not found; using Haywire "
+                        + "spin particles");
             } catch (RuntimeException error) {
                 log.accept("Haywire chicken: spin particle lookup "
                         + "failed: " + error);
             }
         }
         try {
-            // The whirlwind swing visual itself (verified in
-            // the particle asset map, never spawned blind).
+            // Default: Haywire's exact renamed copy of the
+            // vanilla whirlwind system (recolourable Color
+            // values in Server/Particles/Haywire_Chicken_
+            // Spin_*), verified in the asset map, never
+            // spawned blind. Vanilla id is the fallback if
+            // the copy failed to load.
+            if (com.hypixel.hytale.server.core.asset.type.particle
+                    .config.ParticleSystem.getAssetMap()
+                    .getAsset("Haywire_Chicken_Spin") != null) {
+                ids.add("Haywire_Chicken_Spin");
+                spinParticleIds = ids;
+                log.accept("Haywire chicken: spin particles use "
+                        + "Haywire_Chicken_Spin (exact vanilla copy)");
+                return ids;
+            }
             if (com.hypixel.hytale.server.core.asset.type.particle
                     .config.ParticleSystem.getAssetMap()
                     .getAsset("Battleaxe_Signature_Whirlwind") != null) {
@@ -593,6 +608,27 @@ public final class ChickenAbilities {
         return ids;
     }
 
+    // SpinParticleColor "#rrggbb" -> spawn packet tint.
+    // Empty/invalid = null (exact vanilla colours).
+    private com.hypixel.hytale.protocol.Color spinParticleTint() {
+        if (spinParticleTintResolved) return spinParticleTint;
+        spinParticleTintResolved = true;
+        String hex = config().spinParticleColor;
+        if (hex == null || hex.isBlank()) return null;
+        String digits = hex.trim().replaceFirst("^#", "");
+        try {
+            int rgb = Integer.parseInt(digits, 16);
+            if (digits.length() != 6) throw new NumberFormatException();
+            spinParticleTint = new com.hypixel.hytale.protocol.Color(
+                    (byte) (rgb >> 16), (byte) (rgb >> 8), (byte) rgb);
+            log.accept("Haywire chicken: spin particle tint " + hex);
+        } catch (NumberFormatException error) {
+            log.accept("Haywire chicken: SpinParticleColor '" + hex
+                    + "' is not #rrggbb; no tint");
+        }
+        return spinParticleTint;
+    }
+
     private void spawnSpinParticles(World world,
                                     Store<EntityStore> store,
                                     TransformComponent transform) {
@@ -629,8 +665,8 @@ public final class ChickenAbilities {
                 // the floor (Alayna live, repeatedly).
                 ParticleUtil.spawnParticleEffect(id,
                         at.x(), at.y(), at.z(),
-                        0f, 0f, 0f, 1f, null, null, recipients, store,
-                        0.15f);
+                        0f, 0f, 0f, 1f, spinParticleTint(), null,
+                        recipients, store, 0.15f);
             } catch (RuntimeException error) {
                 log.accept("Haywire chicken: spin particle " + id
                         + " failed: " + error);
