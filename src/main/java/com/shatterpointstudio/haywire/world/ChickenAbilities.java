@@ -295,6 +295,12 @@ public final class ChickenAbilities {
             TransformComponent transform = store.getComponent(ref,
                     TransformComponent.getComponentType());
             boolean axeClipPlayed = runVanillaWhirlwind(ref, store);
+            // Visual guarantee: the chain's animation may
+            // not render on the chicken morph (no axe held,
+            // trail nodes missing — no spin/particles live
+            // 2026-12-28). The direct clip play is proven
+            // visible on the morph.
+            playBattleaxeSpin(ref, store);
             if (!axeClipPlayed) {
                 // Fallback only: flap + server body-yaw turn.
                 if (transform != null) {
@@ -415,7 +421,7 @@ public final class ChickenAbilities {
         try {
             var root = com.hypixel.hytale.server.core.modules.interaction
                     .interaction.config.RootInteraction.getAssetMap()
-                    .getAsset("Root_Weapon_Battleaxe_Signature_Whirlwind");
+                    .getAsset("Haywire_Chicken_Spin");
             var manager = store.getComponent(ref,
                     com.hypixel.hytale.server.core.modules.interaction
                             .InteractionModule.get()
@@ -428,8 +434,8 @@ public final class ChickenAbilities {
             }
             if (!spinAnimationLogged) {
                 spinAnimationLogged = true;
-                log.accept("Haywire chicken: running vanilla "
-                        + "Root_Weapon_Battleaxe_Signature_Whirlwind "
+                log.accept("Haywire chicken: running "
+                        + "Haywire_Chicken_Spin (Haywire copy, gates removed) "
                         + "interactions=" + java.util.Arrays.toString(
                                 root.getInteractionIds()));
             }
@@ -446,26 +452,6 @@ public final class ChickenAbilities {
                     java.util.Map<String, String> vars =
                             new java.util.HashMap<>(axe.getInteractionVars());
                     context.setInteractionVarsGetter(ignored -> vars);
-                }
-            }
-            // Vanilla signature gate: the whirlwind chain
-            // checks/consumes SignatureEnergy (axe grants
-            // max 35, hits build it). A chicken has none,
-            // so the chain silently did nothing live
-            // (2026-12-28). Fill it before running; the
-            // chain consuming it is the vanilla deplete.
-            var stats = store.getComponent(ref,
-                    com.hypixel.hytale.server.core.modules.entitystats
-                            .EntityStatMap.getComponentType());
-            if (stats != null) {
-                var energy = stats.get("SignatureEnergy");
-                if (energy != null) {
-                    stats.maximizeStatValue(energy.getIndex());
-                    log.accept("Haywire chicken: SignatureEnergy "
-                            + energy.get() + "/" + energy.getMax()
-                            + " before whirlwind chain");
-                } else {
-                    log.accept("Haywire chicken: no SignatureEnergy stat");
                 }
             }
             var chain = manager.initChain(

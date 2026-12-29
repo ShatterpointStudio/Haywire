@@ -3,7 +3,24 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin SignatureEnergy gate (2026-12-28)
+## Latest retest — Q spin Haywire chain copy (2026-12-28)
+
+Vanilla chain still produced no spin/particles even
+with SignatureEnergy filled — likely its animation/
+trail need a held axe the chicken does not have.
+Now Q runs Haywire's own copy,
+Haywire_Chicken_Spin (Server/Item/Interactions/
+Haywire/), tweakable JSON with no gates: ApplyEffect
+Battleaxe_Whirlwind + Simple 1.8s Battleaxe
+Whirlwind animation + Battleaxe_Signature_Whirlwind
+particles. Direct clip play also fires as visual
+guarantee. Pull, mvn package, replace jar, restart,
+boot FIRST (new interaction assets validate at boot;
+if boot fails send the validation lines), join lobby,
+chicken run: complete a task, press Q — spin +
+particles, nothing lingering on the floor.
+
+## Previous retest — Q spin SignatureEnergy gate (2026-12-28)
 
 Vanilla chain produced no spin: it checks/consumes
 SignatureEnergy and a chicken has none. Now filled

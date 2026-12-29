@@ -1,0 +1,1 @@
+{"Interactions":[{"Duration":1.8,"EffectId":"Battleaxe_Whirlwind","Entity":"Self","Type":"ApplyEffect"},{"Effects":{"ClearAnimationOnFinish":true,"ItemAnimationId":"Whirlwind","ItemPlayerAnimationsId":"Battleaxe","Particles":[{"SystemId":"Battleaxe_Signature_Whirlwind"}]},"RunTime":1.8,"Type":"Simple"}],"Type":"Serial"}
