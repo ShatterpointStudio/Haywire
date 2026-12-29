@@ -95,9 +95,15 @@ egg_range: 18.0
 egg_blind_seconds: 3.0
 # Flutter copies the scrap glider feel: momentum kept,
 # look down to dive (faster fall + forward), look up to
-# trade speed for slower descent. These are the level-
-# look base values. Live keys: FlutterFallSpeed /
-# GlideSpeed in chicken.json.
+# trade speed for slower descent. Forward/dive speeds
+# are the scrap glider's exact Speed/DiveSpeed read
+# from the vanilla Glider_Scrap asset at runtime;
+# GlideSpeed scales them: 6.0 = scrap glider exactly,
+# higher = faster, lower = slower (also the fallback
+# speed if that asset is ever missing). The scrap
+# deploy sound plays once when flutter engages.
+# Live keys: FlutterFallSpeed / GlideSpeed in
+# chicken.json.
 flutter_fall_speed: 1.1
 glide_speed: 6.0
 # Hold Space this long while falling before flutter

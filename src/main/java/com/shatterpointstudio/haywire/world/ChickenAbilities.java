@@ -1183,9 +1183,18 @@ public final class ChickenAbilities {
                         && tickNow - state.flutterHoldSinceMs >= holdDelayMs
                         && tickNow - state.airborneSinceMs >= delayMs;
                 if (flutterReady && clientVel != null
-                        && tickNow - state.lastFlutterAtMs >= 100) {
+                        && tickNow - state.lastFlutterAtMs >= 50) {
                     if (state.flutterActiveSinceMs == 0) {
                         state.flutterActiveSinceMs = tickNow;
+                        // Scrap glider deploy sound, exact
+                        // soundEventId read from the vanilla
+                        // Glider_Scrap item asset at runtime
+                        // (never a guessed id), once per
+                        // flutter engage. Skipped if that
+                        // event loops: no stop-sound packet
+                        // exists in 0.8.3, so a looping event
+                        // could never be turned off.
+                        playScrapGliderSound(ref, store);
                     }
                     HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
                     double dirX = 0;
@@ -1233,11 +1242,41 @@ public final class ChickenAbilities {
                         }
                     }
                     if (!wallBlocked) {
+                        // Exact scrap-glider tuning read
+                        // from the vanilla Glider_Scrap
+                        // item asset at runtime (Speed /
+                        // DiveSpeed / DiveTerminalVelocity),
+                        // scaled by GlideSpeed/6 so the
+                        // config still tunes it: 6.0 = the
+                        // scrap glider exactly, higher =
+                        // faster, lower = slower. Config
+                        // values alone are the fallback if
+                        // the asset is missing. Ours went
+                        // nowhere near as far as the scrap
+                        // glider live (Alayna 2026-12-29):
+                        // base target was only 6 with a
+                        // 1.2 nudge every 100ms decaying
+                        // under air resistance.
+                        ScrapGlider scrap = scrapGlider();
+                        double scale = config().glideSpeed / 6.0;
+                        double baseSpeed = scrap != null
+                                && scrap.speed > 0
+                                ? scrap.speed * scale
+                                : config().glideSpeed;
+                        double diveSpeed = scrap != null
+                                && scrap.diveSpeed > 0
+                                ? scrap.diveSpeed * scale
+                                : baseSpeed + 6.0;
+                        double diveFall = scrap != null
+                                && scrap.diveTerminalVelocity != 0
+                                ? Math.max(config().flutterFallSpeed,
+                                        Math.abs(scrap.diveTerminalVelocity))
+                                : config().flutterFallSpeed + 4.6;
                         double[] delta = flutterDelta(clientVel.x(),
                                 clientVel.y(), clientVel.z(),
                                 dirX, dirZ, pitch,
                                 config().flutterFallSpeed,
-                                config().glideSpeed);
+                                baseSpeed, diveSpeed, diveFall);
                         if (delta != null) {
                             state.lastFlutterAtMs = tickNow;
                             addVelocityDelta(store, ref,
@@ -1272,6 +1311,113 @@ public final class ChickenAbilities {
         }
     }
 
+    // Exact scrap-glider tuning + deploy sound, read
+    // once from the vanilla Glider_Scrap item asset in
+    // the asset map at runtime — never guessed ids or
+    // numbers (the asset JSON lives in her Assets.zip,
+    // not the workspace). Logged once so the exact
+    // values are on record. Null (retry next flutter)
+    // if the asset is not loaded yet.
+    private record ScrapGlider(double speed, double diveSpeed,
+                               double terminalVelocity,
+                               double diveTerminalVelocity,
+                               int soundIndex, String soundId,
+                               boolean soundLoops) {
+    }
+
+    private ScrapGlider scrapGliderCache;
+    private boolean scrapGliderLogged;
+
+    private ScrapGlider scrapGlider() {
+        if (scrapGliderCache != null) return scrapGliderCache;
+        try {
+            var item = com.hypixel.hytale.server.core.asset
+                    .type.item.config.Item.getAssetMap()
+                    .getAsset("Glider_Scrap");
+            if (item == null || item.getGlider() == null) {
+                if (!scrapGliderLogged) {
+                    scrapGliderLogged = true;
+                    log.accept("Haywire chicken: Glider_Scrap "
+                            + "asset not found; flutter uses "
+                            + "config GlideSpeed only");
+                }
+                return null;
+            }
+            var glider = item.getGlider();
+            boolean loops = false;
+            String soundId = item.getSoundEventId();
+            if (soundId != null && !soundId.isBlank()) {
+                var event = com.hypixel.hytale.server.core
+                        .asset.type.soundevent.config.SoundEvent
+                        .getAssetMap().getAsset(soundId);
+                if (event != null && event.getLayers() != null) {
+                    for (var layer : event.getLayers()) {
+                        if (layer != null && layer.isLooping()) {
+                            loops = true;
+                        }
+                    }
+                }
+            }
+            scrapGliderCache = new ScrapGlider(
+                    glider.getSpeed(), glider.getDiveSpeed(),
+                    glider.getTerminalVelocity(),
+                    glider.getDiveTerminalVelocity(),
+                    item.getSoundEventIndex(), soundId, loops);
+            log.accept("Haywire chicken: scrap glider exact "
+                    + "values Speed=" + glider.getSpeed()
+                    + " DiveSpeed=" + glider.getDiveSpeed()
+                    + " TerminalVelocity="
+                    + glider.getTerminalVelocity()
+                    + " DiveTerminalVelocity="
+                    + glider.getDiveTerminalVelocity()
+                    + " FallSpeedMultiplier="
+                    + glider.getFallSpeedMultiplier()
+                    + " HorizontalSpeedMultiplier="
+                    + glider.getHorizontalSpeedMultiplier()
+                    + " DiveFallSpeedMultiplier="
+                    + glider.getDiveFallSpeedMultiplier()
+                    + " DiveHorizontalSpeedMultiplier="
+                    + glider.getDiveHorizontalSpeedMultiplier()
+                    + " EnergyClimbRate="
+                    + glider.getEnergyClimbRate()
+                    + " DiveSpeedToEnergyRatio="
+                    + glider.getDiveSpeedToEnergyRatio()
+                    + " sound=" + soundId
+                    + " soundIndex=" + item.getSoundEventIndex()
+                    + " soundLoops=" + loops
+                    + " interactions=" + item.getInteractions());
+            return scrapGliderCache;
+        } catch (RuntimeException error) {
+            if (!scrapGliderLogged) {
+                scrapGliderLogged = true;
+                log.accept("Haywire chicken: scrap glider "
+                        + "lookup failed: " + error);
+            }
+            return null;
+        }
+    }
+
+    private void playScrapGliderSound(Ref<EntityStore> ref,
+                                      Store<EntityStore> store) {
+        ScrapGlider scrap = scrapGlider();
+        if (scrap == null || scrap.soundLoops
+                || scrap.soundIndex < 0) return;
+        try {
+            TransformComponent pos = store.getComponent(ref,
+                    TransformComponent.getComponentType());
+            if (pos == null) return;
+            var p = pos.getPosition();
+            com.hypixel.hytale.server.core.universe.world
+                    .SoundUtil.playSoundEvent3d(ref,
+                            scrap.soundIndex,
+                            new org.joml.Vector3d(p.x(), p.y(), p.z()),
+                            store);
+        } catch (RuntimeException error) {
+            log.accept("Haywire chicken: scrap glider sound "
+                    + "failed: " + error);
+        }
+    }
+
     // Pure flutter correction (harness-tested), scrap-
     // glider feel: pitch -1 (looking straight down) dives
     // — fall cap and forward target both rise; pitch +1
@@ -1290,25 +1436,47 @@ public final class ChickenAbilities {
                                         double pitch,
                                         double baseFallCap,
                                         double baseGlideSpeed) {
+        return flutterDelta(vx, vy, vz, dirX, dirZ, pitch,
+                baseFallCap, baseGlideSpeed,
+                baseGlideSpeed + 6.0, baseFallCap + 4.6);
+    }
+
+    // Dive targets are the scrap glider's own DiveSpeed /
+    // DiveTerminalVelocity when the asset is present.
+    public static double[] flutterDelta(double vx, double vy, double vz,
+                                        double dirX, double dirZ,
+                                        double pitch,
+                                        double baseFallCap,
+                                        double baseGlideSpeed,
+                                        double diveGlideSpeed,
+                                        double diveFallCap) {
         double p = Math.max(-1.0, Math.min(1.0, pitch));
         double fallCap = p < 0
-                ? baseFallCap + (-p) * 4.6
+                ? baseFallCap + (-p)
+                        * Math.max(0.0, diveFallCap - baseFallCap)
                 : baseFallCap * (1.0 - 0.5 * p);
         double glideSpeed = p < 0
-                ? baseGlideSpeed + (-p) * 6.0
+                ? baseGlideSpeed + (-p)
+                        * Math.max(0.0, diveGlideSpeed - baseGlideSpeed)
                 : baseGlideSpeed * (1.0 - 0.4 * p);
         // Cap is finite (wall stacking) but must beat
         // gravity between 100ms corrections: the 1.0
         // cap shipped 2026-12-29 could not hold the
         // fall cap and the glide never slowed her.
         double dy = vy < -fallCap
-                ? Math.min(-fallCap - vy, 3.0) : 0.0;
+                ? Math.min(-fallCap - vy, 1.8) : 0.0;
         double along = vx * dirX + vz * dirZ;
         double targetSpeed = Math.max(glideSpeed, along);
         double dx = dirX * targetSpeed - vx;
         double dz = dirZ * targetSpeed - vz;
         double horizontal = Math.hypot(dx, dz);
-        double maxNudge = 1.2;
+        // Strong build-up like the scrap glider: the old
+        // 1.2 cap every 100ms decayed under air
+        // resistance before speed ever built, so the
+        // glide went nowhere near as far (live
+        // 2026-12-29). 2.4 every 50ms reaches the scrap
+        // target in about half a second, momentum kept.
+        double maxNudge = 2.4;
         if (horizontal > maxNudge) {
             dx = dx / horizontal * maxNudge;
             dz = dz / horizontal * maxNudge;

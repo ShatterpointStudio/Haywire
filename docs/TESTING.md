@@ -3,7 +3,40 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — flutter delay 0.1, slower fall (2026-12-29)
+## Latest retest — scrap-glider glide distance + sound (2026-12-29)
+
+Alayna: the glide does not go anywhere near as far as
+the scrap glider, and wants its feeling and sound too.
+Cause: base target was only GlideSpeed 6 with a 1.2
+nudge every 100ms decaying under air resistance, so
+speed never built. Now forward/dive speeds are the
+scrap glider's exact Speed/DiveSpeed (and dive fall
+its DiveTerminalVelocity) read from the vanilla
+Glider_Scrap item asset at runtime — console logs the
+exact values once — scaled by GlideSpeed/6 (6.0 in
+chicken.json = scrap exactly), with a 2.4 nudge every
+50ms so speed builds in about half a second, momentum
+kept, look down dive / look up slower descent. The
+scrap item's exact deploy sound plays once when
+flutter engages (skipped only if that sound event
+loops, since 0.8.3 has no stop-sound packet; the log
+line says soundLoops true/false). Pull, mvn package,
+replace jar, restart, boot FIRST, join lobby FIRST,
+chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Risks first: (1) From a height, hold Space: glide
+travels far like the scrap glider, deploy sound on
+engage, no sound stuck looping after landing/release.
+(2) Look down = dive faster, look up = slower descent,
+level = fast gentle glide; wall hold still slides
+down, no upward fling. Send the console line starting
+"scrap glider exact values" either way.
+
+## Previous retest — flutter delay 0.1, slower fall (2026-12-29)
 
 Alayna: flutter engages after a 0.1s hold (was 0.2s)
 and the fall is a little slower (`FlutterFallSpeed`
