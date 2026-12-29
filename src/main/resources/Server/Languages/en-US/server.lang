@@ -8,6 +8,7 @@ haywire.hold.name = Haywire Hold
 haywire.hold.description = Hold to rescue a penned Haywire animal at the coop.
 npcRoles.Haywire_Dummy_Chicken.name = Dummy Chicken
 items.Haywire_CarryHands.name = Carry Hands
+items.Haywire_ChickenGlider.name = Chicken Wings
 items.Haywire_PenGate.name = Haywire Pen Gate
 items.Haywire_PenGate.description = Place where the coop gate belongs. Placing it sets the coop; animals hold F here to rescue.
 items.Haywire_TaskSign.name = Haywire Task Sign

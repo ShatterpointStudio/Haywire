@@ -3,7 +3,39 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — chicken flutter flap sound (2026-12-29)
+## Latest retest — exact scrap-glider flutter (2026-12-29)
+
+Alayna: glide still not behaving like the regular
+scrap glider; examine how it works and copy the
+mechanics. Found in the 0.8.3 JAR: vanilla gliding is
+a CLIENT movement state (MovementStates.gliding)
+toggled by the ToggleGlider interaction, physics from
+the held item's Glider config. Flutter now copies that
+exactly: holding Space 0.1s while falling equips the
+invisible Haywire_ChickenGlider (parents Glider_Scrap,
+model scaled 0.01) in an empty hotbar slot and toggles
+gliding on; releasing Space, landing or rising toggles
+it off and restores your previous hotbar slot. Server
+velocity corrections are fallback only if equipping
+fails (hotbar full). Pull, mvn package, replace jar,
+restart, boot FIRST (new item + interaction assets;
+if boot fails send validation lines), join lobby
+FIRST, chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Risks first: (1) From a height hold Space — glide
+behaves like the scrap glider (far, dive/climb by
+look), no visible glider model, flap sound plays.
+Console logs "glider engaged, client gliding=true" —
+if false, send that line. (2) Release Space mid-glide
+and land — gliding stops, previous hotbar slot back,
+no glider item left in hotbar. (3) Double jump then
+hold through the top — flows into glide, no slam.
+
+## Previous retest — chicken flutter flap sound (2026-12-29)
 
 Alayna asked for a chicken flutter/flap (or wind)
 sound. Flutter now plays vanilla `SFX_Chicken_Flee`

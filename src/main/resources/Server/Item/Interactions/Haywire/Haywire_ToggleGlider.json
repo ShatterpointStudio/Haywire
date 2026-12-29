@@ -1,0 +1,1 @@
+{"$Comment":"Vanilla ToggleGlider client interaction (type proven in 0.8.3 InteractionModule registry): toggles the client gliding movement state; physics come from the held item Glider config, exactly like the scrap glider.","Type":"ToggleGlider"}

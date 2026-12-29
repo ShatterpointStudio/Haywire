@@ -119,6 +119,16 @@ public final class ChickenAbilities {
         double flutterSampleX;
         double flutterSampleZ;
         long flutterSampleAtMs;
+        // Exact scrap-glider flutter (2026-12-29): the
+        // client gliding state is toggled on/off and the
+        // held Haywire_ChickenGlider (parent Glider_Scrap)
+        // supplies vanilla physics. Slot bookkeeping so
+        // her previous hotbar slot/stack is restored.
+        boolean gliderOn;
+        boolean gliderLogged;
+        long gliderStartedAtMs;
+        short gliderSlot = -1;
+        byte gliderPrevSlot;
         long lastGroundPressAtMs;
         long lastHudMs;
         // Simplified ability animation (2026-12-28):
@@ -937,6 +947,9 @@ public final class ChickenAbilities {
             String playerId = playerRef.getUuid().toString();
             if (!isFreeChicken(game, playerId)) {
                 State state = states.get(playerId);
+                if (state != null && state.gliderOn) {
+                    stopGliderFor(playerRef, state);
+                }
                 if (state != null && state.burstEndsAtMs > 0 && now >= state.burstEndsAtMs) {
                     state.burstEndsAtMs = 0;
                     bridge.removeEffect(playerId, SPEED_BURST_EFFECT);
@@ -1074,6 +1087,7 @@ public final class ChickenAbilities {
                 long tickNow = System.currentTimeMillis();
                 if (statesNow.onGround || statesNow.inFluid
                         || statesNow.climbing) {
+                    stopGlider(store, ref, state, statesNow.gliding);
                     state.airborne = false;
                     state.doubleJumpUsed = false;
                     state.flutterHoldSinceMs = 0;
@@ -1177,6 +1191,7 @@ public final class ChickenAbilities {
                 boolean risingNow = clientVel != null
                         && clientVel.y() > 1.0;
                 if (!holdingJump || risingNow) {
+                    stopGlider(store, ref, state, statesNow.gliding);
                     state.flutterHoldSinceMs = 0;
                     state.flutterActiveSinceMs = 0;
                     state.lastFlutterSoundAtMs = 0;
@@ -1193,6 +1208,36 @@ public final class ChickenAbilities {
                         && tickNow - state.lastFlutterAtMs >= 50) {
                     if (state.flutterActiveSinceMs == 0) {
                         state.flutterActiveSinceMs = tickNow;
+                    }
+                    // EXACT scrap-glider mechanics
+                    // (Alayna 2026-12-29: examine how it
+                    // works and copy it): vanilla gliding
+                    // is a CLIENT movement state toggled
+                    // by the ToggleGlider interaction,
+                    // with physics from the held item's
+                    // Glider config. So equip the
+                    // Haywire copy (parent Glider_Scrap,
+                    // model scaled near-invisible) and
+                    // toggle gliding on; the client then
+                    // flies her exactly like the scrap
+                    // glider — dive, energy climb,
+                    // momentum, terminal velocity. The
+                    // server corrections below are now
+                    // ONLY a fallback if equipping or
+                    // the toggle chain fails.
+                    if (!state.gliderOn) {
+                        startGlider(store, ref, state, tickNow);
+                    }
+                    if (state.gliderOn) {
+                        playFlutterSound(store, ref, state, tickNow);
+                        if (!state.gliderLogged
+                                && tickNow - state.gliderStartedAtMs >= 500) {
+                            state.gliderLogged = true;
+                            log.accept("Haywire chicken: glider "
+                                    + "engaged, client gliding="
+                                    + statesNow.gliding);
+                        }
+                        return;
                     }
                     HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
                     double dirX = 0;
@@ -1292,6 +1337,155 @@ public final class ChickenAbilities {
         });
     }
 
+
+    // Equip the invisible Haywire glider copy and toggle
+    // the client gliding state on. Previous active slot is
+    // remembered; the glider goes in an empty hotbar slot
+    // only (never overwrites her items). False leaves the
+    // server-correction fallback in charge.
+    private boolean startGlider(Store<EntityStore> store,
+                                Ref<EntityStore> ref,
+                                State state, long tickNow) {
+        try {
+            var hotbar = store.getComponent(ref,
+                    com.hypixel.hytale.server.core.inventory
+                            .InventoryComponent.Hotbar.getComponentType());
+            var slots = hotbar == null ? null : hotbar.getInventory();
+            if (slots == null) return false;
+            short slot = -1;
+            for (short i = 0; i < slots.getCapacity(); i++) {
+                var held = slots.getItemStack(i);
+                if (held != null && !held.isEmpty()
+                        && "Haywire_ChickenGlider".equals(held.getItemId())) {
+                    slot = i;
+                    break;
+                }
+            }
+            if (slot < 0) {
+                for (short i = 0; i < slots.getCapacity(); i++) {
+                    var held = slots.getItemStack(i);
+                    if ((held == null || held.isEmpty())
+                            && slots.setItemStackForSlot(i,
+                                    new com.hypixel.hytale.server.core
+                                            .inventory.ItemStack(
+                                                    "Haywire_ChickenGlider", 1))
+                                    .succeeded()) {
+                        slot = i;
+                        break;
+                    }
+                }
+            }
+            if (slot < 0) {
+                log.accept("Haywire chicken: glider equip failed "
+                        + "(hotbar full), flutter fallback");
+                return false;
+            }
+            state.gliderPrevSlot = hotbar.getActiveSlot();
+            state.gliderSlot = slot;
+            hotbar.setActiveSlot((byte) slot, ref, store);
+            if (!runToggleGliderChain(ref, store)) {
+                restoreGliderSlot(store, ref, state);
+                return false;
+            }
+            state.gliderOn = true;
+            state.gliderLogged = false;
+            state.gliderStartedAtMs = tickNow;
+            return true;
+        } catch (RuntimeException error) {
+            log.accept("Haywire chicken: glider start failed: " + error);
+            return false;
+        }
+    }
+
+    // Toggle gliding off (only if the client says she is
+    // actually gliding — toggling blind could turn it ON)
+    // and restore her hotbar.
+    private void stopGlider(Store<EntityStore> store,
+                            Ref<EntityStore> ref,
+                            State state, boolean clientGliding) {
+        if (!state.gliderOn) return;
+        state.gliderOn = false;
+        if (clientGliding) runToggleGliderChain(ref, store);
+        restoreGliderSlot(store, ref, state);
+    }
+
+    private void restoreGliderSlot(Store<EntityStore> store,
+                                   Ref<EntityStore> ref, State state) {
+        try {
+            var hotbar = store.getComponent(ref,
+                    com.hypixel.hytale.server.core.inventory
+                            .InventoryComponent.Hotbar.getComponentType());
+            if (hotbar == null) return;
+            var slots = hotbar.getInventory();
+            if (slots != null && state.gliderSlot >= 0) {
+                var held = slots.getItemStack(state.gliderSlot);
+                if (held != null
+                        && "Haywire_ChickenGlider".equals(held.getItemId())) {
+                    slots.setItemStackForSlot(state.gliderSlot,
+                            com.hypixel.hytale.server.core.inventory
+                                    .ItemStack.EMPTY);
+                }
+            }
+            hotbar.setActiveSlot(state.gliderPrevSlot, ref, store);
+        } catch (RuntimeException error) {
+            log.accept("Haywire chicken: glider restore failed: " + error);
+        } finally {
+            state.gliderSlot = -1;
+        }
+    }
+
+    private void stopGliderFor(PlayerRef playerRef, State state) {
+        Universe universe = Universe.get();
+        if (universe == null) return;
+        World world = universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) return;
+        bridge.safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) {
+                    state.gliderOn = false;
+                    return;
+                }
+                Store<EntityStore> store = ref.getStore();
+                MovementStatesComponent movement = store.getComponent(ref,
+                        MovementStatesComponent.getComponentType());
+                boolean gliding = movement != null
+                        && movement.getMovementStates() != null
+                        && movement.getMovementStates().gliding;
+                stopGlider(store, ref, state, gliding);
+            } catch (RuntimeException error) {
+                state.gliderOn = false;
+                log.accept("Haywire chicken: glider stop failed: " + error);
+            }
+        });
+    }
+
+    private boolean runToggleGliderChain(Ref<EntityStore> ref,
+                                         Store<EntityStore> store) {
+        try {
+            var root = com.hypixel.hytale.server.core.modules.interaction
+                    .interaction.config.RootInteraction.getAssetMap()
+                    .getAsset("Haywire_ToggleGlider");
+            var manager = store.getComponent(ref,
+                    com.hypixel.hytale.server.core.modules.interaction
+                            .InteractionModule.get()
+                            .getInteractionManagerComponent());
+            if (root == null || manager == null) return false;
+            var context = com.hypixel.hytale.server.core.entity
+                    .InteractionContext.forInteraction(manager, ref,
+                            com.hypixel.hytale.protocol.InteractionType.Secondary,
+                            store);
+            var chain = manager.initChain(
+                    com.hypixel.hytale.protocol.InteractionType.Secondary,
+                    context, root, false);
+            manager.queueExecuteChain(chain);
+            return true;
+        } catch (RuntimeException error) {
+            log.accept("Haywire chicken: toggle glider chain failed: "
+                    + error);
+            return false;
+        }
+    }
 
     // Flutter flap sound (Alayna 2026-12-29): vanilla
     // SFX_Chicken_Flee on the chicken entity, so nearby
@@ -1664,6 +1858,11 @@ public final class ChickenAbilities {
     // Match end / shutdown: strip burst, hide HUDs, forget.
     void clearAll() {
         for (String playerId : states.keySet()) {
+            State state = states.get(playerId);
+            PlayerRef gliderRef = bridge.playerRefOf(playerId);
+            if (state != null && state.gliderOn && gliderRef != null) {
+                stopGliderFor(gliderRef, state);
+            }
             bridge.removeEffect(playerId, SPEED_BURST_EFFECT);
             PlayerRef ref = bridge.playerRefOf(playerId);
             if (ref != null) bridge.withHud(ref, HaywireHud::hideAbilities);
