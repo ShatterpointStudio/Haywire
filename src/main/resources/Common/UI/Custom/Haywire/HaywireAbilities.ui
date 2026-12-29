@@ -11,17 +11,23 @@
 //     copies used). Chip texture: native
 //     SlotInputBindingBackground.png is not in the pack,
 //     ../Common/InputBinding.png stands in.
-//   - Chips are the native ActionButton element itself
-//     (Disabled + KeyBindingLabel, proven in server
-//     CustomUI ToolsLegendsCommon.ui): muted letter
-//     and disabled dimming come from the element.
-//     Server ActionButton defaults to text-width x 24
-//     (measured 28x30px) vs native client chip
-//     40x36px = 32x29 units (InputBinding Label
-//     MinWidth 32), so Anchor Width 32 Height 29 is
-//     set explicitly. HaywireHud toggles Disabled
-//     with ready state. A Label copy measured 40x26px
-//     bright vs native 40x36px muted (2026-12-28).
+//   - Chips: native positions ARE used (parent
+//     Bottom -6 Q / -37 E/R, Height 21, LayoutMode
+//     Center, verbatim). But server ActionButton
+//     ignores Anchor Width/Height: its internal
+//     container is fixed Height 24, width text+12
+//     (UI/Custom/Common/ActionButton.ui in UI.zip),
+//     and Disabled does not dim the letter server
+//     side. Measured 2026-12-28: ours 28-30x30px
+//     bright Q vs vanilla 40x34px, Q letter dim.
+//     So chips are the InputBinding.ui Label
+//     construction (Border 6 background, Padding
+//     Top 1/Horizontal 4) sized Width 32 Height 27
+//     (=40x34px at her UI scale), letter style from
+//     ActionButton.ui @BindingLabelStyle (Secondary
+//     14 bold uppercase #ccd8e8); unavailable pair
+//     #ccd8e8(0.4) = @UnavailableLabelStyle alpha,
+//     toggled by HaywireHud Visible.
 //   - Ready/NotReady background pairs and bright/dim
 //     icon pairs toggle from HaywireHud (native client
 //     swaps/tints them itself).
@@ -129,10 +135,21 @@ Group #HaywireAbilitiesGroup {
               Height: 21
             );
 
-            ActionButton #HaywireAbilityQChip {
-              Anchor: (Width: 32, Height: 29);
-              Disabled: true;
-              KeyBindingLabel: "Q";
+            Label #HaywireAbilityQChip {
+              Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
+              Anchor: (Width: 32, Height: 27);
+              Padding: (Top: 1, Horizontal: 4);
+              Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8, FontName: "Secondary", FontSize: 14, Wrap: true);
+              Text: "Q";
+              Visible: false;
+            }
+
+            Label #HaywireAbilityQChipDim {
+              Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
+              Anchor: (Width: 32, Height: 27);
+              Padding: (Top: 1, Horizontal: 4);
+              Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8(0.4), FontName: "Secondary", FontSize: 14, Wrap: true);
+              Text: "Q";
             }
           }
         }
@@ -195,10 +212,21 @@ Group #HaywireAbilitiesGroup {
             Height: 21
           );
 
-          ActionButton #HaywireAbilityEChip {
-            Anchor: (Width: 32, Height: 29);
-            Disabled: true;
-            KeyBindingLabel: "E";
+          Label #HaywireAbilityEChip {
+            Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
+            Anchor: (Width: 32, Height: 27);
+            Padding: (Top: 1, Horizontal: 4);
+            Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8, FontName: "Secondary", FontSize: 14, Wrap: true);
+            Text: "E";
+          }
+
+          Label #HaywireAbilityEChipDim {
+            Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
+            Anchor: (Width: 32, Height: 27);
+            Padding: (Top: 1, Horizontal: 4);
+            Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8(0.4), FontName: "Secondary", FontSize: 14, Wrap: true);
+            Text: "E";
+            Visible: false;
           }
         }
 
@@ -291,10 +319,21 @@ Group #HaywireAbilitiesGroup {
             Height: 21
           );
 
-          ActionButton #HaywireAbilityRChip {
-            Anchor: (Width: 32, Height: 29);
-            Disabled: true;
-            KeyBindingLabel: "R";
+          Label #HaywireAbilityRChip {
+            Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
+            Anchor: (Width: 32, Height: 27);
+            Padding: (Top: 1, Horizontal: 4);
+            Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8, FontName: "Secondary", FontSize: 14, Wrap: true);
+            Text: "R";
+          }
+
+          Label #HaywireAbilityRChipDim {
+            Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
+            Anchor: (Width: 32, Height: 27);
+            Padding: (Top: 1, Horizontal: 4);
+            Style: (RenderBold: true, RenderUppercase: true, Alignment: Center, TextColor: #ccd8e8(0.4), FontName: "Secondary", FontSize: 14, Wrap: true);
+            Text: "R";
+            Visible: false;
           }
         }
 

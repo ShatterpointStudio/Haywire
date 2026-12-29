@@ -243,7 +243,8 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityQNotReady.Visible", !qReady);
         commands.set("#HaywireAbilityQIcon.Visible", qReady);
         commands.set("#HaywireAbilityQIconDim.Visible", !qReady);
-        commands.set("#HaywireAbilityQChip.Disabled", !qReady);
+        commands.set("#HaywireAbilityQChip.Visible", qReady);
+        commands.set("#HaywireAbilityQChipDim.Visible", !qReady);
         commands.set("#HaywireAbilityQError.Visible", qError);
         commands.set("#HaywireAbilityEState.Text", eState);
         commands.set("#HaywireAbilityEStateShadow.Text", eState);
@@ -252,7 +253,8 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityEIcon.Visible", eReady);
         commands.set("#HaywireAbilityEIconDim.Visible", !eReady);
         commands.set("#HaywireAbilityECooldown.Value", eCooldown);
-        commands.set("#HaywireAbilityEChip.Disabled", !eReady);
+        commands.set("#HaywireAbilityEChip.Visible", eReady);
+        commands.set("#HaywireAbilityEChipDim.Visible", !eReady);
         commands.set("#HaywireAbilityEError.Visible", eError);
         commands.set("#HaywireAbilityRState.Text", rState);
         commands.set("#HaywireAbilityRStateShadow.Text", rState);
@@ -261,7 +263,8 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityRIcon.Visible", rReady);
         commands.set("#HaywireAbilityRIconDim.Visible", !rReady);
         commands.set("#HaywireAbilityRCooldown.Value", rCooldown);
-        commands.set("#HaywireAbilityRChip.Disabled", !rReady);
+        commands.set("#HaywireAbilityRChip.Visible", rReady);
+        commands.set("#HaywireAbilityRChipDim.Visible", !rReady);
         commands.set("#HaywireAbilityRError.Visible", rError);
         update(false, commands);
     }

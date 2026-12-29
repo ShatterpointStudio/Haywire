@@ -3,7 +3,22 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — chip size + error flash + sword opacity (2026-12-28)
+## Latest retest — chip construction + unavailable letter (2026-12-28)
+
+Audit answer: vanilla chip positions were used
+(parent Bottom -6/-37, Height 21, Center), but
+server ActionButton ignores Anchor size (internal
+fixed Height 24, width text+12) and Disabled does
+not dim the letter. Chips are now InputBinding
+Label construction, Width 32 Height 27, letter
+#ccd8e8 ready / #ccd8e8(0.4) unavailable.
+Pull, mvn package, replace jar, restart, boot,
+join lobby FIRST, chicken run, axe screenshot:
+chips 40x34px centred under slots like vanilla,
+Q letter dim until charged, E/R letters dim on
+cooldown, red flash still works.
+
+## Previous retest — chip size + error flash + sword opacity (2026-12-28)
 
 Upload haywire-error-textures.zip Assets folder to
 src/main/resources/Common/UI/Custom/Haywire/ first
