@@ -115,6 +115,14 @@ public final class HaywireHud extends CustomUIHud {
     private String countdownTextShown;
     private boolean abilitiesShown;
     private String abilitiesTextShown;
+    // Last shown bucket per predefined-layer group, so an
+    // animation update only sends the two layers that
+    // changed instead of all ~313. Sending every layer
+    // at 40Hz made the client apply hundreds of commands
+    // per frame and the animation lagged behind vanilla
+    // speed (Alayna, 2026-12-28).
+    private final java.util.Map<String, Integer> layerBuckets =
+            new java.util.HashMap<>();
     private boolean inputBindingsHidden;
     private final PlayerRef playerRef;
     private boolean eggSplatShown;
@@ -288,13 +296,26 @@ public final class HaywireHud extends CustomUIHud {
     // 2% steps (50 layers) updated every 25ms tick so
     // the sine fade reads smooth like vanilla's client
     // tween; 25% steps at 50ms read choppy (2026-12-28).
-        private static void setErrorOverlay(UICommandBuilder commands, String baseId,
-                                        float alpha) {
+    private void setErrorOverlay(UICommandBuilder commands, String baseId,
+                                 float alpha) {
         int bucket = alpha <= 0.0f ? 0
                 : Math.min(100, Math.max(2, Math.round(alpha * 50) * 2));
-        for (int step = 2; step <= 100; step += 2) {
-            commands.set(baseId + step + ".Visible", bucket == step);
+        setLayer(commands, baseId, bucket);
+    }
+
+    // Toggle one predefined layer group to bucket (0 =
+    // none), sending only the changed layers.
+    private void setLayer(UICommandBuilder commands, String baseId,
+                          int bucket) {
+        int previous = layerBuckets.getOrDefault(baseId, 0);
+        if (previous == bucket) return;
+        if (previous > 0) {
+            commands.set(baseId + previous + ".Visible", false);
         }
+        if (bucket > 0) {
+            commands.set(baseId + bucket + ".Visible", true);
+        }
+        layerBuckets.put(baseId, bucket);
     }
 
     // Exact native Q animation values simulated in
@@ -303,11 +324,16 @@ public final class HaywireHud extends CustomUIHud {
     // alpha (not-ready = 1 - alpha), disc pulse size
     // 128 -> 256 -> 128. Predefined layers + .Visible
     // only (setObject crash fix 2026-12-28).
-    private static void setChargeAnimation(UICommandBuilder commands,
+    private void setChargeAnimation(UICommandBuilder commands,
                                            float qWhite, float qShadow,
                                            float qBgAlpha, int qSize,
                                            boolean qReady) {
-        boolean gaugeActive = qWhite > 0.001f || qShadow > 0.001f;
+        // Hide once settled empty or full: a residual
+        // shadow arc showed as a blue line on the sword
+        // top (Alayna, 2026-12-28); vanilla shows no
+        // gauge ring at rest either way.
+        boolean gaugeActive = (qWhite > 0.005f || qShadow > 0.005f)
+                && !(qWhite > 0.995f && qShadow > 0.995f);
         commands.set("#HaywireAbilityQChargeBar.Visible", gaugeActive);
         commands.set("#HaywireAbilityQChargeShadow.Visible", gaugeActive);
         if (gaugeActive) {
@@ -316,27 +342,19 @@ public final class HaywireHud extends CustomUIHud {
         }
         // ChargeMeter shows only while ready (native
         // SetVisible on ready toggle, no fade).
-        int meterBucket = qReady ? 100 : 0;
-        for (int step = 2; step <= 100; step += 2) {
-            commands.set("#HaywireAbilityQChargeMeter" + step + ".Visible",
-                    meterBucket == step);
-        }
+        setLayer(commands, "#HaywireAbilityQChargeMeter",
+                qReady ? 100 : 0);
         int pulseSize = qSize <= 129 ? 0
                 : Math.min(256, 128 + Math.round((qSize - 128) / 2.0f) * 2);
-        for (int size = 130; size <= 256; size += 2) {
-            commands.set("#HaywireAbilityQReadyPulse" + size + ".Visible",
-                    pulseSize == size);
-        }
+        setLayer(commands, "#HaywireAbilityQReadyPulse", pulseSize);
         // Crossfade: ready disc alpha layers by qBgAlpha,
         // base ready disc only at full alpha / no pulse.
         int bgBucket = Math.round(qBgAlpha * 50) * 2;
         commands.set("#HaywireAbilityQReady.Visible",
                 pulseSize == 0 && bgBucket >= 100);
         commands.set("#HaywireAbilityQNotReady.Visible", bgBucket < 100);
-        for (int step = 2; step < 100; step += 2) {
-            commands.set("#HaywireAbilityQReadyAlpha" + step + ".Visible",
-                    pulseSize == 0 && bgBucket == step);
-        }
+        setLayer(commands, "#HaywireAbilityQReadyAlpha",
+                pulseSize == 0 && bgBucket < 100 ? bgBucket : 0);
     }
 
     void hideAbilities() {

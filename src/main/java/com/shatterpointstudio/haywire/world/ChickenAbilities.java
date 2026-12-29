@@ -567,7 +567,12 @@ public final class ChickenAbilities {
 
     private static float lerpRate(float current, float target,
                                   float dt, float rate) {
-        return current + (target - current) * dt * rate;
+        // Native runs per client frame (dt ~1/60+), so its
+        // factor never overshoots. A delayed server tick
+        // could: rate 20 x dt 0.1 = factor 2, bouncing the
+        // disc past 256 and back. Clamp to the target.
+        float factor = Math.min(1.0f, dt * rate);
+        return current + (target - current) * factor;
     }
 
     private static void stepAnimations(State state, long now) {
@@ -575,6 +580,22 @@ public final class ChickenAbilities {
         float dt = Math.min(0.1f, (now - state.lastAnimMs) / 1000.0f);
         state.lastAnimMs = now;
         if (dt <= 0) return;
+        // Native tweens run per client frame; the white
+        // gauge formula is frame-rate dependent (each
+        // frame blends by 1-timer), so one 25ms server
+        // step lands at a different speed than vanilla's
+        // ~60-240fps steps (Alayna: speed feels much
+        // different, 2026-12-28). Substep at 240Hz so the
+        // simulated curve matches a high-refresh client
+        // regardless of server tick jitter.
+        int steps = Math.max(1, (int) Math.ceil(dt * 240.0f));
+        float subDt = dt / steps;
+        for (int i = 0; i < steps; i++) {
+            stepAnimationsOnce(state, subDt);
+        }
+    }
+
+    private static void stepAnimationsOnce(State state, float dt) {
         if (state.qTimer > 0) {
             state.qTimer -= dt;
             float t = Math.max(0.0f, state.qTimer);
@@ -589,6 +610,12 @@ public final class ChickenAbilities {
         if (Math.abs(state.qShadowTarget - state.qShadow) > 0.001f) {
             state.qShadow = lerpRate(state.qShadow,
                     state.qShadowTarget, dt, 5.0f);
+        } else {
+            // Snap: a residual shadow of ~0.005 left a
+            // small cyan arc at the top of the sword
+            // (blue line, Alayna 2026-12-28); vanilla
+            // shows nothing once depleted.
+            state.qShadow = state.qShadowTarget;
         }
         boolean ready = state.qShadow > 0.99f;
         if (ready != state.qReadyShown) {

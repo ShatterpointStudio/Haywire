@@ -3,7 +3,23 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — exact native animation constants (2026-12-28)
+## Latest retest — animation speed + blue line (2026-12-28)
+
+Speed felt much different and a blue line sat on
+the sword top. Causes: every animation update sent
+~313 layer commands at 40Hz (client lag), the gauge
+formula is frame-rate dependent but ran in 25ms
+steps, and a residual cyan shadow arc stayed
+visible once depleted. Now: only changed layers are
+sent, simulation substeps at 240Hz like a client
+frame loop, lerps clamp, shadow snaps and the gauge
+hides at rest. Pull, mvn package, replace jar,
+restart, boot, join lobby FIRST. Chicken run:
+complete a task (charge speed vs vanilla), press Q
+(deplete, no blue line left on sword), press Q
+uncharged (error pulse).
+
+## Previous retest — exact native animation constants (2026-12-28)
 
 Read from HytaleClient.exe disassembly: Q gauge
 1s timer, cyan shadow lerp 5/s past 85%, ready at
