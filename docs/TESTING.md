@@ -3,7 +3,14 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin Haywire chain copy (2026-12-28)
+## Latest retest — Q spin chain crash fix (2026-12-28)
+
+Boot crashed: ApplyEffect Entity "Self" is not a
+valid value (valid: User/Owner/Target). Fixed to
+"User". Pull, mvn package, replace jar, restart,
+boot FIRST, then the chain-copy retest below.
+
+## Previous retest — Q spin Haywire chain copy (2026-12-28)
 
 Vanilla chain still produced no spin/particles even
 with SignatureEnergy filled — likely its animation/
