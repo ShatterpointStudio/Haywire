@@ -108,6 +108,8 @@ public final class ChickenAbilities {
         long bufferedJumpAtMs;
         long doubleJumpAtMs;
         long lastFlutterAtMs;
+        long flutterHoldSinceMs;
+        long flutterActiveSinceMs;
         long lastGroundPressAtMs;
         long lastHudMs;
         // Simplified ability animation (2026-12-28):
@@ -981,7 +983,7 @@ public final class ChickenAbilities {
 
     void jumpReleased(String playerId) {
         State state = states.get(playerId);
-        if (state != null) state.jumpHeld = false;
+        if (state != null) { state.jumpHeld = false; state.flutterHoldSinceMs = 0; state.flutterActiveSinceMs = 0; }
     }
 
     // Mark used before queueing so a second press (or the
@@ -1001,7 +1003,7 @@ public final class ChickenAbilities {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid()) return;
                 // Client ApplyForce chain (vanilla jump shape,
-                // Force 15 like the reference mod's vertical
+                // Force 14, a touch under the reference mod's 15
                 // boost), not a bare server velocity instruction
                 // at 8.5: that read as being thrown downwards
                 // live (Alayna 2026-12-28) once flutter took
@@ -1064,6 +1066,8 @@ public final class ChickenAbilities {
                         || statesNow.climbing) {
                     state.airborne = false;
                     state.doubleJumpUsed = false;
+                    state.flutterHoldSinceMs = 0;
+                    state.flutterActiveSinceMs = 0;
                     // Keep a fresh buffered press: the poll
                     // may still see ground for a tick after
                     // takeoff. Stale buffers expire here.
@@ -1116,52 +1120,87 @@ public final class ChickenAbilities {
                     }
                 }
                 // Flutter/glide PASSIVE (Alayna): hold Space
-                // while falling — cap the fall, glide along
-                // look. Holding Space through a double jump
-                // must flow straight into flutter at the top.
+                // while falling. Feel copies the scrap glider
+                // (2026-12-29): momentum is kept, looking down
+                // dives (faster fall, faster forward), looking
+                // up trades speed for a slower descent, level
+                // is the gentle base glide. No height is ever
+                // gained — climb only slows the fall.
+                //
+                // Activation needs a deliberate hold:
+                // FlutterHoldDelaySeconds of held Space WHILE
+                // FALLING before flutter engages, so the
+                // double-jump press / a tap never snaps into
+                // a glide (Alayna: hold ever so slightly
+                // longer). Releasing, landing or rising
+                // resets the hold clock.
                 //
                 // NEVER Set the full velocity here, and never
-                // every poll tick: live 2026-12-28, holding
-                // Space after a double jump flung the chicken
-                // at the ground hard enough to take damage.
-                // Repeated Set instructions at poll rate stack
-                // as split-velocity layers, so each tick's
-                // -FlutterFallSpeed added another downward
-                // layer instead of replacing the last.
-                //
-                // Instead: only correct when actually falling
-                // FASTER than the cap, at most every 100ms,
-                // with an Add delta that is upward-only on Y
-                // (exactly the excess fall speed) plus a
-                // clamped nudge toward the glide target. At
-                // the apex nothing fires — gravity brings the
-                // fall to the cap, then gentle corrections
-                // hold it there.
+                // every poll tick: repeated Set instructions
+                // stack as split-velocity layers (live
+                // 2026-12-28 slam). Corrections are Add
+                // deltas, at most every 100ms, Y upward-only
+                // and CAPPED per correction — an uncapped
+                // excess-fall delta repeated against a wall
+                // stacked upward layers and flung the chicken
+                // up the wall (live 2026-12-29). If forward
+                // motion is blocked (wall) after a short
+                // grace, flutter pauses and she slides down
+                // instead of stacking corrections.
                 boolean holdingJump = state.jumpHeld || statesNow.jumping;
+                if (!holdingJump || !statesNow.falling) {
+                    state.flutterHoldSinceMs = 0;
+                    state.flutterActiveSinceMs = 0;
+                } else if (state.flutterHoldSinceMs == 0) {
+                    state.flutterHoldSinceMs = tickNow;
+                }
+                long holdDelayMs = (long) (config()
+                        .flutterHoldDelaySeconds * 1000);
+                boolean flutterReady = state.flutterHoldSinceMs > 0
+                        && tickNow - state.flutterHoldSinceMs >= holdDelayMs
+                        && tickNow - state.airborneSinceMs >= delayMs;
                 Velocity velocityNow = store.getComponent(ref,
                         Velocity.getComponentType());
                 org.joml.Vector3d clientVel = velocityNow == null
                         ? null : velocityNow.getClientVelocity();
-                if (holdingJump && statesNow.falling && clientVel != null
-                        && tickNow - state.lastFlutterAtMs >= 100
-                        && tickNow - state.airborneSinceMs >= delayMs) {
+                if (flutterReady && clientVel != null
+                        && tickNow - state.lastFlutterAtMs >= 100) {
+                    if (state.flutterActiveSinceMs == 0) {
+                        state.flutterActiveSinceMs = tickNow;
+                    }
                     HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
-                    double glideX = 0;
-                    double glideZ = 0;
+                    double dirX = 0;
+                    double dirZ = 0;
+                    double pitch = 0;
                     if (head != null) {
                         org.joml.Vector3d look = head.getDirection();
                         double horizontal = Math.hypot(look.x(), look.z());
                         if (horizontal > 0.01) {
-                            glideX = look.x() / horizontal * config().glideSpeed;
-                            glideZ = look.z() / horizontal * config().glideSpeed;
+                            dirX = look.x() / horizontal;
+                            dirZ = look.z() / horizontal;
                         }
+                        pitch = Math.max(-1.0, Math.min(1.0, look.y()));
                     }
-                    double[] delta = flutterDelta(clientVel.x(), clientVel.y(),
-                            clientVel.z(), glideX, glideZ,
-                            config().flutterFallSpeed);
-                    if (delta != null) {
-                        state.lastFlutterAtMs = tickNow;
-                        addVelocityDelta(store, ref, delta[0], delta[1], delta[2]);
+                    // Wall check: after 400ms of active flutter,
+                    // if almost no velocity remains along the
+                    // glide direction, something is blocking
+                    // her — pause corrections (slide down).
+                    double along = clientVel.x() * dirX
+                            + clientVel.z() * dirZ;
+                    boolean wallBlocked = tickNow
+                            - state.flutterActiveSinceMs > 400
+                            && (dirX != 0 || dirZ != 0) && along < 0.5;
+                    if (!wallBlocked) {
+                        double[] delta = flutterDelta(clientVel.x(),
+                                clientVel.y(), clientVel.z(),
+                                dirX, dirZ, pitch,
+                                config().flutterFallSpeed,
+                                config().glideSpeed);
+                        if (delta != null) {
+                            state.lastFlutterAtMs = tickNow;
+                            addVelocityDelta(store, ref,
+                                    delta[0], delta[1], delta[2]);
+                        }
                     }
                 }
             } catch (RuntimeException error) {
@@ -1191,26 +1230,44 @@ public final class ChickenAbilities {
         }
     }
 
-    // Pure flutter correction (harness-tested): null when
-    // the fall is at or under the cap (nothing to do —
-    // this is what keeps the apex and slow falls smooth).
-    // Otherwise an Add delta: Y is upward-only, exactly
-    // the excess fall speed, so it can never push the
-    // chicken down; X/Z nudge toward the glide target,
-    // clamped so one correction never snaps sideways.
+    // Pure flutter correction (harness-tested), scrap-
+    // glider feel: pitch -1 (looking straight down) dives
+    // — fall cap and forward target both rise; pitch +1
+    // (looking up) trades forward speed for a slower
+    // descent; pitch 0 is the base glide. Momentum is
+    // preserved: a chicken already moving faster than the
+    // target along her heading is never slowed, only
+    // steered. Y delta is upward-only and capped per
+    // correction so repeated corrections can never stack
+    // into an upward fling (wall, 2026-12-29); horizontal
+    // nudge is likewise small so speed builds gradually
+    // like a glider instead of snapping. Null when
+    // nothing needs correcting.
     public static double[] flutterDelta(double vx, double vy, double vz,
-                                        double glideX, double glideZ,
-                                        double fallCap) {
-        if (vy >= -fallCap) return null;
-        double dy = -fallCap - vy;
-        double dx = glideX - vx;
-        double dz = glideZ - vz;
+                                        double dirX, double dirZ,
+                                        double pitch,
+                                        double baseFallCap,
+                                        double baseGlideSpeed) {
+        double p = Math.max(-1.0, Math.min(1.0, pitch));
+        double fallCap = p < 0
+                ? baseFallCap + (-p) * 4.6
+                : baseFallCap * (1.0 - 0.5 * p);
+        double glideSpeed = p < 0
+                ? baseGlideSpeed + (-p) * 6.0
+                : baseGlideSpeed * (1.0 - 0.4 * p);
+        double dy = vy < -fallCap
+                ? Math.min(-fallCap - vy, 1.0) : 0.0;
+        double along = vx * dirX + vz * dirZ;
+        double targetSpeed = Math.max(glideSpeed, along);
+        double dx = dirX * targetSpeed - vx;
+        double dz = dirZ * targetSpeed - vz;
         double horizontal = Math.hypot(dx, dz);
-        double maxNudge = 3.0;
+        double maxNudge = 1.2;
         if (horizontal > maxNudge) {
             dx = dx / horizontal * maxNudge;
             dz = dz / horizontal * maxNudge;
         }
+        if (dy == 0.0 && horizontal < 0.05) return null;
         return new double[] {dx, dy, dz};
     }
 

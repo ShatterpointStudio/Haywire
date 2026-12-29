@@ -93,9 +93,18 @@ speed_burst_duration_seconds: 3.0
 egg_cooldown_seconds: 15.0
 egg_range: 18.0
 egg_blind_seconds: 3.0
+# Flutter copies the scrap glider feel: momentum kept,
+# look down to dive (faster fall + forward), look up to
+# trade speed for slower descent. These are the level-
+# look base values. Live keys: FlutterFallSpeed /
+# GlideSpeed in chicken.json.
 flutter_fall_speed: 1.4
 glide_speed: 6.0
-double_jump_velocity: 15.0 # fallback; main push is Haywire_DoubleJump asset Force 15
+# Hold Space this long while falling before flutter
+# engages. Live key: FlutterHoldDelaySeconds.
+# Default: 0.3
+flutter_hold_delay_seconds: 0.3
+double_jump_velocity: 14.0 # fallback; main push is Haywire_DoubleJump asset Force 14
 # Second Space press sooner than this after leaving the
 # ground is buffered and fires when the delay ends,
 # instead of being eaten. Live key:

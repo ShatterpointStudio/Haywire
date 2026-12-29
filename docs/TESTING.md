@@ -3,7 +3,34 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — hold Space flutter, no fall damage (2026-12-28)
+## Latest retest — scrap-glider flutter, hold to activate (2026-12-29)
+
+Flutter now copies the scrap glider feel: momentum is
+kept, looking down dives (faster fall, faster forward),
+looking up trades speed for a slower descent, level is
+the gentle base glide, and no height is gained. Space
+must be held 0.3s while falling before flutter engages
+(`FlutterHoldDelaySeconds` in chicken.json) — a tap or
+the double-jump press alone does not snap into a glide.
+Corrections are capped so holding Space against a wall
+slides down instead of flinging up the wall. Double
+jump is a touch lower (Force 14, was 15). Pull,
+mvn package, replace jar, restart, boot FIRST, join
+lobby FIRST, chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Risks first: (1) hold Space against a wall while
+falling — slide down, no upward fling. (2) Double jump
+height a touch lower, still clean. (3) Jump/ledge,
+hold Space: brief fall, then flutter engages; look
+down = dive faster, look up = slower descent, level =
+gentle glide; release Space = normal fall. New key
+`FlutterHoldDelaySeconds` should appear in chicken.json.
+
+## Previous retest — hold Space flutter, no fall damage (2026-12-28)
 
 Holding Space after a double jump flung the chicken at
 the ground and dealt damage. Two causes: flutter Set
