@@ -3,7 +3,36 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — scrap-glider glide distance, no sound (2026-12-29)
+## Latest retest — chicken flutter flap sound (2026-12-29)
+
+Alayna asked for a chicken flutter/flap (or wind)
+sound. Flutter now plays vanilla `SFX_Chicken_Flee`
+on the chicken entity when it engages and repeats
+every `FlutterSoundIntervalSeconds` (0.6) while
+flutter stays active; releasing Space, landing or
+rising stops the repeats. Config in chicken.json:
+`FlutterSoundId` ("none" = off, e.g.
+`SFX_Chicken_Run` to swap), `FlutterSoundVolume` 1,
+`FlutterSoundPitch` 1. Unknown or looping sound ids
+are skipped and logged once (no stop-sound packet in
+0.8.3, so a looping layer could never turn off).
+No scrap-glider sound. Pull, mvn package, replace
+jar, restart, boot FIRST, join lobby FIRST, chicken
+run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Risks first: (1) From a height, hold Space —
+chicken flap sound while gliding, stops when you
+release or land, nothing stuck looping. (2) Glide
+distance/feel unchanged. Console logs
+"flutter sound playing: SFX_Chicken_Flee" once; if
+it says unknown/loops instead, send that line.
+Check chicken.json shows the four FlutterSound keys.
+
+## Previous retest — scrap-glider glide distance, no sound (2026-12-29)
 
 Alayna: the glide does not go anywhere near as far as
 the scrap glider, and wants its feeling too (sound

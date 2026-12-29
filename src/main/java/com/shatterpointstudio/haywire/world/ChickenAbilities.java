@@ -8,7 +8,10 @@ import com.hypixel.hytale.server.core.asset.type.itemanimation.config.ItemPlayer
 import com.hypixel.hytale.server.core.entity.AnimationUtils;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent;
+import com.hypixel.hytale.server.core.asset.type.soundevent.config.SoundEvent;
 import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
+import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
+import com.hypixel.hytale.server.core.universe.world.SoundUtil;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.physics.component.Velocity;
 import com.hypixel.hytale.server.core.modules.splitvelocity.VelocityConfig;
@@ -110,6 +113,7 @@ public final class ChickenAbilities {
         long lastFlutterAtMs;
         long flutterHoldSinceMs;
         long flutterActiveSinceMs;
+        long lastFlutterSoundAtMs;
         // Wall check sample: where flutter last saw the
         // chicken actually move (see pollMovement).
         double flutterSampleX;
@@ -144,6 +148,7 @@ public final class ChickenAbilities {
     private boolean spinAnimationLogged;
     private java.util.List<String> spinParticleIds;
     private boolean spinParticlesLogged;
+    private String flutterSoundLoggedId;
 
     ChickenAbilities(HaywireGame game, WorldBridge bridge, Consumer<String> log) {
         this.game = game;
@@ -1073,6 +1078,7 @@ public final class ChickenAbilities {
                     state.doubleJumpUsed = false;
                     state.flutterHoldSinceMs = 0;
                     state.flutterActiveSinceMs = 0;
+                    state.lastFlutterSoundAtMs = 0;
                     state.flutterSampleAtMs = 0;
                     // Keep a fresh buffered press: the poll
                     // may still see ground for a tick after
@@ -1173,6 +1179,7 @@ public final class ChickenAbilities {
                 if (!holdingJump || risingNow) {
                     state.flutterHoldSinceMs = 0;
                     state.flutterActiveSinceMs = 0;
+                    state.lastFlutterSoundAtMs = 0;
                     state.flutterSampleAtMs = 0;
                 } else if (fallingNow && state.flutterHoldSinceMs == 0) {
                     state.flutterHoldSinceMs = tickNow;
@@ -1233,6 +1240,7 @@ public final class ChickenAbilities {
                         }
                     }
                     if (!wallBlocked) {
+                        playFlutterSound(store, ref, state, tickNow);
                         // Exact scrap-glider tuning read
                         // from the vanilla Glider_Scrap
                         // item asset at runtime (Speed /
@@ -1282,6 +1290,72 @@ public final class ChickenAbilities {
                 }
             }
         });
+    }
+
+
+    // Flutter flap sound (Alayna 2026-12-29): vanilla
+    // SFX_Chicken_Flee on the chicken entity, so nearby
+    // players hear the flapping too. Repeats every
+    // FlutterSoundIntervalSeconds while flutter stays
+    // active; releasing/landing/rising resets the timer
+    // in pollMovement, so repeats stop at once. The id
+    // is validated against the sound asset map: unknown
+    // ids and events with a looping layer are skipped
+    // (logged once) — 0.8.3 has no stop-sound packet,
+    // so a looping layer could never be turned off.
+    // "none" in config turns the sound off.
+    private void playFlutterSound(Store<EntityStore> store,
+                                  Ref<EntityStore> ref,
+                                  State state, long tickNow) {
+        AnimalConfig cfg = config();
+        String id = cfg.flutterSoundId == null
+                ? "" : cfg.flutterSoundId.trim();
+        if (id.isEmpty() || id.equalsIgnoreCase("none")) return;
+        long intervalMs = (long) (cfg.flutterSoundIntervalSeconds * 1000);
+        if (state.lastFlutterSoundAtMs > 0
+                && tickNow - state.lastFlutterSoundAtMs < intervalMs) {
+            return;
+        }
+        try {
+            var map = SoundEvent.getAssetMap();
+            SoundEvent event = map.getAsset(id);
+            int index = map.getIndex(id);
+            if (event == null || index == 0
+                    || index == Integer.MIN_VALUE) {
+                logFlutterSoundOnce(id,
+                        "unknown sound id, flutter sound skipped");
+                return;
+            }
+            if (event.getLayers() != null) {
+                for (var layer : event.getLayers()) {
+                    if (layer != null && layer.isLooping()) {
+                        logFlutterSoundOnce(id,
+                                "sound loops, flutter sound skipped"
+                                        + " (no stop-sound in 0.8.3)");
+                        return;
+                    }
+                }
+            }
+            NetworkId networkId = store.getComponent(ref,
+                    NetworkId.getComponentType());
+            if (networkId == null) return;
+            SoundUtil.playSoundEventEntity(index, networkId.getId(),
+                    (float) cfg.flutterSoundVolume,
+                    (float) cfg.flutterSoundPitch, store);
+            state.lastFlutterSoundAtMs = tickNow;
+            logFlutterSoundOnce(id, "flutter sound playing: " + id
+                    + " volume " + cfg.flutterSoundVolume
+                    + " pitch " + cfg.flutterSoundPitch
+                    + " every " + cfg.flutterSoundIntervalSeconds + "s");
+        } catch (RuntimeException error) {
+            logFlutterSoundOnce(id, "flutter sound failed: " + error);
+        }
+    }
+
+    private void logFlutterSoundOnce(String id, String message) {
+        if (id.equals(flutterSoundLoggedId)) return;
+        flutterSoundLoggedId = id;
+        log.accept("Haywire chicken: " + message);
     }
 
     // Set velocity, preserving any axis passed as null from

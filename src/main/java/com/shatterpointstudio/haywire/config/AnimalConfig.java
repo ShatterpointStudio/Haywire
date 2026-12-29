@@ -109,6 +109,18 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("FlutterHoldDelaySeconds", Codec.DOUBLE),
                         (config, value) -> config.flutterHoldDelaySeconds = value,
                         config -> config.flutterHoldDelaySeconds).add()
+                .append(new KeyedCodec<>("FlutterSoundId", Codec.STRING),
+                        (config, value) -> config.flutterSoundId = value,
+                        config -> config.flutterSoundId).add()
+                .append(new KeyedCodec<>("FlutterSoundVolume", Codec.DOUBLE),
+                        (config, value) -> config.flutterSoundVolume = value,
+                        config -> config.flutterSoundVolume).add()
+                .append(new KeyedCodec<>("FlutterSoundPitch", Codec.DOUBLE),
+                        (config, value) -> config.flutterSoundPitch = value,
+                        config -> config.flutterSoundPitch).add()
+                .append(new KeyedCodec<>("FlutterSoundIntervalSeconds", Codec.DOUBLE),
+                        (config, value) -> config.flutterSoundIntervalSeconds = value,
+                        config -> config.flutterSoundIntervalSeconds).add()
                 .append(new KeyedCodec<>("DoubleJumpVelocity", Codec.DOUBLE),
                         (config, value) -> config.doubleJumpVelocity = value,
                         config -> config.doubleJumpVelocity).add()
@@ -288,6 +300,20 @@ public class AnimalConfig {
     // so a tap / the double-jump press itself never snaps
     // straight into a glide. Slightly longer than instant.
     public double flutterHoldDelaySeconds = 0.1;
+    // Flutter flap sound (Alayna 2026-12-29): vanilla
+    // chicken flee sound, played on the chicken entity
+    // when flutter engages and repeated while it stays
+    // active. Set FlutterSoundId to "none" to turn it
+    // off, or another sound event id (e.g.
+    // SFX_Chicken_Run) to swap it. Unknown or looping
+    // events are skipped and logged once — a looping
+    // layer could never be stopped. Volume/pitch are
+    // multipliers on the vanilla sound; interval is
+    // seconds between repeats. Restart to apply.
+    public String flutterSoundId = "SFX_Chicken_Flee";
+    public double flutterSoundVolume = 1.0;
+    public double flutterSoundPitch = 1.0;
+    public double flutterSoundIntervalSeconds = 0.6;
     public double doubleJumpVelocity = 14.0; // fallback only; chain asset Force 14
     // Double-jump feel (2026-12-28): a second Space press
     // this soon after leaving the ground is ignored as the
@@ -368,7 +394,7 @@ public class AnimalConfig {
     // A saved custom value is left alone. Returns true if it
     // changed the cooldown (for the log line).
     public boolean applyChickenCooldownMigration() {
-        if (chickenCooldownVersion >= 3) {
+        if (chickenCooldownVersion >= 4) {
             return false;
         }
         boolean changed = false;
@@ -391,7 +417,15 @@ public class AnimalConfig {
             flutterFallSpeed = 1.1;
             changed = true;
         }
-        chickenCooldownVersion = 3;
+        // Version 4 (2026-12-29): flutter flap sound
+        // keys. A blank id (never saved / emptied)
+        // becomes the chicken flee default so the key
+        // shows in the file; "none" or a chosen id wins.
+        if (flutterSoundId == null || flutterSoundId.isBlank()) {
+            flutterSoundId = "SFX_Chicken_Flee";
+            changed = true;
+        }
+        chickenCooldownVersion = 4;
         return changed;
     }
 
@@ -503,6 +537,10 @@ public class AnimalConfig {
         flutterFallSpeed = clamp(flutterFallSpeed, 0.1, 10.0);
         glideSpeed = clamp(glideSpeed, 0.0, 20.0);
         flutterHoldDelaySeconds = clamp(flutterHoldDelaySeconds, 0.0, 2.0);
+        flutterSoundVolume = clamp(flutterSoundVolume, 0.0, 2.0);
+        flutterSoundPitch = clamp(flutterSoundPitch, 0.25, 2.0);
+        flutterSoundIntervalSeconds = clamp(flutterSoundIntervalSeconds, 0.15, 5.0);
+        flutterSoundId = flutterSoundId == null ? "" : flutterSoundId.trim();
         doubleJumpVelocity = clamp(doubleJumpVelocity, 1.0, 20.0);
         doubleJumpTakeoffDelaySeconds = clamp(doubleJumpTakeoffDelaySeconds, 0.0, 1.0);
         doubleJumpBufferSeconds = clamp(doubleJumpBufferSeconds, 0.0, 1.0);
