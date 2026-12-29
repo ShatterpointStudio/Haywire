@@ -1,143 +1,307 @@
-// Chicken ability overlay — genuine native geometry.
-// Alayna supplied the client .ui files 2026-12-28
-// (Client/Data/Game/Interface/InGame/Hud/Abilities/):
-//   AbilitiesHud.ui root 329 wide, Height 107+21+8=136,
-//     Right 52-2=50, Bottom 40; container 329x107
-//     Right 0 Bottom 0, Background StructureRight.png,
-//     LayoutMode Right (left-to-right, right-aligned):
-//     Signature Right 2 Bottom 15, Ability slots 66x66
-//     Right 28 Bottom 28. Total 128+2+66+28+66+28=318,
-//     so Q starts at x=11, E x=141, R x=235 in container;
-//     Q top = 107-15-128 = -36, slot top = 107-28-66 = 13.
-//   SignatureAbility.ui background 128x128, icon 45x52,
-//     key chip Bottom -6 Height 21 (y=113 in Q group).
-//   Ability.ui background/frame 66x66, icon 54x54,
-//     key chip Bottom -37 Height 21 (y=82 in slot),
-//     cooldown label FontSize 24 bold #ffffe6.
-//   InputBinding.ui label MinWidth 32, FontSize 12 bold.
-// Native LayoutMode Right/Bottom/Middle are not proven in
-// server CustomUI, so the same geometry is written with
-// absolute anchors (proven fields only, one root).
-// Textures are the exact native files copied into this
-// pack; @2x filenames render red-X, renamed copies used.
-// Dimming (native mechanism): background swaps Ready/
-// NotReady (Ability.ui/SignatureAbility.ui) AND the icon
-// itself dims — native client tints the injected icon;
-// here a grey-tinted duplicate (Background TexturePath+
-// Color, proven in server UI) toggles with the bright
-// one. E/R cooldown sweep copies Ability.ui #Cooldown:
-// ProgressBar 58x58, Direction Start, Alignment
-// Vertical, Value = fraction remaining, with native
-// BarTexturePath FillAbilityCooldown.png and
-// EffectTexturePath LineAbilityCooldown.png
-// (EffectWidth 58, EffectHeight 1), uploaded by
-// Alayna 2026-12-28.
-// E/R symbols (>> O) placeholders until icon PNGs land.
-// 2026-12-28 evening pixel measurement, corrected
-// from the three 2559x1439 screenshots (both,
-// ours-only, vanilla-only), centres ours-minus-native:
-// E/R slots and chips +16px x, +15/+16px y (ours
-// right and DOWN); Q disc +16px x, -7px y; Q chip
-// +16px x, -11px y. Slot 66 units = ~83px, so
-// 16px = ~13 units: the Right 38/Bottom 28 build
-// (5b162692) overshot by exactly the 12 units it
-// subtracted -- genuine root Right 50/Bottom 40 is
-// correct for E/R, no parent inset. Q alone sits
-// ~23px (18 units) too high relative to E/R: native
-// SignatureAbility group has no explicit size and
-// LayoutMode Bottom, so Bottom 15 does not put the
-// 128 background top at container -36 as first
-// transcribed. Measured Q group Top -18, and its
-// chip 3 units lower again (Top 108) to match the
-// native chip row. Native chips ~40x38px = 32x30
-// units, letter FontSize 17. Native
-// SlotInputBindingBackground.png not in pack yet;
-// ../Common/InputBinding.png stands in.
-// 2026-12-28 late screenshots (both/ours/vanilla,
-// 2559x1439) pixel-measured: E/R slots ours +1px x,
-// 0..+1px y, 79px vs native 78px; chips +1..+2px x,
-// tops level, 40x38px vs native 40x36px; Q centre
-// +2/+1px (dark-disc size differs by ready state,
-// not geometry). Root Right 50->51 (1 unit left),
-// chip height 30->29. Letters were wrong: ours
-// 10x14px bright white vs native 8x12px muted.
-// Native InputBinding.ui: FontName Secondary,
-// FontSize 12, bold, #ffffe6; ActionButton binding
-// style (server Common gallery, proven) tints
-// #ccd8e8 uppercase -- copied exactly. FontName
-// Secondary is proven in server CustomUI gallery
-// files (Common.ui/ActionButton.ui in UI.zip).
+// Chicken ability overlay — VERBATIM native structure.
+// 2026-12-28: stop inching absolute anchors. This is
+// AbilitiesHud.ui + SignatureAbility.ui + Ability.ui +
+// InputBinding.ui (client files Alayna supplied) inlined
+// into one document with their LayoutModes, anchors,
+// sizes and fonts unchanged. Only adaptations:
+//   - IDs renamed for HaywireHud state commands, root
+//     starts Visible false, slots start visible.
+//   - Texture paths point at the copied native PNGs in
+//     Assets/ (@2x filenames render red-X; renamed
+//     copies used). Chip texture: native
+//     SlotInputBindingBackground.png is not in the pack,
+//     ../Common/InputBinding.png stands in.
+//   - Native ActionButton #InputBinding (client injects
+//     the bound key) replaced by InputBinding.ui's own
+//     label structure verbatim (MinWidth 32, Padding
+//     Top 1 Horizontal 4, Secondary 12 bold #ffffe6
+//     Wrap, Border 6) with Text Q/E/R, since the server
+//     cannot inject a binding into ActionButton.
+//   - Ready/NotReady background pairs and bright/dim
+//     icon pairs toggle from HaywireHud (native client
+//     swaps/tints them itself).
+//   - E/R placeholder symbols (>> O) sit in the native
+//     54x54 Middle icon group until icon PNGs land.
+//   - Omitted only where the texture/sound is not in
+//     the pack: error overlays, charge progress bars
+//     (SignatureEnergyGaugeMask / FrameAbilityOnUseState
+//     / ChargeMeter textures absent), ready/fail sounds.
+// LayoutMode Right/Bottom/Middle/CenterMiddle/Full all
+// appear in server CustomUI gallery files (UI.zip), but
+// this exact nesting is unproven live: join-lobby-first
+// retest, a parse failure would block connecting.
+
+@StructureImagePadding = 2;
+@HeldItemInputBindingsHeight = 21;
+@HeldItemInputBindingsSpacing = 8;
+@BackgroundReady = PatchStyle(TexturePath: "Assets/Background_Ability_Ready.png");
+@BackgroundNotReady = PatchStyle(TexturePath: "Assets/Background_Ability_NotReady.png");
+@BackgroundSignatureNotReady = PatchStyle(TexturePath: "Assets/BackgroundSignatureAbilityNotReady.png");
+@BackgroundSignatureReady = PatchStyle(TexturePath: "Assets/BackgroundSignatureAbilityReady.png");
+@BackgroundSignatureSize = 128;
+@BackgroundSignatureScaleSize = 256;
 
 Group #HaywireAbilitiesGroup {
-  Anchor: (Right: 51, Bottom: 40, Width: 329, Height: 136);
+  Anchor: (Width: 329, Height: 107 + @HeldItemInputBindingsHeight + @HeldItemInputBindingsSpacing, Right: 52 - @StructureImagePadding, Bottom: 40);
   Visible: false;
-  Group {
-    Anchor: (Left: 0, Top: 29, Width: 329, Height: 107);
+
+  Group #HeldItemInputBindings {
+    LayoutMode: Right;
+    Anchor: (Height: @HeldItemInputBindingsHeight, Top: 0, Right: 0);
+  }
+
+  Group #AbilitiesHudContainer {
+    LayoutMode: Right;
+    Anchor: (Width: 329, Height: 107, Right: 0, Bottom: 0);
     Background: "Assets/StructureRight.png";
 
-    // Q — spin, charged by completing a station.
-    Group {
-      Anchor: (Left: 11, Top: -18, Width: 128, Height: 128);
-      Group #HaywireAbilityQNotReady { Anchor: (Left: 0, Top: 0, Width: 128, Height: 128); Background: "Assets/BackgroundSignatureAbilityNotReady.png"; }
-      Group #HaywireAbilityQReady { Anchor: (Left: 0, Top: 0, Width: 128, Height: 128); Background: "Assets/BackgroundSignatureAbilityReady.png"; Visible: false; }
-      Group #HaywireAbilityQIconDim { Anchor: (Left: 42, Top: 38, Width: 45, Height: 52); Background: (TexturePath: "Assets/Icons/SignatureAbility.png", Color: #5a6472); }
-      Group #HaywireAbilityQIcon { Anchor: (Left: 42, Top: 38, Width: 45, Height: 52); Background: "Assets/Icons/SignatureAbility.png"; Visible: false; }
-      Label #HaywireAbilityQState {
-        Anchor: (Left: 0, Top: 48, Width: 128, Height: 32);
-        Style: (FontName: "Secondary", FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+    // Q — spin (SignatureAbility.ui verbatim).
+    Group #SignatureAbility {
+      LayoutMode: Bottom;
+      Anchor: (Right: 2, Bottom: 15);
+
+      Group {
+        Group #BackgroundSignature {
+          Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+
+          Group #HaywireAbilityQReady {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+
+          Group #HaywireAbilityQNotReady {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: "Assets/BackgroundSignatureAbilityNotReady.png";
+          }
+
+          Group #SignatureProgressBarContainer {
+            Anchor: (Width: 45, Height: 52);
+            LayoutMode: Full;
+
+            Group #HaywireAbilityQIcon {
+              Anchor: (Width: 45, Height: 52, Left: 0);
+              LayoutMode: Full;
+              Background: (TexturePath: "Assets/Icons/SignatureAbility.png", Color: #ffffff);
+              Visible: false;
+            }
+
+            Group #HaywireAbilityQIconDim {
+              Anchor: (Width: 45, Height: 52, Left: 0);
+              LayoutMode: Full;
+              Background: (TexturePath: "Assets/Icons/SignatureAbility.png", Color: #5a6472);
+            }
+          }
+
+          Group #CooldownTimerContainerQ {
+            Label #HaywireAbilityQStateShadow {
+              Padding: (Top: 10);
+              Style: (RenderBold: true, Alignment: Center, TextColor: #000000(0.80), FontName: "Secondary", FontSize: 24);
+            }
+
+            Label #HaywireAbilityQState {
+              Padding: (Top: 6);
+              Style: (RenderBold: true, Alignment: Center, TextColor: #ffffe6, FontName: "Secondary", FontSize: 24);
+            }
+          }
+
+          Group {
+            LayoutMode: Center;
+            Anchor: (
+              Bottom: -6,
+              Height: 21
+            );
+
+            Label {
+              Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
+              Anchor: (MinWidth: 32);
+              Padding: (Top: 1, Horizontal: 4);
+              Style: (RenderBold: true, Alignment: Center, TextColor: #ffffe6, FontName: "Secondary", FontSize: 12, Wrap: true);
+              Text: "Q";
+            }
+          }
+        }
       }
-      Group { Anchor: (Left: 48, Top: 108, Width: 32, Height: 29); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
-      Label { Anchor: (Left: 48, Top: 108, Width: 32, Height: 29); Text: "Q"; Style: (FontName: "Secondary", FontSize: 12, TextColor: #ccd8e8, RenderBold: true, RenderUppercase: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
     }
-    // E — speed burst.
-    Group {
-      Anchor: (Left: 141, Top: 13, Width: 66, Height: 66);
-      Group #HaywireAbilityENotReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_NotReady.png"; }
-      Group #HaywireAbilityEReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_Ready.png"; Visible: false; }
-      Group { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/FrameAbility.png"; }
-      Label #HaywireAbilityEIconDim { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: ">>"; Style: (FontSize: 30, TextColor: #5a6472, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); Visible: false; }
-      Label #HaywireAbilityEIcon { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: ">>"; Style: (FontSize: 30, TextColor: #7ee787, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
-      ProgressBar #HaywireAbilityECooldown {
-        Anchor: (Left: 4, Top: 4, Width: 58, Height: 58);
-        BarTexturePath: "Assets/FillAbilityCooldown.png";
-        EffectTexturePath: "Assets/LineAbilityCooldown.png";
-        EffectWidth: 58;
-        EffectHeight: 1;
-        Value: 0;
-        Direction: Start;
-        Alignment: Vertical;
+
+    // E — speed burst (Ability.ui verbatim).
+    Group #Ability1Slot {
+      LayoutMode: Bottom;
+      Anchor: (Width: 66, Height: 66, Right: 28, Bottom: 28);
+
+      Group #RootE {
+        Anchor: (Width: 66, Height: 66, Left: 0, Top: 0);
+
+        Group #HaywireAbilityEReady {
+          Anchor: (Width: 66, Height: 66);
+          Background: @BackgroundReady;
+          Visible: false;
+        }
+
+        Group #HaywireAbilityENotReady {
+          Anchor: (Width: 66, Height: 66);
+          Background: @BackgroundNotReady;
+        }
+
+        Group {
+          LayoutMode: Middle;
+
+          Group #IconAbilityE {
+            LayoutMode: Middle;
+            Anchor: (Width: 54, Height: 54);
+
+            Label #HaywireAbilityEIcon {
+              Style: (RenderBold: true, Alignment: Center, TextColor: #7ee787, FontSize: 30);
+              Text: ">>";
+            }
+
+            Label #HaywireAbilityEIconDim {
+              Style: (RenderBold: true, Alignment: Center, TextColor: #5a6472, FontSize: 30);
+              Text: ">>";
+              Visible: false;
+            }
+          }
+        }
+
+        Group {
+          Anchor: (Width: 66, Height: 66);
+          Background: "Assets/FrameAbility.png";
+        }
+
+        Group #AbilityChargesContainerE {
+          Anchor: (Top: 83);
+          LayoutMode: CenterMiddle;
+        }
+
+        Group {
+          LayoutMode: Center;
+          Anchor: (
+            Bottom: -37,
+            Height: 21
+          );
+
+          Label {
+            Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
+            Anchor: (MinWidth: 32);
+            Padding: (Top: 1, Horizontal: 4);
+            Style: (RenderBold: true, Alignment: Center, TextColor: #ffffe6, FontName: "Secondary", FontSize: 12, Wrap: true);
+            Text: "E";
+          }
+        }
+
+        ProgressBar #HaywireAbilityECooldown {
+          Anchor: (Width: 58, Height: 58);
+          BarTexturePath: "Assets/FillAbilityCooldown.png";
+          EffectTexturePath: "Assets/LineAbilityCooldown.png";
+          EffectWidth: 58;
+          EffectHeight: 1;
+          Value: 0;
+          Direction: Start;
+          Alignment: Vertical;
+        }
+
+        Group #CooldownTimerContainerR {
+          Label #HaywireAbilityEStateShadow {
+            Padding: (Top: 10);
+            Style: (RenderBold: true, Alignment: Center, TextColor: #000000(0.80), FontName: "Secondary", FontSize: 24);
+          }
+
+          Label #HaywireAbilityEState {
+            Padding: (Top: 6);
+            Style: (RenderBold: true, Alignment: Center, TextColor: #ffffe6, FontName: "Secondary", FontSize: 24);
+          }
+        }
       }
-      Label #HaywireAbilityEState {
-        Anchor: (Left: 0, Top: 17, Width: 66, Height: 32);
-        Style: (FontName: "Secondary", FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
-      }
-      Group { Anchor: (Left: 17, Top: 78, Width: 32, Height: 29); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
-      Label { Anchor: (Left: 17, Top: 78, Width: 32, Height: 29); Text: "E"; Style: (FontName: "Secondary", FontSize: 12, TextColor: #ccd8e8, RenderBold: true, RenderUppercase: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
     }
-    // R — egg blind.
-    Group {
-      Anchor: (Left: 235, Top: 13, Width: 66, Height: 66);
-      Group #HaywireAbilityRNotReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_NotReady.png"; }
-      Group #HaywireAbilityRReady { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/Background_Ability_Ready.png"; Visible: false; }
-      Group { Anchor: (Left: 0, Top: 0, Width: 66, Height: 66); Background: "Assets/FrameAbility.png"; }
-      Label #HaywireAbilityRIconDim { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: "O"; Style: (FontSize: 30, TextColor: #5a6472, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); Visible: false; }
-      Label #HaywireAbilityRIcon { Anchor: (Left: 6, Top: 6, Width: 54, Height: 54); Text: "O"; Style: (FontSize: 30, TextColor: #ffe9a8, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
-      ProgressBar #HaywireAbilityRCooldown {
-        Anchor: (Left: 4, Top: 4, Width: 58, Height: 58);
-        BarTexturePath: "Assets/FillAbilityCooldown.png";
-        EffectTexturePath: "Assets/LineAbilityCooldown.png";
-        EffectWidth: 58;
-        EffectHeight: 1;
-        Value: 0;
-        Direction: Start;
-        Alignment: Vertical;
+
+    // R — egg blind (Ability.ui verbatim).
+    Group #Ability2Slot {
+      LayoutMode: Bottom;
+      Anchor: (Width: 66, Height: 66, Right: 28, Bottom: 28);
+
+      Group #RootR {
+        Anchor: (Width: 66, Height: 66, Left: 0, Top: 0);
+
+        Group #HaywireAbilityRReady {
+          Anchor: (Width: 66, Height: 66);
+          Background: @BackgroundReady;
+          Visible: false;
+        }
+
+        Group #HaywireAbilityRNotReady {
+          Anchor: (Width: 66, Height: 66);
+          Background: @BackgroundNotReady;
+        }
+
+        Group {
+          LayoutMode: Middle;
+
+          Group #IconAbilityR {
+            LayoutMode: Middle;
+            Anchor: (Width: 54, Height: 54);
+
+            Label #HaywireAbilityRIcon {
+              Style: (RenderBold: true, Alignment: Center, TextColor: #ffe9a8, FontSize: 30);
+              Text: "O";
+            }
+
+            Label #HaywireAbilityRIconDim {
+              Style: (RenderBold: true, Alignment: Center, TextColor: #5a6472, FontSize: 30);
+              Text: "O";
+              Visible: false;
+            }
+          }
+        }
+
+        Group {
+          Anchor: (Width: 66, Height: 66);
+          Background: "Assets/FrameAbility.png";
+        }
+
+        Group #AbilityChargesContainerR {
+          Anchor: (Top: 83);
+          LayoutMode: CenterMiddle;
+        }
+
+        Group {
+          LayoutMode: Center;
+          Anchor: (
+            Bottom: -37,
+            Height: 21
+          );
+
+          Label {
+            Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
+            Anchor: (MinWidth: 32);
+            Padding: (Top: 1, Horizontal: 4);
+            Style: (RenderBold: true, Alignment: Center, TextColor: #ffffe6, FontName: "Secondary", FontSize: 12, Wrap: true);
+            Text: "R";
+          }
+        }
+
+        ProgressBar #HaywireAbilityRCooldown {
+          Anchor: (Width: 58, Height: 58);
+          BarTexturePath: "Assets/FillAbilityCooldown.png";
+          EffectTexturePath: "Assets/LineAbilityCooldown.png";
+          EffectWidth: 58;
+          EffectHeight: 1;
+          Value: 0;
+          Direction: Start;
+          Alignment: Vertical;
+        }
+
+        Group #CooldownTimerContainer {
+          Label #HaywireAbilityRStateShadow {
+            Padding: (Top: 10);
+            Style: (RenderBold: true, Alignment: Center, TextColor: #000000(0.80), FontName: "Secondary", FontSize: 24);
+          }
+
+          Label #HaywireAbilityRState {
+            Padding: (Top: 6);
+            Style: (RenderBold: true, Alignment: Center, TextColor: #ffffe6, FontName: "Secondary", FontSize: 24);
+          }
+        }
       }
-      Label #HaywireAbilityRState {
-        Anchor: (Left: 0, Top: 17, Width: 66, Height: 32);
-        Style: (FontName: "Secondary", FontSize: 24, TextColor: #ffffe6, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
-      }
-      Group { Anchor: (Left: 17, Top: 78, Width: 32, Height: 29); Background: (TexturePath: "../Common/InputBinding.png", Border: 6); }
-      Label { Anchor: (Left: 17, Top: 78, Width: 32, Height: 29); Text: "R"; Style: (FontName: "Secondary", FontSize: 12, TextColor: #ccd8e8, RenderBold: true, RenderUppercase: true, HorizontalAlignment: Center, VerticalAlignment: Center); }
     }
   }
 }

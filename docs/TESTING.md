@@ -3,7 +3,34 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — overlay final alignment + native letters (2026-12-28)
+## Latest retest — overlay verbatim native structure (2026-12-28)
+
+No more inching: HaywireAbilities.ui is now the native
+AbilitiesHud/SignatureAbility/Ability/InputBinding
+structure copied verbatim (LayoutModes, anchors, sizes,
+fonts, chip), only IDs, texture paths and state layers
+adapted. Experiment risk: this exact nesting is unproven
+in server CustomUI, so join the lobby FIRST — if
+connecting fails with a CustomUI error, that is this
+file; report it and we revert.
+Pull, mvn package, replace jar, restart, boot check.
+Join lobby first (hints visible), pick chicken, Animal
+pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Hold battle axe in scramble, screenshot bottom-right:
+ours should sit exactly on native Q/E/R, Q disc level
+with E/R, chip letters matching vanilla size/colour.
+Press E/R: grey symbol, cooldown sweep + seconds.
+Finish a task: Q gold ring + bright sword.
+No Inventory/Map hints over R; hints back in lobby.
+
+## Previous retest — overlay final alignment + native letters (2026-12-28)
 
 Pixel-measured from the both/ours/vanilla screenshots:
 E/R slots sat 1px right of native, chips 1-2px right
