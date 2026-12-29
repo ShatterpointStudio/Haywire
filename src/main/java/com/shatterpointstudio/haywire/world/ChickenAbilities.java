@@ -294,8 +294,7 @@ public final class ChickenAbilities {
             Store<EntityStore> store = ref.getStore();
             TransformComponent transform = store.getComponent(ref,
                     TransformComponent.getComponentType());
-            boolean axeClipPlayed = playBattleaxeSpin(ref, store);
-            spawnSpinParticles(ref, store, transform);
+            boolean axeClipPlayed = runVanillaWhirlwind(ref, store);
             if (!axeClipPlayed) {
                 // Fallback only: flap + server body-yaw turn.
                 if (transform != null) {
@@ -348,20 +347,6 @@ public final class ChickenAbilities {
     // is one ~2s channel clip, not a loop to restart.
     private void spinTick(PlayerRef playerRef, String playerId,
                           State state, long now) {
-        // The whirlwind clip does not loop on the chicken
-        // morph (Alayna live): replay its segment through
-        // the spin so the animation keeps turning like
-        // the axe channel instead of freezing after one
-        // pass.
-        if (now >= state.spinNextClipMs) {
-            state.spinNextClipMs = now + 450;
-            Universe u = Universe.get();
-            World w = u == null ? null : u.getWorld(playerRef.getWorldUuid());
-            if (w != null) bridge.safeExecute(w, () -> {
-                Ref<EntityStore> r = playerRef.getReference();
-                if (r != null && r.isValid()) playBattleaxeSpin(r, r.getStore());
-            });
-        }
         if (state.spinHitDone) return;
         Universe universe = Universe.get();
         World world = universe == null ? null
@@ -411,6 +396,67 @@ public final class ChickenAbilities {
         bridge.sendChat(chickenRef, "Haywire: spin hit! Farmer knocked back.");
         log.accept("Haywire chicken: spin knocked farmer back at "
                 + distance + " blocks");
+    }
+
+
+    // Exact vanilla axe copy: run the battleaxe Ability1
+    // root interaction itself. Vanilla's chain owns the
+    // animation looping/blending, Battleaxe_Whirlwind
+    // effect, particles/trails, sounds and cleanup;
+    // manually replaying its clip and spawning its particle
+    // system separately never matched and left particles
+    // behind (Alayna live, repeatedly). The context is
+    // given a battleaxe stack + that item's interaction
+    // vars in memory only — no axe is put in inventory or
+    // shown. Same initChain/queueExecuteChain pattern as
+    // vanilla RunRootInteractionEffect (0.8.3 JAR).
+    private boolean runVanillaWhirlwind(Ref<EntityStore> ref,
+                                        Store<EntityStore> store) {
+        try {
+            var root = com.hypixel.hytale.server.core.modules.interaction
+                    .interaction.config.RootInteraction.getAssetMap()
+                    .getAsset("Root_Weapon_Battleaxe_Signature_Whirlwind");
+            var manager = store.getComponent(ref,
+                    com.hypixel.hytale.server.core.modules.interaction
+                            .InteractionModule.get()
+                            .getInteractionManagerComponent());
+            if (root == null || manager == null) {
+                log.accept("Haywire chicken: vanilla whirlwind root/manager "
+                        + "missing root=" + (root != null)
+                        + " manager=" + (manager != null));
+                return false;
+            }
+            if (!spinAnimationLogged) {
+                spinAnimationLogged = true;
+                log.accept("Haywire chicken: running vanilla "
+                        + "Root_Weapon_Battleaxe_Signature_Whirlwind "
+                        + "interactions=" + java.util.Arrays.toString(
+                                root.getInteractionIds()));
+            }
+            var context = com.hypixel.hytale.server.core.entity
+                    .InteractionContext.forInteraction(manager, ref,
+                            com.hypixel.hytale.protocol.InteractionType.Ability1,
+                            store);
+            var axe = com.hypixel.hytale.server.core.asset.type.item
+                    .config.Item.getAssetMap().getAsset("Weapon_Battleaxe_Iron");
+            if (axe != null) {
+                context.setHeldItem(new com.hypixel.hytale.server.core
+                        .inventory.ItemStack("Weapon_Battleaxe_Iron"));
+                if (axe.getInteractionVars() != null) {
+                    java.util.Map<String, String> vars =
+                            new java.util.HashMap<>(axe.getInteractionVars());
+                    context.setInteractionVarsGetter(ignored -> vars);
+                }
+            }
+            var chain = manager.initChain(
+                    com.hypixel.hytale.protocol.InteractionType.Ability1,
+                    context, root, false);
+            manager.queueExecuteChain(chain);
+            return true;
+        } catch (RuntimeException error) {
+            log.accept("Haywire chicken: vanilla whirlwind failed: " + error);
+            return false;
+        }
     }
 
     // The axe-swing particles: read the vanilla
@@ -614,22 +660,6 @@ public final class ChickenAbilities {
             updateHud(playerId, now, false);
             if (now < state.spinEndsAtMs) {
                 spinTick(playerRef, playerId, state, now);
-            } else if (state.spinEndsAtMs > 0 && !state.spinAnimationStopped
-                    && now >= state.spinEndsAtMs) {
-                // Stop the replayed clip at the spin end.
-                state.spinAnimationStopped = true;
-                Universe universe = Universe.get();
-                World world = universe == null ? null
-                        : universe.getWorld(playerRef.getWorldUuid());
-                if (world != null) {
-                    bridge.safeExecute(world, () -> {
-                        Ref<EntityStore> ref = playerRef.getReference();
-                        if (ref != null && ref.isValid()) {
-                            AnimationUtils.stopAnimation(ref,
-                                    AnimationSlot.Action, ref.getStore());
-                        }
-                    });
-                }
             }
             pollMovement(playerRef, playerId, state, now);
         }

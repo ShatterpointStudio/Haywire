@@ -3,7 +3,21 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin clip replay + capped particles (2026-12-28)
+## Latest retest — Q spin runs vanilla axe interaction (2026-12-28)
+
+Q now runs vanilla's exact
+Root_Weapon_Battleaxe_Signature_Whirlwind chain:
+its animation, effect, particles, trails, sounds
+and cleanup, no manual clip replay or particle
+spawn. Pull, mvn package, replace jar, restart,
+boot, join lobby FIRST. Chicken run: complete a
+task, press Q, walk away — spin loops like the
+axe, no particles left on the floor. Console logs
+the root interaction ids once. Watch whether the
+vanilla chain damages anyone or needs signature
+energy; report either.
+
+## Previous retest — Q spin clip replay + capped particles (2026-12-28)
 
 Clip does not loop on the chicken morph, so it
 replays every 450ms through the spin and stops at
