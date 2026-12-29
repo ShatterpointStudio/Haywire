@@ -3,7 +3,44 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — NO invisible item: no-item ToggleGlider (2026-12-29)
+## Latest retest — flexible exact-scrap server flutter (2026-12-29)
+
+Alayna's log proved it: scrap values printed, nothing
+happened in game. No-item ToggleGlider does nothing
+without a held glider, and its 500ms wait ate the fall
+before the fallback started. Toggle experiment removed.
+Flutter is server-side again, engages IMMEDIATELY after
+the 0.1s hold, no item, nothing equipped, and every
+scrap value is now its own flexible chicken.json key
+at the exact logged defaults: FlutterGlideSpeed 10,
+FlutterDiveSpeed 20, FlutterTerminalVelocity -2,
+FlutterDiveTerminalVelocity -6,
+FlutterFallSpeedMultiplier 6,
+FlutterHorizontalSpeedMultiplier 1.1,
+FlutterDiveFallSpeedMultiplier 15,
+FlutterDiveHorizontalSpeedMultiplier 0.7,
+FlutterEnergyClimbRate 30,
+FlutterDiveSpeedToEnergyRatio 2.5. Forward target =
+10 x 1.1, dive = 20 x 0.7, fall caps 2 / 6, diving
+banks energy, looking up spends it to climb. Old
+GlideSpeed/FlutterFallSpeed are retired (custom saved
+values seed the new keys once). Pull, mvn package,
+replace jar, restart, boot FIRST, join lobby FIRST,
+chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Risks first: (1) From a height hold Space — flutter
+engages at once, travels far, flap sound, no item,
+hotbar unchanged. (2) Look down dive faster, then
+look up — brief climb from banked energy, then slow
+descent. (3) Release/land stops, wall hold slides
+down, double jump then hold flows in. Check
+chicken.json shows the ten Flutter keys above.
+
+## Previous retest — NO invisible item: no-item ToggleGlider, FAILED live (2026-12-29)
 
 Alayna rejected the invisible held glider item
 outright (inflexible). Removed completely: flutter

@@ -93,20 +93,34 @@ speed_burst_duration_seconds: 3.0
 egg_cooldown_seconds: 15.0
 egg_range: 18.0
 egg_blind_seconds: 3.0
-# Flutter copies the scrap glider feel: momentum kept,
-# look down to dive (faster fall + forward), look up to
-# trade speed for slower descent. Forward/dive speeds
-# are the scrap glider's exact Speed/DiveSpeed read
-# from the vanilla Glider_Scrap asset at runtime;
-# GlideSpeed scales them: 6.0 = scrap glider exactly,
-# higher = faster, lower = slower (also the fallback
-# speed if that asset is ever missing). No glider
-# glider sound plays (scrapped by Alayna); the
-# flutter flap below is a chicken sound instead.
-# Live keys: FlutterFallSpeed / GlideSpeed in
-# chicken.json.
-flutter_fall_speed: 1.1
-glide_speed: 6.0
+# Flutter: server-side, no item, engages immediately
+# after the hold delay below. Every scrap-glider value
+# is its own flexible key at the exact logged default:
+# glide/dive speed, terminal velocities (fall caps),
+# fall/horizontal multipliers, energy climb. Forward
+# target = glide speed x horizontal multiplier, dive
+# target likewise; diving banks energy, looking up
+# spends it to climb. No glider sound (scrapped);
+# flap sound below is a chicken sound. Old
+# flutter_fall_speed/glide_speed retired.
+# Live keys: FlutterGlideSpeed / FlutterDiveSpeed /
+# FlutterTerminalVelocity / FlutterDiveTerminalVelocity
+# / FlutterFallSpeedMultiplier /
+# FlutterHorizontalSpeedMultiplier /
+# FlutterDiveFallSpeedMultiplier /
+# FlutterDiveHorizontalSpeedMultiplier /
+# FlutterEnergyClimbRate /
+# FlutterDiveSpeedToEnergyRatio in chicken.json.
+flutter_glide_speed: 10.0
+flutter_dive_speed: 20.0
+flutter_terminal_velocity: -2.0
+flutter_dive_terminal_velocity: -6.0
+flutter_fall_speed_multiplier: 6.0
+flutter_horizontal_speed_multiplier: 1.1
+flutter_dive_fall_speed_multiplier: 15.0
+flutter_dive_horizontal_speed_multiplier: 0.7
+flutter_energy_climb_rate: 30.0
+flutter_dive_speed_to_energy_ratio: 2.5
 # Hold Space this long while falling before flutter
 # engages. Live key: FlutterHoldDelaySeconds.
 # Default: 0.1

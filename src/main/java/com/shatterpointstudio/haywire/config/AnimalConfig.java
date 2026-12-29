@@ -106,6 +106,36 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("GlideSpeed", Codec.DOUBLE),
                         (config, value) -> config.glideSpeed = value,
                         config -> config.glideSpeed).add()
+                .append(new KeyedCodec<>("FlutterGlideSpeed", Codec.DOUBLE),
+                        (config, value) -> config.flutterGlideSpeed = value,
+                        config -> config.flutterGlideSpeed).add()
+                .append(new KeyedCodec<>("FlutterDiveSpeed", Codec.DOUBLE),
+                        (config, value) -> config.flutterDiveSpeed = value,
+                        config -> config.flutterDiveSpeed).add()
+                .append(new KeyedCodec<>("FlutterTerminalVelocity", Codec.DOUBLE),
+                        (config, value) -> config.flutterTerminalVelocity = value,
+                        config -> config.flutterTerminalVelocity).add()
+                .append(new KeyedCodec<>("FlutterDiveTerminalVelocity", Codec.DOUBLE),
+                        (config, value) -> config.flutterDiveTerminalVelocity = value,
+                        config -> config.flutterDiveTerminalVelocity).add()
+                .append(new KeyedCodec<>("FlutterFallSpeedMultiplier", Codec.DOUBLE),
+                        (config, value) -> config.flutterFallSpeedMultiplier = value,
+                        config -> config.flutterFallSpeedMultiplier).add()
+                .append(new KeyedCodec<>("FlutterHorizontalSpeedMultiplier", Codec.DOUBLE),
+                        (config, value) -> config.flutterHorizontalSpeedMultiplier = value,
+                        config -> config.flutterHorizontalSpeedMultiplier).add()
+                .append(new KeyedCodec<>("FlutterDiveFallSpeedMultiplier", Codec.DOUBLE),
+                        (config, value) -> config.flutterDiveFallSpeedMultiplier = value,
+                        config -> config.flutterDiveFallSpeedMultiplier).add()
+                .append(new KeyedCodec<>("FlutterDiveHorizontalSpeedMultiplier", Codec.DOUBLE),
+                        (config, value) -> config.flutterDiveHorizontalSpeedMultiplier = value,
+                        config -> config.flutterDiveHorizontalSpeedMultiplier).add()
+                .append(new KeyedCodec<>("FlutterEnergyClimbRate", Codec.DOUBLE),
+                        (config, value) -> config.flutterEnergyClimbRate = value,
+                        config -> config.flutterEnergyClimbRate).add()
+                .append(new KeyedCodec<>("FlutterDiveSpeedToEnergyRatio", Codec.DOUBLE),
+                        (config, value) -> config.flutterDiveSpeedToEnergyRatio = value,
+                        config -> config.flutterDiveSpeedToEnergyRatio).add()
                 .append(new KeyedCodec<>("FlutterHoldDelaySeconds", Codec.DOUBLE),
                         (config, value) -> config.flutterHoldDelaySeconds = value,
                         config -> config.flutterHoldDelaySeconds).add()
@@ -293,8 +323,40 @@ public class AnimalConfig {
     public double eggCooldownSeconds = 15.0;
     public double eggRange = 18.0;
     public double eggBlindSeconds = 3.0;
+    // Retired single-number flutter keys, kept so saved
+    // files load; migration v5 seeds the flexible keys
+    // below from them once, then they are ignored.
     public double flutterFallSpeed = 1.1;
     public double glideSpeed = 6.0;
+    // Flexible flutter tuning (Alayna 2026-12-29: no
+    // invisible item, behaviour must stay modifiable).
+    // Defaults are the scrap glider's EXACT values from
+    // her live log: Speed 10, DiveSpeed 20,
+    // TerminalVelocity -2, DiveTerminalVelocity -6,
+    // FallSpeedMultiplier 6, HorizontalSpeedMultiplier
+    // 1.1, DiveFallSpeedMultiplier 15,
+    // DiveHorizontalSpeedMultiplier 0.7,
+    // EnergyClimbRate 30, DiveSpeedToEnergyRatio 2.5.
+    // Server flutter uses them directly (no item, no
+    // client ToggleGlider): forward target =
+    // FlutterGlideSpeed x horizontal multiplier, dive
+    // target likewise, fall caps are the terminal
+    // velocities, fall multipliers set how hard each
+    // correction pulls fall back to the cap. Energy:
+    // diving banks energy, looking up spends it to
+    // climb at up to FlutterEnergyClimbRate/10 blocks/s
+    // (server scale; vanilla rate is client energy
+    // units, not blocks). Restart to apply.
+    public double flutterGlideSpeed = 10.0;
+    public double flutterDiveSpeed = 20.0;
+    public double flutterTerminalVelocity = -2.0;
+    public double flutterDiveTerminalVelocity = -6.0;
+    public double flutterFallSpeedMultiplier = 6.0;
+    public double flutterHorizontalSpeedMultiplier = 1.1;
+    public double flutterDiveFallSpeedMultiplier = 15.0;
+    public double flutterDiveHorizontalSpeedMultiplier = 0.7;
+    public double flutterEnergyClimbRate = 30.0;
+    public double flutterDiveSpeedToEnergyRatio = 2.5;
     // Flutter activation (Alayna 2026-12-29): Space must be
     // held this long while falling before flutter engages,
     // so a tap / the double-jump press itself never snaps
@@ -394,7 +456,7 @@ public class AnimalConfig {
     // A saved custom value is left alone. Returns true if it
     // changed the cooldown (for the log line).
     public boolean applyChickenCooldownMigration() {
-        if (chickenCooldownVersion >= 4) {
+        if (chickenCooldownVersion >= 5) {
             return false;
         }
         boolean changed = false;
@@ -425,7 +487,24 @@ public class AnimalConfig {
             flutterSoundId = "SFX_Chicken_Flee";
             changed = true;
         }
-        chickenCooldownVersion = 4;
+        // Version 5 (2026-12-29): flexible flutter keys
+        // at exact scrap defaults. A custom old
+        // GlideSpeed (not 6) scales glide/dive speeds
+        // once; a custom FlutterFallSpeed (not the 1.1
+        // default) becomes the terminal velocity once.
+        // Untouched files get exact scrap values.
+        if (chickenCooldownVersion < 5) {
+            if (glideSpeed > 0 && glideSpeed != 6.0) {
+                flutterGlideSpeed = 10.0 * glideSpeed / 6.0;
+                flutterDiveSpeed = 20.0 * glideSpeed / 6.0;
+                changed = true;
+            }
+            if (flutterFallSpeed > 0 && flutterFallSpeed != 1.1) {
+                flutterTerminalVelocity = -flutterFallSpeed;
+                changed = true;
+            }
+        }
+        chickenCooldownVersion = 5;
         return changed;
     }
 
@@ -536,6 +615,16 @@ public class AnimalConfig {
         eggBlindSeconds = clamp(eggBlindSeconds, 0.1, 30.0);
         flutterFallSpeed = clamp(flutterFallSpeed, 0.1, 10.0);
         glideSpeed = clamp(glideSpeed, 0.0, 20.0);
+        flutterGlideSpeed = clamp(flutterGlideSpeed, 0.0, 40.0);
+        flutterDiveSpeed = clamp(flutterDiveSpeed, 0.0, 60.0);
+        flutterTerminalVelocity = clamp(flutterTerminalVelocity, -20.0, -0.1);
+        flutterDiveTerminalVelocity = clamp(flutterDiveTerminalVelocity, -40.0, -0.1);
+        flutterFallSpeedMultiplier = clamp(flutterFallSpeedMultiplier, 0.1, 50.0);
+        flutterHorizontalSpeedMultiplier = clamp(flutterHorizontalSpeedMultiplier, 0.0, 5.0);
+        flutterDiveFallSpeedMultiplier = clamp(flutterDiveFallSpeedMultiplier, 0.1, 50.0);
+        flutterDiveHorizontalSpeedMultiplier = clamp(flutterDiveHorizontalSpeedMultiplier, 0.0, 5.0);
+        flutterEnergyClimbRate = clamp(flutterEnergyClimbRate, 0.0, 200.0);
+        flutterDiveSpeedToEnergyRatio = clamp(flutterDiveSpeedToEnergyRatio, 0.1, 50.0);
         flutterHoldDelaySeconds = clamp(flutterHoldDelaySeconds, 0.0, 2.0);
         flutterSoundVolume = clamp(flutterSoundVolume, 0.0, 2.0);
         flutterSoundPitch = clamp(flutterSoundPitch, 0.25, 2.0);

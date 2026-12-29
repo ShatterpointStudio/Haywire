@@ -119,20 +119,10 @@ public final class ChickenAbilities {
         double flutterSampleX;
         double flutterSampleZ;
         long flutterSampleAtMs;
-        // No-item client glide experiment (2026-12-29):
-        // Alayna rejected the invisible held glider item
-        // outright. Flutter now sends only the vanilla
-        // ToggleGlider interaction, with nothing equipped
-        // or given. Whether the client engages gliding
-        // (and with what physics) without a held glider
-        // item is the live question; if it does not
-        // engage within 500ms, gliderFailed latches for
-        // this hold and the server-correction flutter
-        // below takes over, so she is never left falling.
-        boolean gliderOn;
-        boolean gliderLogged;
-        boolean gliderFailed;
-        long gliderStartedAtMs;
+        // Dive energy (scrap EnergyClimbRate /
+        // DiveSpeedToEnergyRatio): diving banks it,
+        // looking up spends it to climb. Reset on land.
+        double flutterEnergy;
         long lastGroundPressAtMs;
         long lastHudMs;
         // Simplified ability animation (2026-12-28):
@@ -951,9 +941,6 @@ public final class ChickenAbilities {
             String playerId = playerRef.getUuid().toString();
             if (!isFreeChicken(game, playerId)) {
                 State state = states.get(playerId);
-                if (state != null && state.gliderOn) {
-                    stopGliderFor(playerRef, state);
-                }
                 if (state != null && state.burstEndsAtMs > 0 && now >= state.burstEndsAtMs) {
                     state.burstEndsAtMs = 0;
                     bridge.removeEffect(playerId, SPEED_BURST_EFFECT);
@@ -1010,7 +997,7 @@ public final class ChickenAbilities {
 
     void jumpReleased(String playerId) {
         State state = states.get(playerId);
-        if (state != null) { state.jumpHeld = false; state.flutterHoldSinceMs = 0; state.flutterActiveSinceMs = 0; state.flutterSampleAtMs = 0; state.gliderFailed = false; }
+        if (state != null) { state.jumpHeld = false; state.flutterHoldSinceMs = 0; state.flutterActiveSinceMs = 0; state.flutterSampleAtMs = 0; }
     }
 
     // Mark used before queueing so a second press (or the
@@ -1091,7 +1078,7 @@ public final class ChickenAbilities {
                 long tickNow = System.currentTimeMillis();
                 if (statesNow.onGround || statesNow.inFluid
                         || statesNow.climbing) {
-                    stopGlider(store, ref, state, statesNow.gliding);
+                    state.flutterEnergy = 0;
                     state.airborne = false;
                     state.doubleJumpUsed = false;
                     state.flutterHoldSinceMs = 0;
@@ -1195,8 +1182,6 @@ public final class ChickenAbilities {
                 boolean risingNow = clientVel != null
                         && clientVel.y() > 1.0;
                 if (!holdingJump || risingNow) {
-                    stopGlider(store, ref, state, statesNow.gliding);
-                    state.gliderFailed = false;
                     state.flutterHoldSinceMs = 0;
                     state.flutterActiveSinceMs = 0;
                     state.lastFlutterSoundAtMs = 0;
@@ -1213,50 +1198,6 @@ public final class ChickenAbilities {
                         && tickNow - state.lastFlutterAtMs >= 50) {
                     if (state.flutterActiveSinceMs == 0) {
                         state.flutterActiveSinceMs = tickNow;
-                    }
-                    // NO-ITEM client glide (Alayna
-                    // 2026-12-29: no invisible item
-                    // solution at all). Vanilla gliding
-                    // is a client movement state toggled
-                    // by the ToggleGlider interaction;
-                    // its physics normally come from the
-                    // held item's Glider config (no
-                    // glider fields exist on the model,
-                    // entity effect or MovementSettings
-                    // in 0.8.3 — checked in the JAR).
-                    // So send the toggle with NOTHING
-                    // equipped or given and watch the
-                    // client's reported gliding state:
-                    // engaged = client glide, no item;
-                    // not engaged after 500ms = honest
-                    // limit proven live, and the
-                    // server-correction flutter below
-                    // (scrap-tuned) carries the hold.
-                    if (!state.gliderOn && !state.gliderFailed) {
-                        startGlider(store, ref, state, tickNow);
-                    }
-                    if (state.gliderOn) {
-                        playFlutterSound(store, ref, state, tickNow);
-                        if (tickNow - state.gliderStartedAtMs >= 500) {
-                            if (statesNow.gliding) {
-                                if (!state.gliderLogged) {
-                                    state.gliderLogged = true;
-                                    log.accept("Haywire chicken: "
-                                            + "no-item glider engaged, "
-                                            + "client gliding=true");
-                                }
-                                return;
-                            }
-                            state.gliderOn = false;
-                            state.gliderFailed = true;
-                            log.accept("Haywire chicken: "
-                                    + "no-item ToggleGlider did not "
-                                    + "engage (client gliding=false); "
-                                    + "server flutter fallback for "
-                                    + "this hold");
-                        } else {
-                            return;
-                        }
                     }
                     HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
                     double dirX = 0;
@@ -1305,41 +1246,58 @@ public final class ChickenAbilities {
                     }
                     if (!wallBlocked) {
                         playFlutterSound(store, ref, state, tickNow);
-                        // Exact scrap-glider tuning read
-                        // from the vanilla Glider_Scrap
-                        // item asset at runtime (Speed /
-                        // DiveSpeed / DiveTerminalVelocity),
-                        // scaled by GlideSpeed/6 so the
-                        // config still tunes it: 6.0 = the
-                        // scrap glider exactly, higher =
-                        // faster, lower = slower. Config
-                        // values alone are the fallback if
-                        // the asset is missing. Ours went
-                        // nowhere near as far as the scrap
-                        // glider live (Alayna 2026-12-29):
-                        // base target was only 6 with a
-                        // 1.2 nudge every 100ms decaying
-                        // under air resistance.
-                        ScrapGlider scrap = scrapGlider();
-                        double scale = config().glideSpeed / 6.0;
-                        double baseSpeed = scrap != null
-                                && scrap.speed > 0
-                                ? scrap.speed * scale
-                                : config().glideSpeed;
-                        double diveSpeed = scrap != null
-                                && scrap.diveSpeed > 0
-                                ? scrap.diveSpeed * scale
-                                : baseSpeed + 6.0;
-                        double diveFall = scrap != null
-                                && scrap.diveTerminalVelocity != 0
-                                ? Math.max(config().flutterFallSpeed,
-                                        Math.abs(scrap.diveTerminalVelocity))
-                                : config().flutterFallSpeed + 4.6;
+                        // Exact scrap values, now flexible
+                        // chicken.json keys (Alayna
+                        // 2026-12-29: no invisible item,
+                        // behaviour modifiable; live log
+                        // proved no-item ToggleGlider does
+                        // nothing in game and its 500ms
+                        // wait ate the fall before the
+                        // fallback started). Server flutter
+                        // engages IMMEDIATELY after the
+                        // hold delay, targets from config:
+                        // forward = GlideSpeed x horizontal
+                        // multiplier (10 x 1.1), dive =
+                        // DiveSpeed x dive multiplier
+                        // (20 x 0.7), fall caps = terminal
+                        // velocities (2 / 6).
+                        AnimalConfig cfg = config();
+                        double baseSpeed = cfg.flutterGlideSpeed
+                                * cfg.flutterHorizontalSpeedMultiplier;
+                        double diveSpeed = cfg.flutterDiveSpeed
+                                * cfg.flutterDiveHorizontalSpeedMultiplier;
+                        double baseFall = Math.abs(
+                                cfg.flutterTerminalVelocity);
+                        double diveFall = Math.abs(
+                                cfg.flutterDiveTerminalVelocity);
+                        // Energy: diving banks it at
+                        // dive-speed / ratio per second;
+                        // looking up spends it to climb.
+                        double alongNow = clientVel.x() * dirX
+                                + clientVel.z() * dirZ;
+                        if (pitch < -0.2) {
+                            state.flutterEnergy = Math.min(100.0,
+                                    state.flutterEnergy + Math.max(0.0,
+                                            alongNow - baseSpeed)
+                                            / cfg.flutterDiveSpeedToEnergyRatio
+                                            * 0.05 * 10.0);
+                        }
+                        double climb = 0.0;
+                        if (pitch > 0.2 && state.flutterEnergy > 0) {
+                            climb = Math.min(
+                                    cfg.flutterEnergyClimbRate / 10.0,
+                                    state.flutterEnergy);
+                            state.flutterEnergy = Math.max(0.0,
+                                    state.flutterEnergy - climb * 0.05 * 10.0);
+                        }
                         double[] delta = flutterDelta(clientVel.x(),
                                 clientVel.y(), clientVel.z(),
                                 dirX, dirZ, pitch,
-                                config().flutterFallSpeed,
-                                baseSpeed, diveSpeed, diveFall);
+                                baseFall, baseSpeed, diveSpeed,
+                                diveFall,
+                                cfg.flutterFallSpeedMultiplier,
+                                cfg.flutterDiveFallSpeedMultiplier,
+                                climb);
                         if (delta != null) {
                             state.lastFlutterAtMs = tickNow;
                             addVelocityDelta(store, ref,
@@ -1356,88 +1314,6 @@ public final class ChickenAbilities {
         });
     }
 
-
-    // Send the vanilla ToggleGlider interaction with
-    // nothing equipped or given (no invisible item —
-    // Alayna 2026-12-29). True only means the toggle
-    // was sent; pollMovement verifies the client's
-    // gliding state and falls back if it never engages.
-    private boolean startGlider(Store<EntityStore> store,
-                                Ref<EntityStore> ref,
-                                State state, long tickNow) {
-        if (!runToggleGliderChain(ref, store)) {
-            state.gliderFailed = true;
-            return false;
-        }
-        state.gliderOn = true;
-        state.gliderLogged = false;
-        state.gliderStartedAtMs = tickNow;
-        return true;
-    }
-
-    // Toggle gliding off, only if the client says she
-    // is actually gliding — toggling blind could turn
-    // it ON. Nothing to restore: no item was equipped.
-    private void stopGlider(Store<EntityStore> store,
-                            Ref<EntityStore> ref,
-                            State state, boolean clientGliding) {
-        if (!state.gliderOn) return;
-        state.gliderOn = false;
-        if (clientGliding) runToggleGliderChain(ref, store);
-    }
-
-    private void stopGliderFor(PlayerRef playerRef, State state) {
-        Universe universe = Universe.get();
-        if (universe == null) return;
-        World world = universe.getWorld(playerRef.getWorldUuid());
-        if (world == null) return;
-        bridge.safeExecute(world, () -> {
-            try {
-                Ref<EntityStore> ref = playerRef.getReference();
-                if (ref == null || !ref.isValid()) {
-                    state.gliderOn = false;
-                    return;
-                }
-                Store<EntityStore> store = ref.getStore();
-                MovementStatesComponent movement = store.getComponent(ref,
-                        MovementStatesComponent.getComponentType());
-                boolean gliding = movement != null
-                        && movement.getMovementStates() != null
-                        && movement.getMovementStates().gliding;
-                stopGlider(store, ref, state, gliding);
-            } catch (RuntimeException error) {
-                state.gliderOn = false;
-                log.accept("Haywire chicken: glider stop failed: " + error);
-            }
-        });
-    }
-
-    private boolean runToggleGliderChain(Ref<EntityStore> ref,
-                                         Store<EntityStore> store) {
-        try {
-            var root = com.hypixel.hytale.server.core.modules.interaction
-                    .interaction.config.RootInteraction.getAssetMap()
-                    .getAsset("Haywire_ToggleGlider");
-            var manager = store.getComponent(ref,
-                    com.hypixel.hytale.server.core.modules.interaction
-                            .InteractionModule.get()
-                            .getInteractionManagerComponent());
-            if (root == null || manager == null) return false;
-            var context = com.hypixel.hytale.server.core.entity
-                    .InteractionContext.forInteraction(manager, ref,
-                            com.hypixel.hytale.protocol.InteractionType.Secondary,
-                            store);
-            var chain = manager.initChain(
-                    com.hypixel.hytale.protocol.InteractionType.Secondary,
-                    context, root, false);
-            manager.queueExecuteChain(chain);
-            return true;
-        } catch (RuntimeException error) {
-            log.accept("Haywire chicken: toggle glider chain failed: "
-                    + error);
-            return false;
-        }
-    }
 
     // Flutter flap sound (Alayna 2026-12-29): vanilla
     // SFX_Chicken_Flee on the chicken entity, so nearby
@@ -1522,73 +1398,6 @@ public final class ChickenAbilities {
         }
     }
 
-    // Exact scrap-glider tuning, read
-    // once from the vanilla Glider_Scrap item asset in
-    // the asset map at runtime — never guessed ids or
-    // numbers (the asset JSON lives in her Assets.zip,
-    // not the workspace). Logged once so the exact
-    // values are on record. Null (retry next flutter)
-    // if the asset is not loaded yet.
-    private record ScrapGlider(double speed, double diveSpeed,
-                               double terminalVelocity,
-                               double diveTerminalVelocity) {
-    }
-
-    private ScrapGlider scrapGliderCache;
-    private boolean scrapGliderLogged;
-
-    private ScrapGlider scrapGlider() {
-        if (scrapGliderCache != null) return scrapGliderCache;
-        try {
-            var item = com.hypixel.hytale.server.core.asset
-                    .type.item.config.Item.getAssetMap()
-                    .getAsset("Glider_Scrap");
-            if (item == null || item.getGlider() == null) {
-                if (!scrapGliderLogged) {
-                    scrapGliderLogged = true;
-                    log.accept("Haywire chicken: Glider_Scrap "
-                            + "asset not found; flutter uses "
-                            + "config GlideSpeed only");
-                }
-                return null;
-            }
-            var glider = item.getGlider();
-            scrapGliderCache = new ScrapGlider(
-                    glider.getSpeed(), glider.getDiveSpeed(),
-                    glider.getTerminalVelocity(),
-                    glider.getDiveTerminalVelocity());
-            log.accept("Haywire chicken: scrap glider exact "
-                    + "values Speed=" + glider.getSpeed()
-                    + " DiveSpeed=" + glider.getDiveSpeed()
-                    + " TerminalVelocity="
-                    + glider.getTerminalVelocity()
-                    + " DiveTerminalVelocity="
-                    + glider.getDiveTerminalVelocity()
-                    + " FallSpeedMultiplier="
-                    + glider.getFallSpeedMultiplier()
-                    + " HorizontalSpeedMultiplier="
-                    + glider.getHorizontalSpeedMultiplier()
-                    + " DiveFallSpeedMultiplier="
-                    + glider.getDiveFallSpeedMultiplier()
-                    + " DiveHorizontalSpeedMultiplier="
-                    + glider.getDiveHorizontalSpeedMultiplier()
-                    + " EnergyClimbRate="
-                    + glider.getEnergyClimbRate()
-                    + " DiveSpeedToEnergyRatio="
-                    + glider.getDiveSpeedToEnergyRatio()
-                    + " interactions=" + item.getInteractions());
-            return scrapGliderCache;
-        } catch (RuntimeException error) {
-            if (!scrapGliderLogged) {
-                scrapGliderLogged = true;
-                log.accept("Haywire chicken: scrap glider "
-                        + "lookup failed: " + error);
-            }
-            return null;
-        }
-    }
-
-
     // Pure flutter correction (harness-tested), scrap-
     // glider feel: pitch -1 (looking straight down) dives
     // — fall cap and forward target both rise; pitch +1
@@ -1609,7 +1418,8 @@ public final class ChickenAbilities {
                                         double baseGlideSpeed) {
         return flutterDelta(vx, vy, vz, dirX, dirZ, pitch,
                 baseFallCap, baseGlideSpeed,
-                baseGlideSpeed + 6.0, baseFallCap + 4.6);
+                baseGlideSpeed + 6.0, baseFallCap + 4.6,
+                6.0, 15.0, 0.0);
     }
 
     // Dive targets are the scrap glider's own DiveSpeed /
@@ -1620,7 +1430,10 @@ public final class ChickenAbilities {
                                         double baseFallCap,
                                         double baseGlideSpeed,
                                         double diveGlideSpeed,
-                                        double diveFallCap) {
+                                        double diveFallCap,
+                                        double fallMultiplier,
+                                        double diveFallMultiplier,
+                                        double climbSpeed) {
         double p = Math.max(-1.0, Math.min(1.0, pitch));
         double fallCap = p < 0
                 ? baseFallCap + (-p)
@@ -1634,8 +1447,20 @@ public final class ChickenAbilities {
         // gravity between 100ms corrections: the 1.0
         // cap shipped 2026-12-29 could not hold the
         // fall cap and the glide never slowed her.
-        double dy = vy < -fallCap
-                ? Math.min(-fallCap - vy, 1.8) : 0.0;
+        // Fall multipliers (scrap 6 / 15) set correction
+        // strength per 50ms tick: 6 x 0.3 = the proven
+        // 1.8 cap; diving pulls to its cap harder.
+        double mult = p < 0
+                ? fallMultiplier + (-p)
+                        * Math.max(0.0, diveFallMultiplier - fallMultiplier)
+                : fallMultiplier;
+        double dyCap = Math.max(0.1, mult * 0.3);
+        // Climb (energy spent looking up): target vy is
+        // +climbSpeed instead of -fallCap; still capped,
+        // still upward-only delta, never a slam/fling.
+        double targetVy = climbSpeed > 0 ? climbSpeed : -fallCap;
+        double dy = vy < targetVy
+                ? Math.min(targetVy - vy, dyCap) : 0.0;
         double along = vx * dirX + vz * dirZ;
         double targetSpeed = Math.max(glideSpeed, along);
         double dx = dirX * targetSpeed - vx;
@@ -1811,10 +1636,6 @@ public final class ChickenAbilities {
     void clearAll() {
         for (String playerId : states.keySet()) {
             State state = states.get(playerId);
-            PlayerRef gliderRef = bridge.playerRefOf(playerId);
-            if (state != null && state.gliderOn && gliderRef != null) {
-                stopGliderFor(gliderRef, state);
-            }
             bridge.removeEffect(playerId, SPEED_BURST_EFFECT);
             PlayerRef ref = bridge.playerRefOf(playerId);
             if (ref != null) bridge.withHud(ref, HaywireHud::hideAbilities);
