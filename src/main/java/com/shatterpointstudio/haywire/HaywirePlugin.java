@@ -33,6 +33,7 @@ import com.shatterpointstudio.haywire.world.PlaceBlockDiagnosticSystem;
 import com.shatterpointstudio.haywire.world.HaywireGrabSystem;
 import com.hypixel.hytale.server.core.modules.interaction.interaction.config.Interaction;
 import com.shatterpointstudio.haywire.world.CarryRotationSystem;
+import com.shatterpointstudio.haywire.world.ChickenAbilities;
 import com.shatterpointstudio.haywire.world.HaywireClickInteraction;
 import com.shatterpointstudio.haywire.world.HaywireTaskInteraction;
 import com.shatterpointstudio.haywire.world.SetupPlacementSystem;
@@ -275,6 +276,11 @@ public class HaywirePlugin extends JavaPlugin {
         sheepConfigFile.save().join();
         goatConfigFile.save().join();
         farmerConfigFile.save().join();
+        // Recolour the chicken spin spawners from config
+        // before players join (baked #754c2b needs no
+        // work; retried in start() if assets not loaded).
+        ChickenAbilities.applySpinParticleColor(
+                chickenConfig.spinParticleColor, log);
 
         logInfo("Haywire config loaded from " + getDataDirectory()
                 + " — timer " + gameConfig.timerMinutes + " min, min " + gameConfig.minAnimals
@@ -634,6 +640,8 @@ public class HaywirePlugin extends JavaPlugin {
     // world.execute(), so the tick thread is safe either way.
     @Override
     protected void start() {
+        ChickenAbilities.applySpinParticleColor(
+                chickenConfig.spinParticleColor, log);
         matchRegistry.startLobby();
         tickFuture = null;
         tickExecutor = null;

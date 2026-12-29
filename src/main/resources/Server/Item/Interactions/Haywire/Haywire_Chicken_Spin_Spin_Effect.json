@@ -8,7 +8,7 @@
     "WaitForAnimationToFinish": false,
     "Particles": [
       {
-        "SystemId": "Battleaxe_Signature_Whirlwind",
+        "SystemId": "Haywire_Chicken_Spin",
         "Scale": 1,
         "TargetEntityPart": "Entity",
         "PositionOffset": {

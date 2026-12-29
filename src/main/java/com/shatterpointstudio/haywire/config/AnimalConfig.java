@@ -285,13 +285,15 @@ public class AnimalConfig {
     // purpose: Hytale omits empty strings when saving
     // config, so "" made this key invisible in the file.
     public String spinParticleSystemId = "Haywire_Chicken_Spin";
-    // Tint for the spin particles, "#rrggbb" (for example
-    // "#ff66cc" pink). "#ffffff" = no tint, exact vanilla
-    // colours (empty also means no tint). Sent as the
-    // spawn packet's Color; invalid values log once and
-    // mean no tint. Non-empty default so the key shows
-    // in the saved file (see above).
-    public String spinParticleColor = "#ffffff";
+    // Colour for the spin particles, "#rrggbb". Default
+    // "#754c2b" brown (Alayna 2026-12-28), baked as
+    // shades into the Haywire spawner assets because the
+    // spawn-packet tint did not apply live. Any other
+    // colour recolours those spawners at startup;
+    // invalid values log once and keep the baked brown.
+    // Restart to apply. Non-empty default so the key
+    // shows in the saved file (see above).
+    public String spinParticleColor = "#754c2b";
     // Short anti-double-tap gap only; the real gate is the
     // task-earned charge (SpinCooldownSeconds is retired).
     public double spinChargeCooldownSeconds = 1.0;
@@ -343,7 +345,7 @@ public class AnimalConfig {
     // become the visible defaults; a custom system id or
     // colour already saved is preserved untouched.
     public boolean applyChickenSpinMigration() {
-        if (chickenSpinVersion >= 3) return false;
+        if (chickenSpinVersion >= 4) return false;
         boolean changed = false;
         if (chickenSpinVersion < 2
                 && (spinDurationSeconds == 0.6
@@ -357,11 +359,21 @@ public class AnimalConfig {
             changed = true;
         }
         if (spinParticleColor == null
-                || spinParticleColor.isBlank()) {
-            spinParticleColor = "#ffffff";
+                || spinParticleColor.isBlank()
+                || spinParticleColor.trim()
+                        .equalsIgnoreCase("#ffffff")) {
+            // Version 4: white was the old no-tint
+            // default; the tint never applied live, so
+            // untouched files move to Alayna's baked
+            // brown. A colour she chose (e.g. 754c2b)
+            // is preserved, gaining its # if missing.
+            spinParticleColor = "#754c2b";
+            changed = true;
+        } else if (!spinParticleColor.trim().startsWith("#")) {
+            spinParticleColor = "#" + spinParticleColor.trim();
             changed = true;
         }
-        chickenSpinVersion = 3;
+        chickenSpinVersion = 4;
         return changed;
     }
 

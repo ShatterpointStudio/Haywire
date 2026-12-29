@@ -123,8 +123,6 @@ public final class ChickenAbilities {
     private boolean spinAnimationLogged;
     private java.util.List<String> spinParticleIds;
     private boolean spinParticlesLogged;
-    private com.hypixel.hytale.protocol.Color spinParticleTint;
-    private boolean spinParticleTintResolved;
 
     ChickenAbilities(HaywireGame game, WorldBridge bridge, Consumer<String> log) {
         this.game = game;
@@ -608,29 +606,126 @@ public final class ChickenAbilities {
         return ids;
     }
 
-    // SpinParticleColor "#rrggbb" -> spawn packet tint.
-    // Empty, "#ffffff" or invalid = null (exact vanilla
-    // colours; white is the visible saved default).
-    private com.hypixel.hytale.protocol.Color spinParticleTint() {
-        if (spinParticleTintResolved) return spinParticleTint;
-        spinParticleTintResolved = true;
-        String hex = config().spinParticleColor;
-        if (hex == null || hex.isBlank()
-                || hex.trim().equalsIgnoreCase("#ffffff")) {
-            return null;
-        }
-        String digits = hex.trim().replaceFirst("^#", "");
+    // Spin particle colour (Alayna 2026-12-28): the
+    // spawn packet's Color tint did NOT apply live
+    // (set #754c2b, still vanilla blue/yellow), and the
+    // copied interaction chain was also still spawning
+    // the vanilla Battleaxe_Signature_Whirlwind system.
+    // So the colour is baked directly into Haywire's
+    // spawner assets as shades of #754c2b, the chain now
+    // points at Haywire_Chicken_Spin, and no tint is
+    // sent. SpinParticleColor still works for other
+    // colours: at startup (before players join, so the
+    // redefined spawners are what clients receive) each
+    // frame colour in the three Haywire spawners is
+    // rescaled from the baked brown to shades of the
+    // configured colour, preserving the light/dark
+    // gradient. ParticleAnimationFrame.color is
+    // protected with no setter in 0.8.3 (javap), hence
+    // reflection; any failure logs and leaves the baked
+    // brown, never a crash. Returns true when done (or
+    // nothing to do), false to retry later in start().
+    private static boolean spinRecolourDone;
+
+    public static boolean applySpinParticleColor(
+            String hex, Consumer<String> log) {
+        if (spinRecolourDone) return true;
+        String digits = hex == null ? ""
+                : hex.trim().replaceFirst("^#", "");
+        int rgb;
         try {
-            int rgb = Integer.parseInt(digits, 16);
-            if (digits.length() != 6) throw new NumberFormatException();
-            spinParticleTint = new com.hypixel.hytale.protocol.Color(
-                    (byte) (rgb >> 16), (byte) (rgb >> 8), (byte) rgb);
-            log.accept("Haywire chicken: spin particle tint " + hex);
+            if (digits.length() != 6) {
+                throw new NumberFormatException();
+            }
+            rgb = Integer.parseInt(digits, 16);
         } catch (NumberFormatException error) {
-            log.accept("Haywire chicken: SpinParticleColor '" + hex
-                    + "' is not #rrggbb; no tint");
+            log.accept("Haywire chicken: SpinParticleColor '"
+                    + hex + "' is not #rrggbb; keeping baked "
+                    + "#754c2b spin particles");
+            spinRecolourDone = true;
+            return true;
         }
-        return spinParticleTint;
+        if (rgb == 0x754c2b) {
+            spinRecolourDone = true;
+            log.accept("Haywire chicken: spin particles "
+                    + "baked #754c2b (SpinParticleColor)");
+            return true;
+        }
+        String[] spawnerIds = {"Haywire_Chicken_Spin_Spin",
+                "Haywire_Chicken_Spin_Spin_Soft",
+                "Haywire_Chicken_Spin_Sparks"};
+        try {
+            var map = com.hypixel.hytale.server.core.asset
+                    .type.particle.config.ParticleSpawner
+                    .getAssetMap();
+            for (String id : spawnerIds) {
+                if (map.getAsset(id) == null) return false;
+            }
+            double baseLum = luminance(0x75, 0x4c, 0x2b);
+            int frames = 0;
+            for (String id : spawnerIds) {
+                var spawner = map.getAsset(id);
+                var particle = spawner.getParticle();
+                java.util.List<com.hypixel.hytale.server.core
+                        .asset.type.particle.config
+                        .ParticleAnimationFrame> all =
+                        new java.util.ArrayList<>();
+                if (particle.getInitialAnimationFrame() != null) {
+                    all.add(particle.getInitialAnimationFrame());
+                }
+                if (particle.getCollisionAnimationFrame() != null) {
+                    all.add(particle.getCollisionAnimationFrame());
+                }
+                if (particle.getAnimation() != null) {
+                    all.addAll(particle.getAnimation().values());
+                }
+                var colorField = com.hypixel.hytale.server.core
+                        .asset.type.particle.config
+                        .ParticleAnimationFrame.class
+                        .getDeclaredField("color");
+                colorField.setAccessible(true);
+                for (var frame : all) {
+                    var old = frame.getColor();
+                    if (old == null) continue;
+                    double scale = luminance(
+                            old.red & 0xff, old.green & 0xff,
+                            old.blue & 0xff) / baseLum;
+                    colorField.set(frame,
+                            new com.hypixel.hytale.protocol.Color(
+                            (byte) shade(rgb >> 16, scale),
+                            (byte) shade(rgb >> 8, scale),
+                            (byte) shade(rgb, scale)));
+                    frames++;
+                }
+                // Drop the cached network packet so the
+                // recoloured definition is what is sent.
+                var cacheField = spawner.getClass()
+                        .getDeclaredField("cachedPacket");
+                cacheField.setAccessible(true);
+                cacheField.set(spawner, null);
+            }
+            spinRecolourDone = true;
+            log.accept("Haywire chicken: spin particles "
+                    + "recoloured to #" + digits + " ("
+                    + frames + " spawner frames)");
+            return true;
+        } catch (ReflectiveOperationException
+                | RuntimeException error) {
+            spinRecolourDone = true;
+            log.accept("Haywire chicken: spin particle "
+                    + "recolour to #" + digits + " failed ("
+                    + error + "); keeping baked #754c2b");
+            return true;
+        }
+    }
+
+    private static double luminance(int r, int g, int b) {
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    private static int shade(int channel, double scale) {
+        return Math.max(0, Math.min(255,
+                (int) Math.round((channel & 0xff) * scale)));
     }
 
     private void spawnSpinParticles(World world,
@@ -669,7 +764,7 @@ public final class ChickenAbilities {
                 // the floor (Alayna live, repeatedly).
                 ParticleUtil.spawnParticleEffect(id,
                         at.x(), at.y(), at.z(),
-                        0f, 0f, 0f, 1f, spinParticleTint(), null,
+                        0f, 0f, 0f, 1f, null, null,
                         recipients, store, 0.15f);
             } catch (RuntimeException error) {
                 log.accept("Haywire chicken: spin particle " + id

@@ -3,8 +3,28 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — spin particle keys in chicken.json (2026-12-28)
+## Latest retest — spin particles brown #754c2b (2026-12-28)
 
+SpinParticleColor #754c2b still showed blue/yellow:
+the spawn-packet tint does not apply, and the copied
+interaction chain was still spawning the vanilla
+Battleaxe_Signature_Whirlwind system. Both fixed: the
+Haywire spawner assets now hold shades of #754c2b
+directly, the chain points at Haywire_Chicken_Spin,
+no tint is sent, and any other SpinParticleColor
+recolours the spawners at startup. Pull, mvn package,
+replace jar, restart, boot FIRST (particle assets
+validate), join lobby, chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Complete a task, press Q — spin particles brown,
+nothing blue/yellow, nothing lingering. Console
+should log spin particles baked #754c2b.
+
+## Previous retest
 SpinParticleSystemId and SpinParticleColor were missing
 from the saved chicken.json: their empty-string defaults
 are omitted when Hytale saves config. They now default

@@ -1,5 +1,5 @@
 {
-  "$Comment": "Exact copy of vanilla Battleaxe_Signature_Whirlwind (Alayna Particles.zip, 2026-12-28), renamed so Haywire can recolour it: edit Color values in the Haywire_Chicken_Spin_* spawners, or set SpinParticleColor in chicken config for a tint.",
+  "$Comment": "Exact copy of vanilla Battleaxe_Signature_Whirlwind (Alayna Particles.zip, 2026-12-28), renamed and recoloured to shades of #754c2b (Alayna 2026-12-28; the spawn-packet tint did not apply live, so the colour is baked into these spawners). SpinParticleColor in chicken config recolours them at startup.",
   "RenderMode": "Erosion",
   "EmitOffset": {
     "X": {
@@ -69,10 +69,10 @@
       },
       "30": {
         "Opacity": 1,
-        "Color": "#ffffff"
+        "Color": "#754c2b"
       },
       "70": {
-        "Color": "#ffffff"
+        "Color": "#754c2b"
       },
       "100": {
         "Opacity": 0,
@@ -88,7 +88,7 @@
             "Max": -360
           }
         },
-        "Color": "#74b9ff"
+        "Color": "#654125"
       }
     },
     "InitialAnimationFrame": {
