@@ -3565,6 +3565,15 @@ public final class WorldBridge implements MatchListener {
         if (event == null || event.getPlayerRefComponent() == null) return;
         chickenAbilities.ability3(event.getPlayerRefComponent().getUuid().toString());
     }
+    // Space (Haywire_Jump): chicken double jump + flutter hold.
+    public void onHaywireJumpStarted(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) return;
+        chickenAbilities.jumpPressed(event.getPlayerRefComponent().getUuid().toString());
+    }
+    public void onHaywireJumpReleased(PlayerInputActionEvent event) {
+        if (event == null || event.getPlayerRefComponent() == null) return;
+        chickenAbilities.jumpReleased(event.getPlayerRefComponent().getUuid().toString());
+    }
 
     // Left mouse click (Haywire_Grab interaction): grab the
     // chicken the farmer is LOOKING at. See

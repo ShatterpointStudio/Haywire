@@ -3,7 +3,36 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — per-element spin colours (2026-12-28)
+## Latest retest — chicken double jump feel (2026-12-28)
+
+Double jump was inconsistent because the press was
+polled from the jumping movement state and an early
+second press was eaten by the old 300ms gate. Now the
+press comes from a Space input action (Haywire_Jump,
+same proven path as Q/E/R), following the reference
+double-jump mod's mechanism: ground press starts a
+0.15s takeoff delay, air press after it jumps at once,
+landing resets. A press inside the delay is buffered
+and fires when the delay ends. Flutter no longer
+fights the double jump's rise. New chicken.json keys:
+DoubleJumpTakeoffDelaySeconds 0.15,
+DoubleJumpBufferSeconds 0.25 (restart to apply).
+Pull, mvn package, replace jar, restart, boot FIRST
+(new input action asset), join lobby, chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Jump, then press Space again: early (right after
+takeoff), at the top, and while falling — every
+second press should double-jump exactly once, same
+height each time. Walk off a ledge and press Space —
+should double-jump. Hold Space after the double jump
+while falling — flutter/glide. Land and repeat —
+works again. Console logs each double jump.
+
+## Previous retest — per-element spin colours (2026-12-28)
 
 Each spin particle element now has its own colour
 selector in chicken.json: SpinParticleRingColor

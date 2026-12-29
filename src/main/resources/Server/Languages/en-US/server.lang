@@ -120,3 +120,5 @@ haywire.ability2.name = Haywire Ability 2
 haywire.ability2.description = Animal ability 2 (chicken: egg bomb blind, aim at the farmer). Default E.
 haywire.ability3.name = Haywire Ability 3
 haywire.ability3.description = Animal ability 3 (chicken: flutter/glide toggle while falling). Default R.
+haywire.jump.name = Haywire Jump
+haywire.jump.description = Chicken double jump: press again mid-air. Hold while falling to flutter/glide. Default Space, same as jump.

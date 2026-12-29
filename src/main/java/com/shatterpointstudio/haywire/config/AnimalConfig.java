@@ -109,6 +109,12 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("DoubleJumpVelocity", Codec.DOUBLE),
                         (config, value) -> config.doubleJumpVelocity = value,
                         config -> config.doubleJumpVelocity).add()
+                .append(new KeyedCodec<>("DoubleJumpTakeoffDelaySeconds", Codec.DOUBLE),
+                        (config, value) -> config.doubleJumpTakeoffDelaySeconds = value,
+                        config -> config.doubleJumpTakeoffDelaySeconds).add()
+                .append(new KeyedCodec<>("DoubleJumpBufferSeconds", Codec.DOUBLE),
+                        (config, value) -> config.doubleJumpBufferSeconds = value,
+                        config -> config.doubleJumpBufferSeconds).add()
                 .append(new KeyedCodec<>("SpinCooldownSeconds", Codec.DOUBLE),
                         (config, value) -> config.spinCooldownSeconds = value,
                         config -> config.spinCooldownSeconds).add()
@@ -275,6 +281,14 @@ public class AnimalConfig {
     public double flutterFallSpeed = 1.4;
     public double glideSpeed = 6.0;
     public double doubleJumpVelocity = 8.5;
+    // Double-jump feel (2026-12-28): a second Space press
+    // this soon after leaving the ground is ignored as the
+    // takeoff itself (the reference double-jump mod uses
+    // 0.15s); a press inside that window is buffered and
+    // fires the moment the delay ends instead of being
+    // eaten, as long as it is no older than the buffer.
+    public double doubleJumpTakeoffDelaySeconds = 0.15;
+    public double doubleJumpBufferSeconds = 0.25;
     public double spinCooldownSeconds = 10.0;
     public double spinRadius = 2.5;
     public double spinKnockback = 9.0;
@@ -465,6 +479,8 @@ public class AnimalConfig {
         flutterFallSpeed = clamp(flutterFallSpeed, 0.1, 10.0);
         glideSpeed = clamp(glideSpeed, 0.0, 20.0);
         doubleJumpVelocity = clamp(doubleJumpVelocity, 1.0, 20.0);
+        doubleJumpTakeoffDelaySeconds = clamp(doubleJumpTakeoffDelaySeconds, 0.0, 1.0);
+        doubleJumpBufferSeconds = clamp(doubleJumpBufferSeconds, 0.0, 1.0);
         spinCooldownSeconds = clamp(spinCooldownSeconds, 0.0, 120.0);
         spinRadius = clamp(spinRadius, 0.5, 10.0);
         spinKnockback = clamp(spinKnockback, 0.0, 30.0);

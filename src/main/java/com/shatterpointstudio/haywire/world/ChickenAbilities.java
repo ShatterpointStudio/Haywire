@@ -47,10 +47,19 @@ import java.util.function.Consumer;
 // - Double jump / flutter: Velocity.addInstruction sends a
 //   ChangeVelocity instruction to the client
 //   (PlayerVelocityInstructionSystem). Set replaces velocity.
-//   Airborne/jumping read from MovementStatesComponent
-//   (onGround/jumping/falling fields). Whether the client
-//   reports a second mid-air jump press as jumping=true is
-//   UNVERIFIED live — first test decides; log lines mark it.
+//   The press itself comes from the Haywire_Jump input
+//   action (Space Started event, same proven path as
+//   Q/E/R) — NOT from polling MovementStates.jumping,
+//   which ate presses: the old 300ms gate consumed the
+//   jumping edge, so an early second press was lost, and
+//   poll timing made the rest inconsistent (Alayna
+//   2026-12-28). Mechanism follows the reference
+//   Double-Jump mod (mechanism only, no code/assets): a
+//   ground press only starts a short takeoff delay
+//   (theirs 0.15s), an air press after it jumps, landing
+//   resets. Ours also buffers a press inside the delay
+//   so it fires the moment the delay ends. The poll now
+//   only tracks grounded/airborne and runs flutter.
 // - Spin (Q): Alayna tested holding a battle axe as a
 //   chicken live (2026-12-26) — its whirlwind spin clip
 //   transfers to chicken bones and looks right. The clip
@@ -95,6 +104,10 @@ public final class ChickenAbilities {
         boolean doubleJumpUsed;
         boolean wasJumping;
         long airborneSinceMs;
+        boolean jumpHeld;
+        long bufferedJumpAtMs;
+        long doubleJumpAtMs;
+        long lastGroundPressAtMs;
         long lastHudMs;
         // Simplified ability animation (2026-12-28):
         // simulating vanilla's client tween server-side
@@ -933,6 +946,68 @@ public final class ChickenAbilities {
         }
     }
 
+    // Space pressed (Haywire_Jump Started). A ground press
+    // is the vanilla jump — it only starts the takeoff
+    // delay. An air press double-jumps at once, or is
+    // buffered if it lands inside the takeoff delay.
+    void jumpPressed(String playerId) {
+        if (!isFreeChicken(game, playerId)) return;
+        State state = state(playerId);
+        state.jumpHeld = true;
+        long now = System.currentTimeMillis();
+        if (state.doubleJumpUsed) return;
+        if (!state.airborne) {
+            // Very fast second press, before the poll has
+            // seen the chicken leave the ground: buffer it
+            // instead of eating it. A first ground press
+            // just marks takeoff.
+            long bufferMs = (long) (config().doubleJumpBufferSeconds * 1000);
+            if (state.lastGroundPressAtMs > 0
+                    && now - state.lastGroundPressAtMs <= bufferMs) {
+                state.bufferedJumpAtMs = now;
+            } else {
+                state.lastGroundPressAtMs = now;
+            }
+            return;
+        }
+        long delayMs = (long) (config().doubleJumpTakeoffDelaySeconds * 1000);
+        if (now - state.airborneSinceMs >= delayMs) {
+            fireDoubleJump(playerId, state, now);
+        } else {
+            state.bufferedJumpAtMs = now;
+        }
+    }
+
+    void jumpReleased(String playerId) {
+        State state = states.get(playerId);
+        if (state != null) state.jumpHeld = false;
+    }
+
+    // Mark used before queueing so a second press (or the
+    // poll fallback edge) can never fire it twice.
+    private void fireDoubleJump(String playerId, State state, long now) {
+        state.doubleJumpUsed = true;
+        state.bufferedJumpAtMs = 0;
+        state.doubleJumpAtMs = now;
+        PlayerRef playerRef = bridge.playerRefOf(playerId);
+        if (playerRef == null) return;
+        Universe universe = Universe.get();
+        World world = universe == null ? null
+                : universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) return;
+        bridge.safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) return;
+                setVelocity(ref.getStore(), ref, null,
+                        config().doubleJumpVelocity, null);
+                log.accept("Haywire chicken: double jump for " + playerId);
+            } catch (RuntimeException error) {
+                log.accept("Haywire chicken: double jump failed: " + error);
+            }
+        });
+    }
+
     private void pollMovement(PlayerRef playerRef, String playerId, State state, long now) {
         Universe universe = Universe.get();
         if (universe == null) return;
@@ -949,9 +1024,17 @@ public final class ChickenAbilities {
                 if (movement == null || movement.getMovementStates() == null) return;
                 var statesNow = movement.getMovementStates();
                 long tickNow = System.currentTimeMillis();
-                if (statesNow.onGround) {
+                if (statesNow.onGround || statesNow.inFluid
+                        || statesNow.climbing) {
                     state.airborne = false;
                     state.doubleJumpUsed = false;
+                    // Keep a fresh buffered press: the poll
+                    // may still see ground for a tick after
+                    // takeoff. Stale buffers expire here.
+                    if (tickNow - state.bufferedJumpAtMs
+                            > (long) (config().doubleJumpBufferSeconds * 1000)) {
+                        state.bufferedJumpAtMs = 0;
+                    }
                     state.wasJumping = statesNow.jumping;
                     return;
                 }
@@ -959,16 +1042,28 @@ public final class ChickenAbilities {
                     state.airborne = true;
                     state.airborneSinceMs = tickNow;
                 }
-                // Double jump: a fresh jumping edge mid-air,
-                // at least 300 ms after leaving the ground (so
-                // the first jump itself never counts).
+                // Buffered early press: fire the moment the
+                // takeoff delay ends, unless it went stale.
+                long delayMs = (long) (config()
+                        .doubleJumpTakeoffDelaySeconds * 1000);
+                if (state.bufferedJumpAtMs > 0 && !state.doubleJumpUsed
+                        && tickNow - state.airborneSinceMs >= delayMs) {
+                    if (tickNow - state.bufferedJumpAtMs
+                            <= (long) (config().doubleJumpBufferSeconds * 1000)) {
+                        fireDoubleJump(playerId, state, tickNow);
+                    } else {
+                        state.bufferedJumpAtMs = 0;
+                    }
+                }
+                // Fallback only, if the Space input action
+                // ever stops firing: a fresh jumping edge
+                // mid-air past the takeoff delay. Deduped
+                // by doubleJumpUsed, set at press time.
                 boolean jumpEdge = statesNow.jumping && !state.wasJumping;
                 state.wasJumping = statesNow.jumping;
-                if (jumpEdge && !state.doubleJumpUsed
-                        && tickNow - state.airborneSinceMs > 300) {
-                    state.doubleJumpUsed = true;
-                    setVelocity(store, ref, null, config().doubleJumpVelocity, null);
-                    log.accept("Haywire chicken: double jump for " + playerId);
+                if (jumpEdge && !state.doubleJumpUsed && !state.jumpHeld
+                        && tickNow - state.airborneSinceMs >= delayMs) {
+                    fireDoubleJump(playerId, state, tickNow);
                     return;
                 }
                 // Spin: one full body turn over the duration,
@@ -986,8 +1081,16 @@ public final class ChickenAbilities {
                 }
                 // Flutter/glide PASSIVE (Alayna): hold space
                 // while falling — cap the fall, push along look.
-                if (statesNow.jumping && statesNow.falling
-                        && tickNow - state.airborneSinceMs > 300) {
+                // Flutter needs Space still held (input
+                // action, falling back to the movement
+                // state) and must not fight the double
+                // jump's rise: skip the first 250ms after
+                // it while the same press is still held.
+                boolean holdingJump = state.jumpHeld || statesNow.jumping;
+                boolean justDoubleJumped = state.doubleJumpUsed
+                        && tickNow - state.doubleJumpAtMs < 250;
+                if (holdingJump && statesNow.falling && !justDoubleJumped
+                        && tickNow - state.airborneSinceMs >= delayMs) {
                     HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
                     double glideX = 0;
                     double glideZ = 0;

@@ -531,6 +531,19 @@ public class HaywirePlugin extends JavaPlugin {
         registerInputAction(PlayerInputActionEvent.Started.class,
                 "Haywire_Ability3", matchRegistry::onAbility3);
 
+        // Chicken double jump / flutter: Haywire_Jump on
+        // Space, the same key as vanilla jump. Started is
+        // the press (ground press = takeoff, air press =
+        // double jump), Completed/Canceled mark release
+        // for hold-to-flutter. Event-driven like Q/E/R —
+        // polling the jumping movement state ate presses.
+        registerInputAction(PlayerInputActionEvent.Started.class,
+                "Haywire_Jump", matchRegistry::onHaywireJumpStarted);
+        registerInputAction(PlayerInputActionEvent.Completed.class,
+                "Haywire_Jump", matchRegistry::onHaywireJumpReleased);
+        registerInputAction(PlayerInputActionEvent.Canceled.class,
+                "Haywire_Jump", matchRegistry::onHaywireJumpReleased);
+
         // The rescue hold: the Haywire_Hold server input action
         // (F, same key as the press). Started marks "holding",
         // Completed marks "let go", and Canceled marks "let go"

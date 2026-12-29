@@ -826,6 +826,14 @@ public final class MatchRegistry {
         if (event == null || event.getPlayerRefComponent() == null) return;
         bridgeFor(event.getPlayerRefComponent().getUuid().toString()).onAbility2(event);
     }
+    public void onHaywireJumpStarted(PlayerInputActionEvent.Started event) {
+        if (event == null || event.getPlayerRefComponent() == null) return;
+        bridgeFor(event.getPlayerRefComponent().getUuid().toString()).onHaywireJumpStarted(event);
+    }
+    public void onHaywireJumpReleased(PlayerInputActionEvent event) {
+        if (event == null || event.getPlayerRefComponent() == null) return;
+        bridgeFor(event.getPlayerRefComponent().getUuid().toString()).onHaywireJumpReleased(event);
+    }
     public void onAbility3(PlayerInputActionEvent.Started event) {
         if (event == null || event.getPlayerRefComponent() == null) return;
         bridgeFor(event.getPlayerRefComponent().getUuid().toString()).onAbility3(event);
