@@ -443,21 +443,29 @@ public final class ChickenAbilities {
                     .InteractionContext.forInteraction(manager, ref,
                             com.hypixel.hytale.protocol.InteractionType.Ability1,
                             store);
-            var axe = com.hypixel.hytale.server.core.asset.type.item
-                    .config.Item.getAssetMap().getAsset("Weapon_Battleaxe_Iron");
-            if (axe != null) {
-                context.setHeldItem(new com.hypixel.hytale.server.core
-                        .inventory.ItemStack("Weapon_Battleaxe_Iron"));
-                if (axe.getInteractionVars() != null) {
-                    java.util.Map<String, String> vars =
-                            new java.util.HashMap<>(axe.getInteractionVars());
-                    context.setInteractionVarsGetter(ignored -> vars);
-                }
-            }
+            // No axe interaction vars: Replace steps must
+            // use the Haywire copy defaults, not axe vars
+            // pointing back at vanilla interactions. The
+            // copied effects pin ItemPlayerAnimationsId
+            // Battleaxe, because the client otherwise
+            // resolves ItemAnimationId against the item
+            // actually in hand (not this in-memory stack)
+            // and the chicken holds no axe — no animation
+            // rendered live. Particles likewise dropped
+            // their Hip/Handle node targets, which the
+            // chicken morph does not have.
+            context.setHeldItem(new com.hypixel.hytale.server.core
+                    .inventory.ItemStack("Weapon_Battleaxe_Iron"));
             var chain = manager.initChain(
                     com.hypixel.hytale.protocol.InteractionType.Ability1,
                     context, root, false);
             manager.queueExecuteChain(chain);
+            log.accept("Haywire chicken: spin chain queued root="
+                    + root.getId()
+                    + " originalItem=" + (context.getOriginalItemType() == null
+                            ? "none" : context.getOriginalItemType().getId())
+                    + " heldItem=" + context.getHeldItem()
+                    + " vars=" + context.getInteractionVars());
             return true;
         } catch (RuntimeException error) {
             log.accept("Haywire chicken: vanilla whirlwind failed: " + error);

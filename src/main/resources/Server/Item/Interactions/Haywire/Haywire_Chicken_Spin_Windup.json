@@ -1,7 +1,8 @@
 {
   "Type": "Simple",
   "Effects": {
-    "ItemAnimationId": "WhirlwindCharging"
+    "ItemAnimationId": "WhirlwindCharging",
+    "ItemPlayerAnimationsId": "Battleaxe"
   },
   "RunTime": 0.145,
   "HorizontalSpeedMultiplier": 0.8

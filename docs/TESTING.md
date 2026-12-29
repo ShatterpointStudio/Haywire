@@ -3,7 +3,23 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Q spin exact Weapons.zip chain (2026-12-28)
+## Latest retest — Q spin animation/particles context fix (2026-12-28)
+
+Exact chain rendered nothing: client resolves
+ItemAnimationId against the item actually in hand
+(chicken holds no axe), and particles targeted
+Hip/Handle nodes the chicken morph lacks. Copied
+effects now pin ItemPlayerAnimationsId Battleaxe,
+particles have no node target, trail removed, and
+axe interaction vars no longer override the Haywire
+Replace defaults. Console logs spin chain queued
+with original/held item and vars each Q. Pull,
+mvn package, replace jar, restart, boot FIRST,
+join lobby, chicken run: complete a task, press
+Q — looping spin + particles, nothing lingering.
+If still nothing, send the spin chain queued line.
+
+## Previous retest — Q spin exact Weapons.zip chain (2026-12-28)
 
 Exact copy of vanilla battleaxe whirlwind chain
 from Weapons.zip into Haywire_Chicken_Spin*

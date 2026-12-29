@@ -2,7 +2,8 @@
   "Type": "Selector",
   "RunTime": 0.145,
   "Effects": {
-    "ItemAnimationId": "WhirlwindCharged"
+    "ItemAnimationId": "WhirlwindCharged",
+    "ItemPlayerAnimationsId": "Battleaxe"
   },
   "Selector": {
     "Id": "Horizontal",
