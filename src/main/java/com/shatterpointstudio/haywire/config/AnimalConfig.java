@@ -281,13 +281,13 @@ public class AnimalConfig {
     public double eggCooldownSeconds = 15.0;
     public double eggRange = 18.0;
     public double eggBlindSeconds = 3.0;
-    public double flutterFallSpeed = 1.4;
+    public double flutterFallSpeed = 1.1;
     public double glideSpeed = 6.0;
     // Flutter activation (Alayna 2026-12-29): Space must be
     // held this long while falling before flutter engages,
     // so a tap / the double-jump press itself never snaps
     // straight into a glide. Slightly longer than instant.
-    public double flutterHoldDelaySeconds = 0.2;
+    public double flutterHoldDelaySeconds = 0.1;
     public double doubleJumpVelocity = 14.0; // fallback only; chain asset Force 14
     // Double-jump feel (2026-12-28): a second Space press
     // this soon after leaving the ground is ignored as the
@@ -368,7 +368,7 @@ public class AnimalConfig {
     // A saved custom value is left alone. Returns true if it
     // changed the cooldown (for the log line).
     public boolean applyChickenCooldownMigration() {
-        if (chickenCooldownVersion >= 2) {
+        if (chickenCooldownVersion >= 3) {
             return false;
         }
         boolean changed = false;
@@ -379,11 +379,19 @@ public class AnimalConfig {
         }
         // Version 2 (2026-12-29): flutter hold delay
         // 0.3 -> 0.2 (Alayna); a custom saved value wins.
-        if (flutterHoldDelaySeconds == 0.3) {
-            flutterHoldDelaySeconds = 0.2;
+        // Version 3 (2026-12-29): delay 0.2 -> 0.1 and
+        // flutter fall a little slower, 1.4 -> 1.1
+        // (Alayna); custom saved values win.
+        if (flutterHoldDelaySeconds == 0.3
+                || flutterHoldDelaySeconds == 0.2) {
+            flutterHoldDelaySeconds = 0.1;
             changed = true;
         }
-        chickenCooldownVersion = 2;
+        if (flutterFallSpeed == 1.4) {
+            flutterFallSpeed = 1.1;
+            changed = true;
+        }
+        chickenCooldownVersion = 3;
         return changed;
     }
 

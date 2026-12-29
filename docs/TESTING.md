@@ -3,7 +3,26 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — glide fix (2026-12-29)
+## Latest retest — flutter delay 0.1, slower fall (2026-12-29)
+
+Alayna: flutter engages after a 0.1s hold (was 0.2s)
+and the fall is a little slower (`FlutterFallSpeed`
+1.4 -> 1.1). Untouched saved values migrate once;
+custom values in chicken.json win. Pull, mvn package,
+replace jar, restart, boot FIRST, join lobby FIRST,
+chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Jump/ledge, hold Space: flutter engages almost at
+once and the descent is a touch slower; look down =
+dive, look up = slower still, release = normal fall.
+Check chicken.json shows `FlutterHoldDelaySeconds`
+0.1 and `FlutterFallSpeed` 1.1.
+
+## Previous retest — glide fix (2026-12-29)
 
 The scrap-glider flutter did not engage at all. Three
 causes, all ours: the hold clock required the falling

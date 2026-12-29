@@ -98,12 +98,12 @@ egg_blind_seconds: 3.0
 # trade speed for slower descent. These are the level-
 # look base values. Live keys: FlutterFallSpeed /
 # GlideSpeed in chicken.json.
-flutter_fall_speed: 1.4
+flutter_fall_speed: 1.1
 glide_speed: 6.0
 # Hold Space this long while falling before flutter
 # engages. Live key: FlutterHoldDelaySeconds.
-# Default: 0.2
-flutter_hold_delay_seconds: 0.2
+# Default: 0.1
+flutter_hold_delay_seconds: 0.1
 double_jump_velocity: 14.0 # fallback; main push is Haywire_DoubleJump asset Force 14
 # Second Space press sooner than this after leaving the
 # ground is buffered and fires when the delay ends,
