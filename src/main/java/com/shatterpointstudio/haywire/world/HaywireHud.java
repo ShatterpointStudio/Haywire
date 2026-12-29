@@ -233,13 +233,14 @@ public final class HaywireHud extends CustomUIHud {
     // or no charge. Plain String Text only (crash fix).
     // qGauge: 0..1 charge sweep. *Error: red flash on.
     void showAbilities(String qState, boolean qReady, boolean qError,
-                       float qGauge,
+                       float qGauge, float qMeterAlpha,
                        String eState, boolean eReady, float eCooldown,
                        boolean eError,
                        String rState, boolean rReady, float rCooldown,
                        boolean rError) {
         String shown = qState + "|" + qReady + "|" + qError
-                + "|" + Math.round(qGauge * 200)
+                + "|" + Math.round(qGauge * 1000)
+                + "|" + Math.round(qMeterAlpha * 8)
                 + "|" + eState + "|" + eReady
                 + "|" + Math.round(eCooldown * 200) + "|" + eError
                 + "|" + rState + "|" + rReady
@@ -259,8 +260,9 @@ public final class HaywireHud extends CustomUIHud {
         // swap, one gauge sweep, single error overlay.
         // The layered pulse/crossfade/alpha simulation
         // read slow and choppy at server tick rate.
-        setField(commands, "#HaywireAbilityQReady.Visible", qReady);
-        setField(commands, "#HaywireAbilityQNotReady.Visible", !qReady);
+        // Not-ready disc stays underneath; ready disc
+        // fades over it (bucket below with the meter).
+        setField(commands, "#HaywireAbilityQNotReady.Visible", true);
         setField(commands, "#HaywireAbilityQIcon.Visible", qReady);
         setField(commands, "#HaywireAbilityQIconDim.Visible", !qReady);
         setField(commands, "#HaywireAbilityQChip.Visible", qReady);
@@ -273,7 +275,16 @@ public final class HaywireHud extends CustomUIHud {
             setField(commands, "#HaywireAbilityQChargeBar.Value", qGauge);
             setField(commands, "#HaywireAbilityQChargeShadow.Value", qGauge);
         }
-        setField(commands, "#HaywireAbilityQChargeMeter.Visible", qReady);
+        // Gold meter: exactly one of 8 alpha layers,
+        // bucketed from the fade, so it eases in/out
+        // with the gauge instead of popping.
+        int meterBucket = Math.round(qMeterAlpha * 8);
+        for (int i = 1; i <= 8; i++) {
+            setField(commands, "#HaywireAbilityQChargeMeter" + i
+                    + ".Visible", i == meterBucket);
+            setField(commands, "#HaywireAbilityQReady" + i
+                    + ".Visible", i == meterBucket);
+        }
         setField(commands, "#HaywireAbilityEState.Text", eState);
         setField(commands, "#HaywireAbilityEStateShadow.Text", eState);
         setField(commands, "#HaywireAbilityEReady.Visible", eReady);

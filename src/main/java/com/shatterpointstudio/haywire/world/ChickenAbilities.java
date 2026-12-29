@@ -535,12 +535,14 @@ public final class ChickenAbilities {
         return (float) Math.max(0.0, Math.min(1.0, fraction));
     }
 
-    // Simplified Q gauge: one 400ms linear sweep on
-    // charge/deplete, exact end value, then stop. No
-    // pulse, crossfade or layered alpha (removed
-    // 2026-12-28 — server-side tween simulation felt
-    // slow/choppy vs vanilla's refresh-rate client
-    // animation, with a stutter at the end).
+    // Simplified Q gauge: one 400ms ease-out sweep on
+    // charge/deplete, exact end value, then stop. The
+    // gold ChargeMeter fades in over the last stretch
+    // of the sweep (and out on deplete) instead of
+    // popping in at full alpha over the moving gauge
+    // (2026-12-28 — pop + overlay stutter). No pulse
+    // or crossfade: server-side tween simulation felt
+    // slow/choppy vs vanilla's client animation.
     private static final long Q_GAUGE_MS = 400;
     private static final long ERROR_FLASH_MS = 350;
 
@@ -554,9 +556,20 @@ public final class ChickenAbilities {
         if (state.qGauge == state.qGaugeTo) return;
         float t = Math.min(1.0f,
                 (now - state.qGaugeStartMs) / (float) Q_GAUGE_MS);
+        // Ease-out cubic: fast start, gentle arrival, so
+        // the end does not stop dead (aggressive pop).
+        float eased = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
         state.qGauge = state.qGaugeFrom
-                + (state.qGaugeTo - state.qGaugeFrom) * t;
+                + (state.qGaugeTo - state.qGaugeFrom) * eased;
         if (t >= 1.0f) state.qGauge = state.qGaugeTo;
+    }
+
+    // Gold meter alpha: 0 until the gauge passes 55%,
+    // smoothstep to full at 100% (reverse on deplete).
+    private static float meterAlpha(State state) {
+        float x = Math.max(0.0f, Math.min(1.0f,
+                (state.qGauge - 0.55f) / 0.45f));
+        return x * x * (3.0f - 2.0f * x);
     }
 
     private static boolean animating(State state, long now) {
@@ -597,6 +610,7 @@ public final class ChickenAbilities {
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(
                 qState, qReady, now < state.errUntilMs[0], state.qGauge,
+                meterAlpha(state),
                 eState, burst == 0, eCooldown, now < state.errUntilMs[1],
                 rState, egg == 0, rCooldown, now < state.errUntilMs[2]));
     }

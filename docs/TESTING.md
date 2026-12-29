@@ -3,7 +3,23 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — simplified ability animation (2026-12-28)
+## Latest retest — gold meter fade + gauge ease-out (2026-12-28)
+
+Better, but the yellow/gold ChargeMeter stuttered
+while overlaying the gauge and popped in
+aggressively at the end: it appeared instantly at
+full alpha while the linear gauge swept under it.
+Now the gauge sweeps ease-out (fast start, gentle
+arrival) and the meter fades in over the last
+stretch of the sweep in 8 alpha steps, fading out
+the same way on deplete. The darker gold ready
+disc background fades in over the not-ready disc
+the same way instead of swapping instantly. Pull, mvn package, replace
+jar, restart, boot, join lobby FIRST. Chicken run:
+complete a task (gold effect should ease in, no
+pop at the end), press Q (fades out, sweep down).
+
+## Previous retest — simplified ability animation (2026-12-28)
 
 Still clunky overall, so the server-side simulation
 of vanilla's client tween is gone: no disc pulse, no
