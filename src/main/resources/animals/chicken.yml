@@ -100,8 +100,8 @@ egg_blind_seconds: 3.0
 # from the vanilla Glider_Scrap asset at runtime;
 # GlideSpeed scales them: 6.0 = scrap glider exactly,
 # higher = faster, lower = slower (also the fallback
-# speed if that asset is ever missing). The scrap
-# deploy sound plays once when flutter engages.
+# speed if that asset is ever missing). No glider
+# sound plays (scrapped by Alayna).
 # Live keys: FlutterFallSpeed / GlideSpeed in
 # chicken.json.
 flutter_fall_speed: 1.1

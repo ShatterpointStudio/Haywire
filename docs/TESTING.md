@@ -3,10 +3,11 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — scrap-glider glide distance + sound (2026-12-29)
+## Latest retest — scrap-glider glide distance, no sound (2026-12-29)
 
 Alayna: the glide does not go anywhere near as far as
-the scrap glider, and wants its feeling and sound too.
+the scrap glider, and wants its feeling too (sound
+scrapped by Alayna — no glider sound plays).
 Cause: base target was only GlideSpeed 6 with a 1.2
 nudge every 100ms decaying under air resistance, so
 speed never built. Now forward/dive speeds are the
@@ -16,11 +17,7 @@ Glider_Scrap item asset at runtime — console logs the
 exact values once — scaled by GlideSpeed/6 (6.0 in
 chicken.json = scrap exactly), with a 2.4 nudge every
 50ms so speed builds in about half a second, momentum
-kept, look down dive / look up slower descent. The
-scrap item's exact deploy sound plays once when
-flutter engages (skipped only if that sound event
-loops, since 0.8.3 has no stop-sound packet; the log
-line says soundLoops true/false). Pull, mvn package,
+kept, look down dive / look up slower descent. No glider sound plays. Pull, mvn package,
 replace jar, restart, boot FIRST, join lobby FIRST,
 chicken run:
 ```
@@ -29,8 +26,8 @@ chicken run:
 /haywire skip
 ```
 Risks first: (1) From a height, hold Space: glide
-travels far like the scrap glider, deploy sound on
-engage, no sound stuck looping after landing/release.
+travels far like the scrap glider, and no glider
+sound plays on engage or after landing/release.
 (2) Look down = dive faster, look up = slower descent,
 level = fast gentle glide; wall hold still slides
 down, no upward fling. Send the console line starting

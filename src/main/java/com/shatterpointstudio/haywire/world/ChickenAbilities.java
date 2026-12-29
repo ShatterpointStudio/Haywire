@@ -1186,15 +1186,6 @@ public final class ChickenAbilities {
                         && tickNow - state.lastFlutterAtMs >= 50) {
                     if (state.flutterActiveSinceMs == 0) {
                         state.flutterActiveSinceMs = tickNow;
-                        // Scrap glider deploy sound, exact
-                        // soundEventId read from the vanilla
-                        // Glider_Scrap item asset at runtime
-                        // (never a guessed id), once per
-                        // flutter engage. Skipped if that
-                        // event loops: no stop-sound packet
-                        // exists in 0.8.3, so a looping event
-                        // could never be turned off.
-                        playScrapGliderSound(ref, store);
                     }
                     HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
                     double dirX = 0;
@@ -1311,7 +1302,7 @@ public final class ChickenAbilities {
         }
     }
 
-    // Exact scrap-glider tuning + deploy sound, read
+    // Exact scrap-glider tuning, read
     // once from the vanilla Glider_Scrap item asset in
     // the asset map at runtime — never guessed ids or
     // numbers (the asset JSON lives in her Assets.zip,
@@ -1320,9 +1311,7 @@ public final class ChickenAbilities {
     // if the asset is not loaded yet.
     private record ScrapGlider(double speed, double diveSpeed,
                                double terminalVelocity,
-                               double diveTerminalVelocity,
-                               int soundIndex, String soundId,
-                               boolean soundLoops) {
+                               double diveTerminalVelocity) {
     }
 
     private ScrapGlider scrapGliderCache;
@@ -1344,25 +1333,10 @@ public final class ChickenAbilities {
                 return null;
             }
             var glider = item.getGlider();
-            boolean loops = false;
-            String soundId = item.getSoundEventId();
-            if (soundId != null && !soundId.isBlank()) {
-                var event = com.hypixel.hytale.server.core
-                        .asset.type.soundevent.config.SoundEvent
-                        .getAssetMap().getAsset(soundId);
-                if (event != null && event.getLayers() != null) {
-                    for (var layer : event.getLayers()) {
-                        if (layer != null && layer.isLooping()) {
-                            loops = true;
-                        }
-                    }
-                }
-            }
             scrapGliderCache = new ScrapGlider(
                     glider.getSpeed(), glider.getDiveSpeed(),
                     glider.getTerminalVelocity(),
-                    glider.getDiveTerminalVelocity(),
-                    item.getSoundEventIndex(), soundId, loops);
+                    glider.getDiveTerminalVelocity());
             log.accept("Haywire chicken: scrap glider exact "
                     + "values Speed=" + glider.getSpeed()
                     + " DiveSpeed=" + glider.getDiveSpeed()
@@ -1382,9 +1356,6 @@ public final class ChickenAbilities {
                     + glider.getEnergyClimbRate()
                     + " DiveSpeedToEnergyRatio="
                     + glider.getDiveSpeedToEnergyRatio()
-                    + " sound=" + soundId
-                    + " soundIndex=" + item.getSoundEventIndex()
-                    + " soundLoops=" + loops
                     + " interactions=" + item.getInteractions());
             return scrapGliderCache;
         } catch (RuntimeException error) {
@@ -1397,26 +1368,6 @@ public final class ChickenAbilities {
         }
     }
 
-    private void playScrapGliderSound(Ref<EntityStore> ref,
-                                      Store<EntityStore> store) {
-        ScrapGlider scrap = scrapGlider();
-        if (scrap == null || scrap.soundLoops
-                || scrap.soundIndex < 0) return;
-        try {
-            TransformComponent pos = store.getComponent(ref,
-                    TransformComponent.getComponentType());
-            if (pos == null) return;
-            var p = pos.getPosition();
-            com.hypixel.hytale.server.core.universe.world
-                    .SoundUtil.playSoundEvent3d(ref,
-                            scrap.soundIndex,
-                            new org.joml.Vector3d(p.x(), p.y(), p.z()),
-                            store);
-        } catch (RuntimeException error) {
-            log.accept("Haywire chicken: scrap glider sound "
-                    + "failed: " + error);
-        }
-    }
 
     // Pure flutter correction (harness-tested), scrap-
     // glider feel: pitch -1 (looking straight down) dives
