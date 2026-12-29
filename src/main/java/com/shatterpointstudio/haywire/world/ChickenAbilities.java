@@ -999,13 +999,48 @@ public final class ChickenAbilities {
             try {
                 Ref<EntityStore> ref = playerRef.getReference();
                 if (ref == null || !ref.isValid()) return;
-                setVelocity(ref.getStore(), ref, null,
-                        config().doubleJumpVelocity, null);
+                // Client ApplyForce chain (vanilla jump shape,
+                // Force 15 like the reference mod's vertical
+                // boost), not a bare server velocity instruction
+                // at 8.5: that read as being thrown downwards
+                // live (Alayna 2026-12-28) once flutter took
+                // over 250ms later. Fallback keeps the config
+                // velocity if the chain cannot run.
+                if (!runDoubleJumpChain(ref, ref.getStore())) {
+                    setVelocity(ref.getStore(), ref, null,
+                            config().doubleJumpVelocity, null);
+                }
                 log.accept("Haywire chicken: double jump for " + playerId);
             } catch (RuntimeException error) {
                 log.accept("Haywire chicken: double jump failed: " + error);
             }
         });
+    }
+
+    private boolean runDoubleJumpChain(Ref<EntityStore> ref,
+                                       Store<EntityStore> store) {
+        try {
+            var root = com.hypixel.hytale.server.core.modules.interaction
+                    .interaction.config.RootInteraction.getAssetMap()
+                    .getAsset("Haywire_DoubleJump");
+            var manager = store.getComponent(ref,
+                    com.hypixel.hytale.server.core.modules.interaction
+                            .InteractionModule.get()
+                            .getInteractionManagerComponent());
+            if (root == null || manager == null) return false;
+            var context = com.hypixel.hytale.server.core.entity
+                    .InteractionContext.forInteraction(manager, ref,
+                            com.hypixel.hytale.protocol.InteractionType.Ability1,
+                            store);
+            var chain = manager.initChain(
+                    com.hypixel.hytale.protocol.InteractionType.Ability1,
+                    context, root, false);
+            manager.queueExecuteChain(chain);
+            return true;
+        } catch (RuntimeException error) {
+            log.accept("Haywire chicken: double jump chain failed: " + error);
+            return false;
+        }
     }
 
     private void pollMovement(PlayerRef playerRef, String playerId, State state, long now) {
@@ -1088,8 +1123,14 @@ public final class ChickenAbilities {
                 // it while the same press is still held.
                 boolean holdingJump = state.jumpHeld || statesNow.jumping;
                 boolean justDoubleJumped = state.doubleJumpUsed
-                        && tickNow - state.doubleJumpAtMs < 250;
+                        && tickNow - state.doubleJumpAtMs < 700;
+                Velocity velocityNow = store.getComponent(ref,
+                        Velocity.getComponentType());
+                double clientVy = velocityNow == null
+                        || velocityNow.getClientVelocity() == null ? 0
+                        : velocityNow.getClientVelocity().y();
                 if (holdingJump && statesNow.falling && !justDoubleJumped
+                        && clientVy <= 0.5
                         && tickNow - state.airborneSinceMs >= delayMs) {
                     HeadRotation head = store.getComponent(ref, HeadRotation.getComponentType());
                     double glideX = 0;

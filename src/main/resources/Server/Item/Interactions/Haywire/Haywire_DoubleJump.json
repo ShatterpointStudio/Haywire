@@ -1,0 +1,1 @@
+{"ChangeVelocityType":"Set","Forces":[{"Direction":{"Y":1},"Force":15.0}],"Type":"ApplyForce","VelocityConfig":{"AirResistance":0.97,"AirResistanceMax":0.96,"GroundResistance":0.94,"GroundResistanceMax":0.82,"Style":"Exp","Threshold":5.0},"WaitForGround":false}

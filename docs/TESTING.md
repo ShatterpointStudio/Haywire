@@ -3,7 +3,35 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — Adventure, no block edits, no map (2026-12-28)
+## Latest retest — double jump push, spike message gone (2026-12-28)
+
+Double jump threw the chicken downwards: a bare server
+velocity set at 8.5, then flutter took over 250ms later.
+Now the second press runs a client ApplyForce chain
+(Haywire_DoubleJump, Force 15 up, vanilla jump shape —
+the reference mod's vertical boost), flutter waits
+700ms and only starts once actually falling, and the
+config velocity is fallback only. The spike return chat
+("returning you to the lobby in third person") is
+removed. Map: M still opens the unknown-location screen
+in matches — no proven server mechanism blocks the key
+itself (no map client feature/HUD component; an M input
+action would coexist like Space does and would also
+threaten the operator lobby map), so that stays.
+Pull, mvn package, replace jar, restart, boot FIRST
+(new interaction assets validate at boot), join lobby
+FIRST, chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Jump + Space again early/at top/while falling, holding
+and tapping: one strong upward double jump each time,
+no downward throw; hold Space after apex: flutter.
+Then instance edit + return: no spike chat line, and all five selectors + labels back in the lobby (retries now start on actual arrival, not teleport time).
+
+## Previous retest — Adventure, no block edits, no map (2026-12-28)
 
 Match play is now Adventure for everyone, operator
 included: block damage/breaking/placing are refused

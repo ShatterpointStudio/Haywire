@@ -7064,7 +7064,7 @@ public final class WorldBridge implements MatchListener {
     // detected vanished and respawned by a later check).
     // Pure for harness.
     public static List<Long> selectorEntryRetryDelaysMs() {
-        return List.of(500L, 1000L, 2000L, 3000L);
+        return List.of(500L, 1000L, 2000L, 3000L, 5000L);
     }
 
     public void onLobbyEntryCheck(PlayerRef playerRef) {
@@ -7785,8 +7785,32 @@ public final class WorldBridge implements MatchListener {
         // edit, 2026-12-28). One global set: the shared
         // manager's reservations make overlapping returns
         // idempotent, never duplicates.
-        attemptSelectorEntry(playerRef, 0);
+        // Wait for actual arrival before starting the bounded
+        // selector retries: starting them at teleport time let
+        // the whole 6.5s window expire during a slow edit-world
+        // transfer / lobby chunk reload, leaving an empty lobby
+        // (Alayna 2026-12-28, again after the first fix).
+        attemptSelectorEntryAfterArrival(playerRef, 0);
         return true;
+    }
+
+    private void attemptSelectorEntryAfterArrival(PlayerRef playerRef, int attempt) {
+        Universe universe = Universe.get();
+        World world = universe == null ? null
+                : universe.getWorld(playerRef.getWorldUuid());
+        boolean inLobby = world != null
+                && world.getName().equals(config.lobbyWorldName());
+        if (inLobby || attempt >= 300) {
+            if (!inLobby) {
+                log.accept("Haywire: selector re-assert after return timed "
+                        + "out waiting for lobby arrival — trying anyway.");
+            }
+            attemptSelectorEntry(playerRef, 0);
+            return;
+        }
+        java.util.concurrent.CompletableFuture.delayedExecutor(
+                50, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .execute(() -> attemptSelectorEntryAfterArrival(playerRef, attempt + 1));
     }
 
     // Straight cutscene -> lobby (Alayna 2026-12-16). The

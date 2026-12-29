@@ -280,7 +280,7 @@ public class AnimalConfig {
     public double eggBlindSeconds = 3.0;
     public double flutterFallSpeed = 1.4;
     public double glideSpeed = 6.0;
-    public double doubleJumpVelocity = 8.5;
+    public double doubleJumpVelocity = 15.0; // fallback only; chain asset Force 15
     // Double-jump feel (2026-12-28): a second Space press
     // this soon after leaving the ground is ignored as the
     // takeoff itself (the reference double-jump mod uses

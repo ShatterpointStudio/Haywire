@@ -558,9 +558,6 @@ public final class InstanceSpike {
                 synchronized (this) { spikeBusy = false; spikePlayerId = null; }
             }
         });
-        chat(playerRef, "Haywire spike: returning you to the lobby in "
-                + config.lobbyReturnCameraViewName() + " person (unlocked, V works)"
-                + (copy == null ? "." : " and removing the copy once it is empty."));
     }
 
     private void cleanupCopyWhenEmpty(World copy, int attempt) {

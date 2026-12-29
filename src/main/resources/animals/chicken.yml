@@ -95,7 +95,7 @@ egg_range: 18.0
 egg_blind_seconds: 3.0
 flutter_fall_speed: 1.4
 glide_speed: 6.0
-double_jump_velocity: 8.5
+double_jump_velocity: 15.0 # fallback; main push is Haywire_DoubleJump asset Force 15
 # Second Space press sooner than this after leaving the
 # ground is buffered and fires when the delay ends,
 # instead of being eaten. Live key:
