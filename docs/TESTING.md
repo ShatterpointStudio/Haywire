@@ -3,7 +3,20 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — overlay verbatim native structure (2026-12-28)
+## Latest retest — native ActionButton chips (2026-12-28)
+
+Side-by-side measured: icons/alignment perfect, but
+Label-copy chips were 40x26px bright white vs native
+40x36px muted, Q letter far dimmer when uncharged.
+Chips are now the native ActionButton element
+(Disabled + KeyBindingLabel); Disabled toggles with
+ready state, sword is native white in both states.
+Geometry untouched. Join lobby FIRST (parse check),
+then chicken run, axe screenshot: chips tall/muted
+like vanilla, Q chip dim until charged, E/R chips
+dim on cooldown, sword bright. Hints back in lobby.
+
+## Previous retest — overlay verbatim native structure (2026-12-28)
 
 No more inching: HaywireAbilities.ui is now the native
 AbilitiesHud/SignatureAbility/Ability/InputBinding

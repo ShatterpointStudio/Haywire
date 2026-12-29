@@ -11,12 +11,13 @@
 //     copies used). Chip texture: native
 //     SlotInputBindingBackground.png is not in the pack,
 //     ../Common/InputBinding.png stands in.
-//   - Native ActionButton #InputBinding (client injects
-//     the bound key) replaced by InputBinding.ui's own
-//     label structure verbatim (MinWidth 32, Padding
-//     Top 1 Horizontal 4, Secondary 12 bold #ffffe6
-//     Wrap, Border 6) with Text Q/E/R, since the server
-//     cannot inject a binding into ActionButton.
+//   - Chips are the native ActionButton element itself
+//     (Disabled + KeyBindingLabel, proven in server
+//     CustomUI ToolsLegendsCommon.ui): native chip
+//     height, muted letter and disabled dimming come
+//     from the element. HaywireHud toggles Disabled
+//     with ready state. A Label copy measured 40x26px
+//     bright vs native 40x36px muted (2026-12-28).
 //   - Ready/NotReady background pairs and bright/dim
 //     icon pairs toggle from HaywireHud (native client
 //     swaps/tints them itself).
@@ -112,12 +113,9 @@ Group #HaywireAbilitiesGroup {
               Height: 21
             );
 
-            Label {
-              Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
-              Anchor: (MinWidth: 32);
-              Padding: (Top: 1, Horizontal: 4);
-              Style: (RenderBold: true, Alignment: Center, TextColor: #ffffe6, FontName: "Secondary", FontSize: 12, Wrap: true);
-              Text: "Q";
+            ActionButton #HaywireAbilityQChip {
+              Disabled: true;
+              KeyBindingLabel: "Q";
             }
           }
         }
@@ -180,12 +178,9 @@ Group #HaywireAbilitiesGroup {
             Height: 21
           );
 
-          Label {
-            Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
-            Anchor: (MinWidth: 32);
-            Padding: (Top: 1, Horizontal: 4);
-            Style: (RenderBold: true, Alignment: Center, TextColor: #ffffe6, FontName: "Secondary", FontSize: 12, Wrap: true);
-            Text: "E";
+          ActionButton #HaywireAbilityEChip {
+            Disabled: true;
+            KeyBindingLabel: "E";
           }
         }
 
@@ -270,12 +265,9 @@ Group #HaywireAbilitiesGroup {
             Height: 21
           );
 
-          Label {
-            Background: (TexturePath: "../Common/InputBinding.png", Border: 6);
-            Anchor: (MinWidth: 32);
-            Padding: (Top: 1, Horizontal: 4);
-            Style: (RenderBold: true, Alignment: Center, TextColor: #ffffe6, FontName: "Secondary", FontSize: 12, Wrap: true);
-            Text: "R";
+          ActionButton #HaywireAbilityRChip {
+            Disabled: true;
+            KeyBindingLabel: "R";
           }
         }
 
