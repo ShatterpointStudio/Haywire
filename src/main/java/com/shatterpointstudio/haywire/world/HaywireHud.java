@@ -225,15 +225,17 @@ public final class HaywireHud extends CustomUIHud {
     // qChargeAnim: -1 idle, else 0..1 through the native
     // charge animation. *ErrorAlpha: 0 idle, else the
     // fading red overlay opacity (native fade in/out).
-    void showAbilities(String qState, boolean qReady, float qErrorAlpha, float qChargeAnim, float qDepleteAnim,
+    void showAbilities(String qState, boolean qReady, float qErrorAlpha,
+                       float qWhite, float qShadow, float qBgAlpha, int qSize,
                        String eState, boolean eReady, float eCooldown, float eErrorAlpha,
                        String rState, boolean rReady, float rCooldown, float rErrorAlpha) {
-        String shown = qState + "|" + qReady + "|" + Math.round(qErrorAlpha * 20)
-                + "|" + Math.round(qChargeAnim * 100) + "|" + Math.round(qDepleteAnim * 100)
+        String shown = qState + "|" + qReady + "|" + Math.round(qErrorAlpha * 50)
+                + "|" + Math.round(qWhite * 100) + "|" + Math.round(qShadow * 100)
+                + "|" + Math.round(qBgAlpha * 50) + "|" + qSize
                 + "|" + eState + "|" + eReady
-                + "|" + Math.round(eCooldown * 20) + "|" + Math.round(eErrorAlpha * 20)
+                + "|" + Math.round(eCooldown * 20) + "|" + Math.round(eErrorAlpha * 50)
                 + "|" + rState + "|" + rReady
-                + "|" + Math.round(rCooldown * 20) + "|" + Math.round(rErrorAlpha * 20);
+                + "|" + Math.round(rCooldown * 20) + "|" + Math.round(rErrorAlpha * 50);
         // Re-assert hint hiding on every tick call, before
         // the dedupe return, so a failed first attempt
         // during scramble retries until it lands.
@@ -252,7 +254,7 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityQChip.Visible", qReady);
         commands.set("#HaywireAbilityQChipDim.Visible", !qReady);
         setErrorOverlay(commands, "#HaywireAbilityQError", qErrorAlpha);
-        setChargeAnimation(commands, qChargeAnim, qDepleteAnim, qReady);
+        setChargeAnimation(commands, qWhite, qShadow, qBgAlpha, qSize, qReady);
         commands.set("#HaywireAbilityEState.Text", eState);
         commands.set("#HaywireAbilityEStateShadow.Text", eState);
         commands.set("#HaywireAbilityEReady.Visible", eReady);
@@ -295,49 +297,46 @@ public final class HaywireHud extends CustomUIHud {
         }
     }
 
-    // Native Q charge animation: gauge Value sweep,
-    // ChargeMeter fade, ready-disc pulse — all via
-    // predefined layers toggled with .Visible (see
-    // crash fix above; no setObject Anchor/Background).
-    private static void setChargeAnimation(UICommandBuilder commands, float chargeAnim,
-                                           float depleteAnim, boolean qReady) {
-        // Vanilla deplete on use is the charge animation in
-        // reverse: gauge drains 1->0, meter fades, ready disc
-        // pulses and settles into not-ready (Alayna 2026-12-28).
-        boolean depleting = depleteAnim >= 0.0f;
-        float anim = depleting ? depleteAnim : chargeAnim;
-        boolean active = anim >= 0.0f;
-        commands.set("#HaywireAbilityQChargeBar.Visible", active);
-        commands.set("#HaywireAbilityQChargeShadow.Visible", active);
-        // Vanilla client tween replicated at 25ms tick:
-        // gauge ease-out fill, cyan shadow trailing, meter
-        // sine fade in 2% layers, disc sine pulse in
-        // 2-unit size layers. Coarse 25% meter / 3 pulse
-        // sizes read choppy vs vanilla (2026-12-28).
-        float t = active ? Math.min(1.0f, anim) : 0.0f;
-        float eased = 1.0f - (float) Math.pow(1.0f - t, 3);
-        float pulse = active ? (float) Math.sin(Math.PI * t) : 0.0f;
-        if (active) {
-            float gauge = depleting ? 1.0f - eased : eased;
-            commands.set("#HaywireAbilityQChargeBar.Value", gauge);
-            commands.set("#HaywireAbilityQChargeShadow.Value", depleting
-                    ? Math.min(1.0f, gauge + 0.08f)
-                    : Math.max(0.0f, gauge - 0.08f));
+    // Exact native Q animation values simulated in
+    // ChickenAbilities from HytaleClient.exe constants:
+    // white/shadow gauge Values, ready-disc crossfade
+    // alpha (not-ready = 1 - alpha), disc pulse size
+    // 128 -> 256 -> 128. Predefined layers + .Visible
+    // only (setObject crash fix 2026-12-28).
+    private static void setChargeAnimation(UICommandBuilder commands,
+                                           float qWhite, float qShadow,
+                                           float qBgAlpha, int qSize,
+                                           boolean qReady) {
+        boolean gaugeActive = qWhite > 0.001f || qShadow > 0.001f;
+        commands.set("#HaywireAbilityQChargeBar.Visible", gaugeActive);
+        commands.set("#HaywireAbilityQChargeShadow.Visible", gaugeActive);
+        if (gaugeActive) {
+            commands.set("#HaywireAbilityQChargeBar.Value", qWhite);
+            commands.set("#HaywireAbilityQChargeShadow.Value", qShadow);
         }
-        int meterBucket = pulse <= 0.0f ? 0
-                : Math.min(100, Math.max(2, Math.round(pulse * 50) * 2));
+        // ChargeMeter shows only while ready (native
+        // SetVisible on ready toggle, no fade).
+        int meterBucket = qReady ? 100 : 0;
         for (int step = 2; step <= 100; step += 2) {
             commands.set("#HaywireAbilityQChargeMeter" + step + ".Visible",
-                    active && meterBucket == step);
+                    meterBucket == step);
         }
-        int pulseSize = !active || pulse < 0.08f ? 0
-                : 128 + Math.round(pulse * 28) * 2;
-        for (int size = 130; size <= 186; size += 2) {
+        int pulseSize = qSize <= 129 ? 0
+                : Math.min(256, 128 + Math.round((qSize - 128) / 2.0f) * 2);
+        for (int size = 130; size <= 256; size += 2) {
             commands.set("#HaywireAbilityQReadyPulse" + size + ".Visible",
                     pulseSize == size);
         }
+        // Crossfade: ready disc alpha layers by qBgAlpha,
+        // base ready disc only at full alpha / no pulse.
+        int bgBucket = Math.round(qBgAlpha * 50) * 2;
         commands.set("#HaywireAbilityQReady.Visible",
-                qReady && pulseSize == 0);
+                pulseSize == 0 && bgBucket >= 100);
+        commands.set("#HaywireAbilityQNotReady.Visible", bgBucket < 100);
+        for (int step = 2; step < 100; step += 2) {
+            commands.set("#HaywireAbilityQReadyAlpha" + step + ".Visible",
+                    pulseSize == 0 && bgBucket == step);
+        }
     }
 
     void hideAbilities() {

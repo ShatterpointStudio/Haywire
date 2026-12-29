@@ -88,6 +88,252 @@ Group #HaywireAbilitiesGroup {
             Visible: false;
           }
 
+          Group #HaywireAbilityQReadyAlpha2 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.02));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha4 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.04));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha6 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.06));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha8 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.08));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha10 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.10));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha12 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.12));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha14 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.14));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha16 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.16));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha18 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.18));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha20 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.20));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha22 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.22));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha24 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.24));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha26 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.26));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha28 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.28));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha30 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.30));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha32 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.32));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha34 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.34));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha36 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.36));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha38 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.38));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha40 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.40));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha42 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.42));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha44 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.44));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha46 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.46));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha48 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.48));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha50 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.50));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha52 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.52));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha54 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.54));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha56 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.56));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha58 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.58));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha60 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.60));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha62 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.62));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha64 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.64));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha66 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.66));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha68 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.68));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha70 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.70));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha72 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.72));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha74 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.74));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha76 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.76));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha78 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.78));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha80 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.80));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha82 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.82));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha84 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.84));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha86 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.86));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha88 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.88));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha90 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.90));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha92 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.92));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha94 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.94));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha96 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.96));
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyAlpha98 {
+            Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+            Background: (TexturePath: "Assets/BackgroundSignatureAbilityReady.png", Color: #ffffff(0.98));
+            Visible: false;
+          }
+
           // Predefined pulse sizes every 2 units (crash
           // fix: no dynamic Anchor updates from server).
           Group #HaywireAbilityQReadyPulse130 {
@@ -232,6 +478,182 @@ Group #HaywireAbilitiesGroup {
           }
           Group #HaywireAbilityQReadyPulse186 {
             Anchor: (Width: 186, Height: 186, Left: -29, Top: -29);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+
+          Group #HaywireAbilityQReadyPulse188 {
+            Anchor: (Width: 188, Height: 188, Left: -30, Top: -30);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse190 {
+            Anchor: (Width: 190, Height: 190, Left: -31, Top: -31);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse192 {
+            Anchor: (Width: 192, Height: 192, Left: -32, Top: -32);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse194 {
+            Anchor: (Width: 194, Height: 194, Left: -33, Top: -33);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse196 {
+            Anchor: (Width: 196, Height: 196, Left: -34, Top: -34);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse198 {
+            Anchor: (Width: 198, Height: 198, Left: -35, Top: -35);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse200 {
+            Anchor: (Width: 200, Height: 200, Left: -36, Top: -36);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse202 {
+            Anchor: (Width: 202, Height: 202, Left: -37, Top: -37);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse204 {
+            Anchor: (Width: 204, Height: 204, Left: -38, Top: -38);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse206 {
+            Anchor: (Width: 206, Height: 206, Left: -39, Top: -39);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse208 {
+            Anchor: (Width: 208, Height: 208, Left: -40, Top: -40);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse210 {
+            Anchor: (Width: 210, Height: 210, Left: -41, Top: -41);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse212 {
+            Anchor: (Width: 212, Height: 212, Left: -42, Top: -42);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse214 {
+            Anchor: (Width: 214, Height: 214, Left: -43, Top: -43);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse216 {
+            Anchor: (Width: 216, Height: 216, Left: -44, Top: -44);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse218 {
+            Anchor: (Width: 218, Height: 218, Left: -45, Top: -45);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse220 {
+            Anchor: (Width: 220, Height: 220, Left: -46, Top: -46);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse222 {
+            Anchor: (Width: 222, Height: 222, Left: -47, Top: -47);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse224 {
+            Anchor: (Width: 224, Height: 224, Left: -48, Top: -48);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse226 {
+            Anchor: (Width: 226, Height: 226, Left: -49, Top: -49);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse228 {
+            Anchor: (Width: 228, Height: 228, Left: -50, Top: -50);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse230 {
+            Anchor: (Width: 230, Height: 230, Left: -51, Top: -51);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse232 {
+            Anchor: (Width: 232, Height: 232, Left: -52, Top: -52);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse234 {
+            Anchor: (Width: 234, Height: 234, Left: -53, Top: -53);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse236 {
+            Anchor: (Width: 236, Height: 236, Left: -54, Top: -54);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse238 {
+            Anchor: (Width: 238, Height: 238, Left: -55, Top: -55);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse240 {
+            Anchor: (Width: 240, Height: 240, Left: -56, Top: -56);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse242 {
+            Anchor: (Width: 242, Height: 242, Left: -57, Top: -57);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse244 {
+            Anchor: (Width: 244, Height: 244, Left: -58, Top: -58);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse246 {
+            Anchor: (Width: 246, Height: 246, Left: -59, Top: -59);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse248 {
+            Anchor: (Width: 248, Height: 248, Left: -60, Top: -60);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse250 {
+            Anchor: (Width: 250, Height: 250, Left: -61, Top: -61);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse252 {
+            Anchor: (Width: 252, Height: 252, Left: -62, Top: -62);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse254 {
+            Anchor: (Width: 254, Height: 254, Left: -63, Top: -63);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse256 {
+            Anchor: (Width: 256, Height: 256, Left: -64, Top: -64);
             Background: "Assets/BackgroundSignatureAbilityReady.png";
             Visible: false;
           }

@@ -91,11 +91,28 @@ public final class ChickenAbilities {
         boolean wasJumping;
         long airborneSinceMs;
         long lastHudMs;
-        long qErrorStartMs;
-        long eErrorStartMs;
-        long rErrorStartMs;
-        long qChargeAnimStartMs;
-        long qDepleteAnimStartMs;
+        // Exact native SignatureAbility animation state,
+        // read from HytaleClient.exe disassembly
+        // 2026-12-28 (see stepAnimations).
+        float qWhite;        // white gauge value
+        float qShadow;       // cyan shadow gauge value
+        float qShadowTarget;
+        float qTarget;       // energy target 0 or 1
+        float qTimer;        // 1s gauge timer
+        float qBgTarget;     // ready-disc alpha target
+        float qBgAlpha;      // ready-disc alpha
+        float qSize = 128;   // disc size, pulses to 256
+        boolean qScaleUp;
+        boolean qScaleDown;
+        boolean qReadyShown;
+        long lastAnimMs;
+        // Error pulse per slot: alpha lerps rate 10/s
+        // between 1.0 and 0.4, flips at 0.9 / 0.5,
+        // hides after 5 flips (native exact).
+        final float[] errTarget = {1, 1, 1};
+        final float[] errAlpha = {1, 1, 1};
+        final int[] errFlips = new int[3];
+        final boolean[] errActive = new boolean[3];
     }
 
     private final Map<String, State> states = new HashMap<>();
@@ -222,8 +239,7 @@ public final class ChickenAbilities {
             return;
         }
         state.spinCharged = false;
-        state.qChargeAnimStartMs = 0;
-        state.qDepleteAnimStartMs = now; // vanilla deplete animation on use
+        setQEnergy(state, 0.0f); // vanilla deplete on use
         AnimalConfig config = config();
         state.spinReadyAtMs = now + (long) (config.spinChargeCooldownSeconds * 1000);
         state.spinStartedAtMs = now;
@@ -252,7 +268,7 @@ public final class ChickenAbilities {
         State state = state(playerId);
         boolean already = state.spinCharged;
         state.spinCharged = true;
-        if (!already) state.qChargeAnimStartMs = System.currentTimeMillis();
+        if (!already) setQEnergy(state, 1.0f);
         PlayerRef ref = bridge.playerRefOf(playerId);
         if (ref != null) bridge.sendChat(ref, already
                 ? "Haywire: spin charge already held (max one)."
@@ -530,40 +546,121 @@ public final class ChickenAbilities {
         return (float) Math.max(0.0, Math.min(1.0, fraction));
     }
 
-    // Native error flash fades in and out over ~500ms
-    // (Ability.ui @ErrorSoundIntervalS 0.5); alpha is a
-    // sine ramp, HUD tick drives it.
-    private static final long ERROR_FLASH_MS = 500;
-    private static final long CHARGE_ANIM_MS = 700;
+    // Exact native ability animation, constants read
+    // from HytaleClient.exe (SignatureAbility update
+    // 0x4bfcf0, error apply 0x4bff60 / 0x4bdc80):
+    // - SetEnergy: 1s timer; white gauge lerps toward
+    //   target by (1 - timer) each frame.
+    // - Cyan shadow target follows white past 85% of
+    //   target; shadow lerps rate 5/s.
+    // - Ready at shadow > 0.99: icon alpha 1 (else
+    //   0.4), ready/not-ready discs crossfade rate 5/s,
+    //   disc scales rate 20/s toward 256, past 95%
+    //   scales back toward 128, done within 1.01x.
+    // - Error: alpha starts 1, target 0.4, lerp rate
+    //   10/s; flips target at >0.9 / <0.5; hides
+    //   after 5 flips. Same for Q, E and R.
+    private static void setQEnergy(State state, float target) {
+        state.qTarget = target;
+        state.qTimer = 1.0f;
+    }
 
-    private static float errorAlpha(long startMs, long now) {
-        if (startMs <= 0 || now - startMs >= ERROR_FLASH_MS) return 0.0f;
-        return (float) Math.sin(Math.PI * (now - startMs) / (double) ERROR_FLASH_MS);
+    private static float lerpRate(float current, float target,
+                                  float dt, float rate) {
+        return current + (target - current) * dt * rate;
+    }
+
+    private static void stepAnimations(State state, long now) {
+        if (state.lastAnimMs == 0) state.lastAnimMs = now;
+        float dt = Math.min(0.1f, (now - state.lastAnimMs) / 1000.0f);
+        state.lastAnimMs = now;
+        if (dt <= 0) return;
+        if (state.qTimer > 0) {
+            state.qTimer -= dt;
+            float t = Math.max(0.0f, state.qTimer);
+            state.qWhite = t * state.qWhite + (1.0f - t) * state.qTarget;
+        }
+        if (state.qWhite > 0.85f * state.qTarget
+                && state.qTarget > 0) {
+            state.qShadowTarget = state.qWhite;
+        } else if (state.qTarget == 0) {
+            state.qShadowTarget = state.qWhite;
+        }
+        if (Math.abs(state.qShadowTarget - state.qShadow) > 0.001f) {
+            state.qShadow = lerpRate(state.qShadow,
+                    state.qShadowTarget, dt, 5.0f);
+        }
+        boolean ready = state.qShadow > 0.99f;
+        if (ready != state.qReadyShown) {
+            state.qReadyShown = ready;
+            state.qBgTarget = ready ? 1.0f : 0.0f;
+            if (ready) state.qScaleUp = true;
+        }
+        if (state.qBgAlpha != state.qBgTarget) {
+            state.qBgAlpha = lerpRate(state.qBgAlpha,
+                    state.qBgTarget, dt, 5.0f);
+            if (Math.abs(state.qBgAlpha - state.qBgTarget) < 0.001f) {
+                state.qBgAlpha = state.qBgTarget;
+            }
+        }
+        if (state.qScaleUp) {
+            state.qSize = lerpRate(state.qSize, 256.0f, dt, 20.0f);
+            if (state.qSize > 0.95f * 256.0f) {
+                state.qScaleUp = false;
+                state.qScaleDown = true;
+            }
+        } else if (state.qScaleDown) {
+            state.qSize = lerpRate(state.qSize, 128.0f, dt, 20.0f);
+            if (state.qSize < 1.01f * 128.0f) {
+                state.qSize = 128.0f;
+                state.qScaleDown = false;
+            }
+        }
+        for (int slot = 0; slot < 3; slot++) {
+            if (!state.errActive[slot]) continue;
+            state.errAlpha[slot] = lerpRate(state.errAlpha[slot],
+                    state.errTarget[slot], dt, 10.0f);
+            if (state.errFlips[slot] > 4) {
+                state.errActive[slot] = false;
+                state.errAlpha[slot] = 1.0f;
+                state.errTarget[slot] = 1.0f;
+            } else if (state.errAlpha[slot] > 0.9f
+                    && state.errTarget[slot] == 1.0f) {
+                state.errTarget[slot] = 0.4f;
+                state.errFlips[slot]++;
+            } else if (state.errAlpha[slot] < 0.5f
+                    && state.errTarget[slot] == 0.4f) {
+                state.errTarget[slot] = 1.0f;
+                state.errFlips[slot]++;
+            }
+        }
+    }
+
+    private static boolean animating(State state) {
+        return state.qTimer > 0 || state.qScaleUp || state.qScaleDown
+                || state.qBgAlpha != state.qBgTarget
+                || Math.abs(state.qShadowTarget - state.qShadow) > 0.001f
+                || state.errActive[0] || state.errActive[1]
+                || state.errActive[2];
     }
 
     private void flashError(String playerId, State state, long now, int slot) {
-        if (slot == 1) state.qErrorStartMs = now;
-        else if (slot == 2) state.eErrorStartMs = now;
-        else state.rErrorStartMs = now;
+        int index = slot - 1;
+        state.errActive[index] = true;
+        state.errAlpha[index] = 1.0f;
+        state.errTarget[index] = 0.4f;
+        state.errFlips[index] = 0;
         updateHud(playerId, now, true);
     }
 
     private void updateHud(String playerId, long now, boolean force) {
         State state = state(playerId);
-        boolean animating = errorAlpha(state.qErrorStartMs, now) > 0
-                || errorAlpha(state.eErrorStartMs, now) > 0
-                || errorAlpha(state.rErrorStartMs, now) > 0
-                || (state.qChargeAnimStartMs > 0
-                    && now - state.qChargeAnimStartMs < CHARGE_ANIM_MS + 100)
-                || (state.qDepleteAnimStartMs > 0
-                    && now - state.qDepleteAnimStartMs < CHARGE_ANIM_MS + 100);
-        if (!force && now - state.lastHudMs < (animating ? 25 : 250)) return;
+        stepAnimations(state, now);
+        if (!force && now - state.lastHudMs < (animating(state) ? 25 : 250)) return;
         state.lastHudMs = now;
         long burst = remainingSeconds(state.burstReadyAtMs, now);
         long egg = remainingSeconds(state.eggReadyAtMs, now);
         long spin = remainingSeconds(state.spinReadyAtMs, now);
-        // Vanilla-style overlay: icon only, seconds while
-        // cooling down, empty when ready / dimmed no-charge.
         String qState = spin > 0 ? Long.toString(spin) : "";
         boolean qReady = spin == 0 && state.spinCharged;
         String eState = burst == 0 ? "" : Long.toString(burst);
@@ -573,16 +670,15 @@ public final class ChickenAbilities {
         float rCooldown = cooldownFraction(state.eggReadyAtMs, now,
                 config().eggCooldownSeconds);
         PlayerRef ref = bridge.playerRefOf(playerId);
-        float qChargeAnim = state.qChargeAnimStartMs > 0
-                && now - state.qChargeAnimStartMs < CHARGE_ANIM_MS
-                ? (now - state.qChargeAnimStartMs) / (float) CHARGE_ANIM_MS : -1.0f;
-        float qDepleteAnim = state.qDepleteAnimStartMs > 0
-                && now - state.qDepleteAnimStartMs < CHARGE_ANIM_MS
-                ? (now - state.qDepleteAnimStartMs) / (float) CHARGE_ANIM_MS : -1.0f;
         if (ref != null) bridge.withHud(ref, hud -> hud.showAbilities(
-                qState, qReady, errorAlpha(state.qErrorStartMs, now), qChargeAnim, qDepleteAnim,
-                eState, burst == 0, eCooldown, errorAlpha(state.eErrorStartMs, now),
-                rState, egg == 0, rCooldown, errorAlpha(state.rErrorStartMs, now)));
+                qState, qReady,
+                state.errActive[0] ? state.errAlpha[0] : 0.0f,
+                state.qWhite, state.qShadow, state.qBgAlpha,
+                Math.round(state.qSize),
+                eState, burst == 0, eCooldown,
+                state.errActive[1] ? state.errAlpha[1] : 0.0f,
+                rState, egg == 0, rCooldown,
+                state.errActive[2] ? state.errAlpha[2] : 0.0f));
     }
 
     // Match end / shutdown: strip burst, hide HUDs, forget.

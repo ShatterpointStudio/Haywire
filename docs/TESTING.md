@@ -3,7 +3,21 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — finer animation steps (2026-12-28)
+## Latest retest — exact native animation constants (2026-12-28)
+
+Read from HytaleClient.exe disassembly: Q gauge
+1s timer, cyan shadow lerp 5/s past 85%, ready at
+shadow >0.99, disc crossfade 5/s, disc scale 20/s
+128->256->128; error alpha lerp 10/s between 1.0
+and 0.4, flips at 0.9/0.5, hides after 5 flips
+(Q/E/R same). Pull, mvn package, replace jar,
+restart, boot, join lobby FIRST. Chicken run:
+complete a task (charge), press Q (deplete),
+press Q uncharged + E/R on cooldown (error pulse)
+— should now match vanilla timing exactly, no
+disconnect.
+
+## Previous retest — finer animation steps (2026-12-28)
 
 Native .ui files carry no tween durations (client
 code drives them; only @ErrorSoundIntervalS 0.5 is
