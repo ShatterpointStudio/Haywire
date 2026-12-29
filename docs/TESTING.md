@@ -3,7 +3,29 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — overlay scale, chips, hints (2026-12-28)
+## Latest retest — overlay parent-inset offset (2026-12-28)
+
+Pixel measurement vs native (axe held): genuine
+sizes already matched; ours sat 15px left/up because
+native root lives in the client Hud parent inset
+~12 units, CustomUI root is full-screen. Root now
+Right 38 Bottom 28 (genuine 50/40 minus inset),
+1.08 scale reverted, chips 32x30, letter 17.
+Pull, mvn package, replace jar, restart, boot check.
+Join lobby first (hints visible), pick chicken, Animal
+pad, then:
+
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+
+Hold battle axe in scramble, screenshot bottom-right:
+ours should sit exactly on native Q/E/R and chips.
+No Inventory/Map hints over R; hints back in lobby.
+
+## Previous retest — overlay scale, chips, hints (2026-12-28)
 
 CustomUI rendered ~8% smaller and lower than native:
 cluster scaled (Q 138, E/R 71, root Right 42 Bottom
