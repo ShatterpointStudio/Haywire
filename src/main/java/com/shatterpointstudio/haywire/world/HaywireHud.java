@@ -2,9 +2,6 @@ package com.shatterpointstudio.haywire.world;
 
 import com.hypixel.hytale.server.core.entity.entities.player.hud.CustomUIHud;
 import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
-import com.hypixel.hytale.server.core.ui.Anchor;
-import com.hypixel.hytale.server.core.ui.PatchStyle;
-import com.hypixel.hytale.server.core.ui.Value;
 import com.hypixel.hytale.protocol.packets.interface_.HudComponent;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -253,9 +250,8 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityQIconDim.Visible", !qReady);
         commands.set("#HaywireAbilityQChip.Visible", qReady);
         commands.set("#HaywireAbilityQChipDim.Visible", !qReady);
-        setErrorOverlay(commands, "#HaywireAbilityQError",
-                "Assets/OverlaySignatureAbilityErrorState.png", qErrorAlpha);
-        setChargeAnimation(commands, qChargeAnim);
+        setErrorOverlay(commands, "#HaywireAbilityQError", qErrorAlpha);
+        setChargeAnimation(commands, qChargeAnim, qReady);
         commands.set("#HaywireAbilityEState.Text", eState);
         commands.set("#HaywireAbilityEStateShadow.Text", eState);
         commands.set("#HaywireAbilityEReady.Visible", eReady);
@@ -265,8 +261,7 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityECooldown.Value", eCooldown);
         commands.set("#HaywireAbilityEChip.Visible", eReady);
         commands.set("#HaywireAbilityEChipDim.Visible", !eReady);
-        setErrorOverlay(commands, "#HaywireAbilityEError",
-                "Assets/OverlayAbilityErrorState.png", eErrorAlpha);
+        setErrorOverlay(commands, "#HaywireAbilityEError", eErrorAlpha);
         commands.set("#HaywireAbilityRState.Text", rState);
         commands.set("#HaywireAbilityRStateShadow.Text", rState);
         commands.set("#HaywireAbilityRReady.Visible", rReady);
@@ -276,61 +271,62 @@ public final class HaywireHud extends CustomUIHud {
         commands.set("#HaywireAbilityRCooldown.Value", rCooldown);
         commands.set("#HaywireAbilityRChip.Visible", rReady);
         commands.set("#HaywireAbilityRChipDim.Visible", !rReady);
-        setErrorOverlay(commands, "#HaywireAbilityRError",
-                "Assets/OverlayAbilityErrorState.png", rErrorAlpha);
+        setErrorOverlay(commands, "#HaywireAbilityRError", rErrorAlpha);
         update(false, commands);
     }
 
-    // Native error flash fades in and out (client-driven
-    // opacity on Overlay*ErrorState); replicate by setting
-    // the PatchStyle colour alpha each HUD tick.
-    private static void setErrorOverlay(UICommandBuilder commands, String id,
-                                        String texture, float alpha) {
-        commands.set(id + ".Visible", alpha > 0.0f);
-        if (alpha <= 0.0f) return;
-        PatchStyle style = new PatchStyle();
-        style.setTexturePath(Value.of(texture));
-        style.setColor(Value.of(String.format(java.util.Locale.US,
-                "#ffffff(%.2f)", Math.min(1.0f, alpha))));
-        commands.setObject(id + ".Background", style);
+    // Native error flash fades in and out. CRASH FIX
+    // 2026-12-28: setObject(...Background) PatchStyle
+    // updates disconnected the client ("Failed to apply
+    // CustomUI HUD commands") when a task completed.
+    // Only proven .Visible/.Text/.Value commands are
+    // sent now: the .ui file predefines alpha layers
+    // (25/50/75/100%) and we toggle the nearest one.
+    private static int alphaBucket(float alpha) {
+        if (alpha <= 0.0f) return 0;
+        if (alpha < 0.375f) return 25;
+        if (alpha < 0.625f) return 50;
+        if (alpha < 0.875f) return 75;
+        return 100;
     }
 
-    // Native Q charge animation: SignatureAbility.ui has
-    // no Animation fields — client code sweeps the
-    // CircularProgressBar gauge, shows ChargeMeter, and
-    // scales the ready disc (@BackgroundSignatureScaleSize
-    // 256 vs size 128). Replicate: gauge Value 0..1,
-    // meter fading in/out, ready disc pulsing larger and
-    // settling back to 128 centred.
-    private static void setChargeAnimation(UICommandBuilder commands, float anim) {
+    private static void setErrorOverlay(UICommandBuilder commands, String baseId,
+                                        float alpha) {
+        int bucket = alphaBucket(alpha);
+        for (int step : new int[]{25, 50, 75, 100}) {
+            commands.set(baseId + step + ".Visible", bucket == step);
+        }
+    }
+
+    // Native Q charge animation: gauge Value sweep,
+    // ChargeMeter fade, ready-disc pulse — all via
+    // predefined layers toggled with .Visible (see
+    // crash fix above; no setObject Anchor/Background).
+    private static void setChargeAnimation(UICommandBuilder commands, float anim,
+                                           boolean qReady) {
         boolean active = anim >= 0.0f;
         commands.set("#HaywireAbilityQChargeBar.Visible", active);
         commands.set("#HaywireAbilityQChargeShadow.Visible", active);
-        commands.set("#HaywireAbilityQChargeMeter.Visible", active);
-        Anchor anchor = new Anchor();
-        if (!active) {
-            anchor.setWidth(Value.of(128));
-            anchor.setHeight(Value.of(128));
-            anchor.setLeft(Value.of(0));
-            anchor.setTop(Value.of(0));
-            commands.setObject("#HaywireAbilityQReady.Anchor", anchor);
-            return;
+        float pulse = active
+                ? (float) Math.sin(Math.PI * Math.min(1.0f, anim)) : 0.0f;
+        if (active) {
+            commands.set("#HaywireAbilityQChargeBar.Value", anim);
+            commands.set("#HaywireAbilityQChargeShadow.Value", anim);
         }
-        float pulse = (float) Math.sin(Math.PI * Math.min(1.0f, anim));
-        commands.set("#HaywireAbilityQChargeBar.Value", anim);
-        commands.set("#HaywireAbilityQChargeShadow.Value", anim);
-        PatchStyle meter = new PatchStyle();
-        meter.setTexturePath(Value.of("Assets/ChargeMeterSignatureEnergyGain.png"));
-        meter.setColor(Value.of(String.format(java.util.Locale.US,
-                "#ffffff(%.2f)", pulse)));
-        commands.setObject("#HaywireAbilityQChargeMeter.Background", meter);
-        int size = 128 + Math.round(48 * pulse);
-        int offset = -(size - 128) / 2;
-        anchor.setWidth(Value.of(size));
-        anchor.setHeight(Value.of(size));
-        anchor.setLeft(Value.of(offset));
-        anchor.setTop(Value.of(offset));
-        commands.setObject("#HaywireAbilityQReady.Anchor", anchor);
+        int meterBucket = alphaBucket(pulse);
+        for (int step : new int[]{25, 50, 75, 100}) {
+            commands.set("#HaywireAbilityQChargeMeter" + step + ".Visible",
+                    active && meterBucket == step);
+        }
+        // Pulse disc sizes pre-defined in .ui: 144/160/176.
+        int pulseSize = !active || pulse < 0.25f ? 0
+                : pulse < 0.625f ? 144 : pulse < 0.875f ? 160 : 176;
+        for (int size : new int[]{144, 160, 176}) {
+            commands.set("#HaywireAbilityQReadyPulse" + size + ".Visible",
+                    pulseSize == size);
+        }
+        commands.set("#HaywireAbilityQReady.Visible",
+                qReady && pulseSize == 0);
     }
 
     void hideAbilities() {

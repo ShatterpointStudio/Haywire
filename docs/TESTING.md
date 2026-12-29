@@ -3,7 +3,19 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — chip height + charge/error animation (2026-12-28)
+## Latest retest — CustomUI disconnect fix (2026-12-28)
+
+Dynamic setObject Background/Anchor updates crashed
+the client on task completion ("Failed to apply
+CustomUI HUD commands"). Removed: error fade, charge
+meter fade and Q pulse now toggle predefined alpha/
+size layers with .Visible only; gauge uses .Value.
+Pull, mvn package, replace jar, restart, boot, join
+lobby FIRST. Riskiest: complete a task (Q charge
+animation, no disconnect), press Q uncharged and
+E/R on cooldown (red flash fades), chips 40x36px.
+
+## Previous retest — chip height + charge/error animation (2026-12-28)
 
 Upload haywire-charge-textures.zip Assets folder to
 src/main/resources/Common/UI/Custom/Haywire/ first

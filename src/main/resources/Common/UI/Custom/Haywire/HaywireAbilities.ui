@@ -35,7 +35,9 @@
 //   - E/R placeholder symbols (>> O) sit in the native
 //     54x54 Middle icon group until icon PNGs land.
 //   - Error overlays native (press while unavailable
-//     flashes red, HaywireHud toggles ~300ms); sword
+//     flashes red fading in/out; predefined alpha
+//     layers toggled Visible — dynamic setObject
+//     Background/Anchor crashed client 2026-12-28); sword
 //     not-ready = native unavailable opacity
 //     #ffffff(0.4), not a grey tint.
 //   - Charge progress bars + ChargeMeter included
@@ -86,6 +88,24 @@ Group #HaywireAbilitiesGroup {
             Visible: false;
           }
 
+          // Predefined pulse sizes (crash fix: no dynamic
+          // Anchor updates from server).
+          Group #HaywireAbilityQReadyPulse144 {
+            Anchor: (Width: 144, Height: 144, Left: -8, Top: -8);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse160 {
+            Anchor: (Width: 160, Height: 160, Left: -16, Top: -16);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+          Group #HaywireAbilityQReadyPulse176 {
+            Anchor: (Width: 176, Height: 176, Left: -24, Top: -24);
+            Background: "Assets/BackgroundSignatureAbilityReady.png";
+            Visible: false;
+          }
+
           Group #HaywireAbilityQNotReady {
             Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
             Background: "Assets/BackgroundSignatureAbilityNotReady.png";
@@ -128,17 +148,47 @@ Group #HaywireAbilitiesGroup {
               Visible: false;
             }
 
-            Group #HaywireAbilityQChargeMeter {
+            Group #HaywireAbilityQChargeMeter25 {
               Anchor: (Width: 84, Height: 84);
               Visible: false;
-              Background: "Assets/ChargeMeterSignatureEnergyGain.png";
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.25));
+            }
+            Group #HaywireAbilityQChargeMeter50 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.50));
+            }
+            Group #HaywireAbilityQChargeMeter75 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(0.75));
+            }
+            Group #HaywireAbilityQChargeMeter100 {
+              Anchor: (Width: 84, Height: 84);
+              Visible: false;
+              Background: (TexturePath: "Assets/ChargeMeterSignatureEnergyGain.png", Color: #ffffff(1.00));
             }
           }
 
           Group {
-            Group #HaywireAbilityQError {
+            Group #HaywireAbilityQError25 {
               Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
-              Background: "Assets/OverlaySignatureAbilityErrorState.png";
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.25));
+              Visible: false;
+            }
+            Group #HaywireAbilityQError50 {
+              Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.50));
+              Visible: false;
+            }
+            Group #HaywireAbilityQError75 {
+              Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(0.75));
+              Visible: false;
+            }
+            Group #HaywireAbilityQError100 {
+              Anchor: (Width: @BackgroundSignatureSize, Height: @BackgroundSignatureSize);
+              Background: (TexturePath: "Assets/OverlaySignatureAbilityErrorState.png", Color: #ffffff(1.00));
               Visible: false;
             }
           }
@@ -258,8 +308,23 @@ Group #HaywireAbilitiesGroup {
         }
 
         Group {
-          Group #HaywireAbilityEError {
-            Background: PatchStyle(TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff);
+          Group #HaywireAbilityEError25 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.25));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError50 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.50));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError75 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.75));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityEError100 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(1.00));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
@@ -365,8 +430,23 @@ Group #HaywireAbilitiesGroup {
         }
 
         Group {
-          Group #HaywireAbilityRError {
-            Background: PatchStyle(TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff);
+          Group #HaywireAbilityRError25 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.25));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError50 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.50));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError75 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(0.75));
+            Anchor: (Width: 66, Height: 66);
+            Visible: false;
+          }
+          Group #HaywireAbilityRError100 {
+            Background: (TexturePath: "Assets/OverlayAbilityErrorState.png", Color: #ffffff(1.00));
             Anchor: (Width: 66, Height: 66);
             Visible: false;
           }
