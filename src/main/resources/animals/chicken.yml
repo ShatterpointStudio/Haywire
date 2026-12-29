@@ -77,7 +77,7 @@ vaulting_enabled: false
 # Q 360 spin attack (battleaxe whirlwind clip, no axe shown),
 # E speed burst, R egg bomb blind
 # (knocks the farmer back inside spin_radius), passive
-# double jump + hold-space flutter/glide while falling, small hitbox (0.6 x 0.9, slips 1-block
+# double jump + hold-space flutter/glide while falling, small hitbox (0.55 x 0.85, scale pinned 1.0, slips 1-block
 # gaps; asset Haywire_Chicken_Small, eye height untouched).
 # Free chickens only — never carried/penned/escaped.
 # Burst multiplier 1.6 is baked into
@@ -101,4 +101,11 @@ double_jump_velocity: 8.5
 spin_charge_cooldown_seconds: 1.0
 spin_radius: 2.5
 spin_knockback: 9.0
-spin_duration_seconds: 0.6
+# Extended 2026-12-28: whirlwind clip replays halfway.
+# Live key: SpinDurationSeconds. Default: 1.2
+spin_duration_seconds: 1.2
+# Axe-swing particles re-spawn this often while spinning
+# (vanilla Battleaxe_Whirlwind effect particles).
+# Live key: SpinParticleIntervalSeconds. Default: 0.15
+# 0 turns the particles off.
+spin_particle_interval_seconds: 0.15

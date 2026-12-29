@@ -14,6 +14,7 @@ import com.hypixel.hytale.server.core.modules.physics.component.Velocity;
 import com.hypixel.hytale.server.core.modules.splitvelocity.VelocityConfig;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
+import com.hypixel.hytale.server.core.universe.world.ParticleUtil;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.shatterpointstudio.haywire.config.AnimalConfig;
@@ -84,6 +85,9 @@ public final class ChickenAbilities {
         boolean spinCharged;
         long spinEndsAtMs;
         long spinStartedAtMs;
+        long spinNextParticleMs;
+        boolean spinClipReplayed;
+        boolean spinHitDone;
         float spinStartYaw;
         boolean spinYawKnown;
         boolean airborne;
@@ -116,6 +120,8 @@ public final class ChickenAbilities {
     private boolean eggBlindShown;
     private int velocityLogged;
     private boolean spinAnimationLogged;
+    private java.util.List<String> spinParticleIds;
+    private boolean spinParticlesLogged;
 
     ChickenAbilities(HaywireGame game, WorldBridge bridge, Consumer<String> log) {
         this.game = game;
@@ -240,6 +246,9 @@ public final class ChickenAbilities {
         state.spinReadyAtMs = now + (long) (config.spinChargeCooldownSeconds * 1000);
         state.spinStartedAtMs = now;
         state.spinEndsAtMs = now + (long) (config.spinDurationSeconds * 1000);
+        state.spinNextParticleMs = now;
+        state.spinClipReplayed = false;
+        state.spinHitDone = false;
         state.spinYawKnown = false;
         log.accept("Haywire chicken: spin attack for " + playerId);
         PlayerRef chickenRef = bridge.playerRefOf(playerId);
@@ -284,6 +293,7 @@ public final class ChickenAbilities {
             TransformComponent transform = store.getComponent(ref,
                     TransformComponent.getComponentType());
             boolean axeClipPlayed = playBattleaxeSpin(ref, store);
+            spawnSpinParticles(ref, store, transform);
             if (!axeClipPlayed) {
                 // Fallback only: flap + server body-yaw turn.
                 if (transform != null) {
@@ -316,12 +326,139 @@ public final class ChickenAbilities {
             double kz = horizontal > 0.01 ? dz / horizontal * config.spinKnockback : config.spinKnockback;
             Ref<EntityStore> farmerEntity = farmerRef.getReference();
             if (farmerEntity == null || !farmerEntity.isValid()) return;
+            state.spinHitDone = true;
             setVelocity(store, farmerEntity, kx, 5.0, kz);
             bridge.sendChat(farmerRef, "Haywire: a chicken spin-attacked you!");
             bridge.sendChat(chickenRef, "Haywire: spin hit! Farmer knocked back.");
             log.accept("Haywire chicken: spin knocked farmer back at " + distance + " blocks");
         } catch (RuntimeException error) {
             log.accept("Haywire chicken: spin failed: " + error);
+        }
+    }
+
+    // While spinning (extended duration): re-spawn the
+    // axe-swing particles on the config interval, replay
+    // the whirlwind clip halfway so the animation fills
+    // the whole spin, and knock the farmer back if they
+    // step into radius mid-spin (once per spin).
+    private void spinTick(PlayerRef playerRef, String playerId,
+                          State state, long now) {
+        AnimalConfig config = config();
+        boolean particlesDue = config.spinParticleIntervalSeconds > 0
+                && now >= state.spinNextParticleMs;
+        boolean replayDue = !state.spinClipReplayed
+                && now >= state.spinStartedAtMs
+                        + (state.spinEndsAtMs - state.spinStartedAtMs) / 2;
+        if (!particlesDue && !replayDue && state.spinHitDone) return;
+        if (particlesDue) {
+            state.spinNextParticleMs = now
+                    + (long) (config.spinParticleIntervalSeconds * 1000);
+        }
+        if (replayDue) state.spinClipReplayed = true;
+        Universe universe = Universe.get();
+        World world = universe == null ? null
+                : universe.getWorld(playerRef.getWorldUuid());
+        if (world == null) return;
+        bridge.safeExecute(world, () -> {
+            try {
+                Ref<EntityStore> ref = playerRef.getReference();
+                if (ref == null || !ref.isValid()) return;
+                Store<EntityStore> store = ref.getStore();
+                TransformComponent transform = store.getComponent(ref,
+                        TransformComponent.getComponentType());
+                if (particlesDue) spawnSpinParticles(ref, store, transform);
+                if (replayDue) playBattleaxeSpin(ref, store);
+                if (!state.spinHitDone && transform != null) {
+                    spinKnockback(playerId, playerRef, state, transform, store);
+                }
+            } catch (RuntimeException error) {
+                log.accept("Haywire chicken: spin tick failed: " + error);
+            }
+        });
+    }
+
+    // Farmer knockback if inside SpinRadius (once per spin).
+    private void spinKnockback(String playerId, PlayerRef chickenRef,
+                               State state, TransformComponent transform,
+                               Store<EntityStore> store) {
+        String farmerId = game.getFarmerId();
+        if (farmerId == null || game.isDummy(farmerId)) return;
+        PlayerRef farmerRef = bridge.playerRefOf(farmerId);
+        if (farmerRef == null) return;
+        org.joml.Vector3d chickenPos = transform.getPosition();
+        org.joml.Vector3d farmerPos = farmerRef.getTransform().getPosition();
+        double dx = farmerPos.x() - chickenPos.x();
+        double dz = farmerPos.z() - chickenPos.z();
+        double dy = farmerPos.y() - chickenPos.y();
+        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        AnimalConfig config = config();
+        if (distance > config.spinRadius) return;
+        double horizontal = Math.hypot(dx, dz);
+        double kx = horizontal > 0.01 ? dx / horizontal * config.spinKnockback : 0;
+        double kz = horizontal > 0.01 ? dz / horizontal * config.spinKnockback
+                : config.spinKnockback;
+        Ref<EntityStore> farmerEntity = farmerRef.getReference();
+        if (farmerEntity == null || !farmerEntity.isValid()) return;
+        state.spinHitDone = true;
+        setVelocity(store, farmerEntity, kx, 5.0, kz);
+        bridge.sendChat(farmerRef, "Haywire: a chicken spin-attacked you!");
+        bridge.sendChat(chickenRef, "Haywire: spin hit! Farmer knocked back.");
+        log.accept("Haywire chicken: spin knocked farmer back at "
+                + distance + " blocks");
+    }
+
+    // The axe-swing particles: read the vanilla
+    // Battleaxe_Whirlwind entity effect's own particle
+    // systems from the asset map at runtime (never a
+    // guessed id), cache the ids, log them once.
+    private java.util.List<String> spinParticleIds() {
+        if (spinParticleIds != null) return spinParticleIds;
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        try {
+            var effect = com.hypixel.hytale.server.core.asset.type
+                    .entityeffect.config.EntityEffect.getAssetMap()
+                    .getAsset("Battleaxe_Whirlwind");
+            if (effect != null && effect.getApplicationEffects() != null) {
+                var packet = effect.getApplicationEffects().toPacket();
+                if (packet.particles != null) {
+                    for (var particle : packet.particles) {
+                        if (particle != null && particle.systemId != null
+                                && !ids.contains(particle.systemId)) {
+                            ids.add(particle.systemId);
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException error) {
+            log.accept("Haywire chicken: spin particle lookup failed: " + error);
+        }
+        spinParticleIds = ids;
+        if (!spinParticlesLogged) {
+            spinParticlesLogged = true;
+            log.accept("Haywire chicken: axe-swing particle systems "
+                    + "from Battleaxe_Whirlwind: " + ids
+                    + (ids.isEmpty()
+                            ? " — none found, spin has no particles" : ""));
+        }
+        return ids;
+    }
+
+    private void spawnSpinParticles(Ref<EntityStore> ref,
+                                    Store<EntityStore> store,
+                                    TransformComponent transform) {
+        if (transform == null) return;
+        if (config().spinParticleIntervalSeconds <= 0) return;
+        org.joml.Vector3d pos = transform.getPosition();
+        org.joml.Vector3d at = new org.joml.Vector3d(
+                pos.x(), pos.y() + 0.5, pos.z());
+        for (String id : spinParticleIds()) {
+            try {
+                ParticleUtil.spawnParticleEffect(id, at, store);
+            } catch (RuntimeException error) {
+                log.accept("Haywire chicken: spin particle " + id
+                        + " failed: " + error);
+                break;
+            }
         }
     }
 
@@ -433,6 +570,9 @@ public final class ChickenAbilities {
                 bridge.removeEffect(playerId, SPEED_BURST_EFFECT);
             }
             updateHud(playerId, now, false);
+            if (now < state.spinEndsAtMs) {
+                spinTick(playerRef, playerId, state, now);
+            }
             pollMovement(playerRef, playerId, state, now);
         }
     }

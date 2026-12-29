@@ -3,7 +3,29 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — red error pulse restored (2026-12-28)
+## Latest retest — Q spin particles + longer spin (2026-12-28)
+
+Q spin now lasts 1.2s (was 0.6; saved 0.6 in
+chicken.json migrates once, edit SpinDurationSeconds
+to tune), whirlwind clip replays halfway, and the
+vanilla axe-swing particles (read from the
+Battleaxe_Whirlwind effect) re-spawn every
+SpinParticleIntervalSeconds (0.15, 0 = off) through
+the spin. Farmer stepping into radius mid-spin is
+knocked back once. Pull, mvn package, replace jar,
+restart, boot — console should log the spin duration
+migration once. Join lobby FIRST. Chicken run:
+complete a task, press Q — longer spin with axe
+particles around the chicken, no disconnect. Console
+logs the particle system ids found (or none found).
+Also: chicken size is now pinned (MinScale=MaxScale
+1.0, hitbox 0.55x0.85) — vanilla random scale made
+morphed chickens vary and sometimes miss 1-block
+gaps. In the chicken run, slip through a 1-block-tall
+gap several times / across matches; size should be
+identical every morph.
+
+## Previous retest — red error pulse restored (2026-12-28)
 
 The red flash is back as a smooth pulsing fade
 (vanilla alpha 1.0<->0.4, ~850ms, fading out at

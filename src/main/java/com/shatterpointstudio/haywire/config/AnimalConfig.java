@@ -124,6 +124,12 @@ public class AnimalConfig {
                 .append(new KeyedCodec<>("SpinChargeCooldownSeconds", Codec.DOUBLE),
                         (config, value) -> config.spinChargeCooldownSeconds = value,
                         config -> config.spinChargeCooldownSeconds).add()
+                .append(new KeyedCodec<>("SpinParticleIntervalSeconds", Codec.DOUBLE),
+                        (config, value) -> config.spinParticleIntervalSeconds = value,
+                        config -> config.spinParticleIntervalSeconds).add()
+                .append(new KeyedCodec<>("ChickenSpinVersion", Codec.INTEGER),
+                        (config, value) -> config.chickenSpinVersion = value,
+                        config -> config.chickenSpinVersion).add()
                 .build();
     }
 
@@ -257,7 +263,12 @@ public class AnimalConfig {
     public double spinCooldownSeconds = 10.0;
     public double spinRadius = 2.5;
     public double spinKnockback = 9.0;
-    public double spinDurationSeconds = 0.6;
+    // Extended 2026-12-28 (Alayna): 0.6 felt too short;
+    // clip replays halfway so the whirlwind fills it.
+    public double spinDurationSeconds = 1.2;
+    // How often the axe-swing particles re-spawn while
+    // spinning. 0 turns the particles off.
+    public double spinParticleIntervalSeconds = 0.15;
     // Short anti-double-tap gap only; the real gate is the
     // task-earned charge (SpinCooldownSeconds is retired).
     public double spinChargeCooldownSeconds = 1.0;
@@ -269,6 +280,8 @@ public class AnimalConfig {
     // after which saved chicken numbers win again as usual.
     // Other animals ignore it.
     public int chickenCooldownVersion = 0;
+    // One-time spin-duration migration marker (0.6 -> 1.2).
+    public int chickenSpinVersion = 0;
 
     // One-time size migration marker. 0 = pre-big-pig saved
     // values; applyPigSizeMigration() bumps pig to the 1.35
@@ -293,6 +306,18 @@ public class AnimalConfig {
         chickenCooldownVersion = 1;
         if (speedBurstCooldownSeconds == 12.0) {
             speedBurstCooldownSeconds = 15.0;
+            return true;
+        }
+        return false;
+    }
+
+    // Spin-duration migration (2026-12-28): untouched saved
+    // 0.6 moves to the extended 1.2 once; custom values win.
+    public boolean applyChickenSpinMigration() {
+        if (chickenSpinVersion >= 1) return false;
+        chickenSpinVersion = 1;
+        if (spinDurationSeconds == 0.6) {
+            spinDurationSeconds = 1.2;
             return true;
         }
         return false;
@@ -345,6 +370,7 @@ public class AnimalConfig {
         spinKnockback = clamp(spinKnockback, 0.0, 30.0);
         spinDurationSeconds = clamp(spinDurationSeconds, 0.2, 3.0);
         spinChargeCooldownSeconds = clamp(spinChargeCooldownSeconds, 0.0, 30.0);
+        spinParticleIntervalSeconds = clamp(spinParticleIntervalSeconds, 0.0, 2.0);
         if (struggleHitsToBreakFree < 1) {
             struggleHitsToBreakFree = 1;
         }
