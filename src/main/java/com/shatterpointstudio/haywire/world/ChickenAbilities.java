@@ -4,6 +4,7 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.protocol.ChangeVelocityType;
+import com.hypixel.hytale.protocol.VelocityThresholdStyle;
 import com.hypixel.hytale.server.core.asset.type.itemanimation.config.ItemPlayerAnimations;
 import com.hypixel.hytale.server.core.entity.AnimationUtils;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
@@ -123,6 +124,14 @@ public final class ChickenAbilities {
         // DiveSpeedToEnergyRatio): diving banks it,
         // looking up spends it to climb. Reset on land.
         double flutterEnergy;
+        // Actual movement velocity sampled from position
+        // change (includes split-velocity layers, which
+        // client velocity excludes) — flutter feedback.
+        double lastPosX, lastPosY, lastPosZ;
+        long lastPosAtMs;
+        double actualVelX, actualVelY, actualVelZ;
+        boolean actualVelKnown;
+        long lastFlutterLogMs;
         long lastGroundPressAtMs;
         long lastHudMs;
         // Simplified ability animation (2026-12-28):
@@ -1085,6 +1094,8 @@ public final class ChickenAbilities {
                     state.flutterActiveSinceMs = 0;
                     state.lastFlutterSoundAtMs = 0;
                     state.flutterSampleAtMs = 0;
+                    state.actualVelKnown = false;
+                    state.lastPosAtMs = 0;
                     // Keep a fresh buffered press: the poll
                     // may still see ground for a tick after
                     // takeoff. Stale buffers expire here.
@@ -1098,6 +1109,47 @@ public final class ChickenAbilities {
                 if (!state.airborne) {
                     state.airborne = true;
                     state.airborneSinceMs = tickNow;
+                }
+                // Sample ACTUAL velocity from position change.
+                // Client velocity excludes the split-velocity
+                // layers flutter adds, so feeding it back made
+                // corrections blind: with layers dying at once
+                // (see addVelocityDelta) nothing moved, and
+                // with layers persisting they would stack
+                // unseen. Position change sees the truth.
+                {
+                    TransformComponent tp = store.getComponent(ref,
+                            TransformComponent.getComponentType());
+                    if (tp != null) {
+                        var pp = tp.getPosition();
+                        long dtMs = tickNow - state.lastPosAtMs;
+                        if (state.lastPosAtMs > 0 && dtMs >= 10
+                                && dtMs <= 250) {
+                            double dt = dtMs / 1000.0;
+                            double ivx = (pp.x() - state.lastPosX) / dt;
+                            double ivy = (pp.y() - state.lastPosY) / dt;
+                            double ivz = (pp.z() - state.lastPosZ) / dt;
+                            if (Math.hypot(ivx, ivz) < 60
+                                    && Math.abs(ivy) < 60) {
+                                if (state.actualVelKnown) {
+                                    state.actualVelX = state.actualVelX * 0.5 + ivx * 0.5;
+                                    state.actualVelY = state.actualVelY * 0.5 + ivy * 0.5;
+                                    state.actualVelZ = state.actualVelZ * 0.5 + ivz * 0.5;
+                                } else {
+                                    state.actualVelX = ivx;
+                                    state.actualVelY = ivy;
+                                    state.actualVelZ = ivz;
+                                    state.actualVelKnown = true;
+                                }
+                            } else {
+                                state.actualVelKnown = false;
+                            }
+                        }
+                        state.lastPosX = pp.x();
+                        state.lastPosY = pp.y();
+                        state.lastPosZ = pp.z();
+                        state.lastPosAtMs = tickNow;
+                    }
                 }
                 // Buffered early press: fire the moment the
                 // takeoff delay ends, unless it went stale.
@@ -1273,8 +1325,14 @@ public final class ChickenAbilities {
                         // Energy: diving banks it at
                         // dive-speed / ratio per second;
                         // looking up spends it to climb.
-                        double alongNow = clientVel.x() * dirX
-                                + clientVel.z() * dirZ;
+                        double feedVx = state.actualVelKnown
+                                ? state.actualVelX : clientVel.x();
+                        double feedVy = state.actualVelKnown
+                                ? state.actualVelY : clientVel.y();
+                        double feedVz = state.actualVelKnown
+                                ? state.actualVelZ : clientVel.z();
+                        double alongNow = feedVx * dirX
+                                + feedVz * dirZ;
                         if (pitch < -0.2) {
                             state.flutterEnergy = Math.min(100.0,
                                     state.flutterEnergy + Math.max(0.0,
@@ -1290,8 +1348,8 @@ public final class ChickenAbilities {
                             state.flutterEnergy = Math.max(0.0,
                                     state.flutterEnergy - climb * 0.05 * 10.0);
                         }
-                        double[] delta = flutterDelta(clientVel.x(),
-                                clientVel.y(), clientVel.z(),
+                        double[] delta = flutterDelta(feedVx,
+                                feedVy, feedVz,
                                 dirX, dirZ, pitch,
                                 baseFall, baseSpeed, diveSpeed,
                                 diveFall,
@@ -1302,6 +1360,18 @@ public final class ChickenAbilities {
                             state.lastFlutterAtMs = tickNow;
                             addVelocityDelta(store, ref,
                                     delta[0], delta[1], delta[2]);
+                            if (tickNow - state.lastFlutterLogMs >= 2000) {
+                                state.lastFlutterLogMs = tickNow;
+                                log.accept("Haywire chicken: flutter actualVel=("
+                                        + Math.round(feedVx * 10) / 10.0 + ","
+                                        + Math.round(feedVy * 10) / 10.0 + ","
+                                        + Math.round(feedVz * 10) / 10.0
+                                        + ") targetSpeed=" + Math.round(baseSpeed * 10) / 10.0
+                                        + " fallCap=" + baseFall
+                                        + " delta=(" + Math.round(delta[0] * 100) / 100.0
+                                        + "," + Math.round(delta[1] * 100) / 100.0
+                                        + "," + Math.round(delta[2] * 100) / 100.0 + ")");
+                            }
                         }
                     }
                 }
@@ -1488,12 +1558,25 @@ public final class ChickenAbilities {
                                   double x, double y, double z) {
         Velocity velocity = store.getComponent(ref, Velocity.getComponentType());
         if (velocity == null) return;
-        // Threshold 0: the default VelocityConfig
-        // threshold is 1.0, at/above the size of a
-        // gentle flutter correction, so small deltas
-        // could be swallowed before they moved her.
+        // Vanilla VelocityConfig values (exact jump/dash
+        // shape from Weapons assets + Haywire_DoubleJump):
+        // AirResistance 0.97, AirResistanceMax 0.96,
+        // GroundResistance 0.94, GroundResistanceMax 0.82,
+        // Threshold 3, Style Exp. NEVER threshold 0 with
+        // the default AirResistanceMax 0: threshold is the
+        // speed where resistance transitions to the Max
+        // values, so 0 put every correction fully at
+        // resistance 0 and each layer died at once —
+        // flutter fell fast with no forward glide at all
+        // (live 2026-12-30). Vanilla never ships Max 0
+        // with a low threshold; Max stays near Resistance.
         VelocityConfig config = new VelocityConfig();
-        config.setThreshold(0.0f);
+        config.setAirResistance(0.97f);
+        config.setAirResistanceMax(0.96f);
+        config.setGroundResistance(0.94f);
+        config.setGroundResistanceMax(0.82f);
+        config.setThreshold(3.0f);
+        config.setStyle(VelocityThresholdStyle.Exp);
         velocity.addInstruction(new org.joml.Vector3d(x, y, z),
                 config, ChangeVelocityType.Add);
     }

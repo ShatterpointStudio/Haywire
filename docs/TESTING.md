@@ -3,7 +3,39 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — flexible exact-scrap server flutter (2026-12-29)
+## Latest retest — flutter correction layers were dying at once (2026-12-30)
+
+Alayna: rebuilt flutter fell very quickly, no forward
+glide. Cause: flutter corrections used VelocityConfig
+threshold 0 with the default AirResistanceMax 0.
+Threshold is the speed where resistance transitions to
+the Max values, so every correction layer was fully at
+resistance 0 and died immediately. Vanilla jump/dash
+assets always use Threshold 3-5 with AirResistanceMax
+near AirResistance (0.96-0.98), never 0. Corrections
+now use the exact vanilla shape (Air 0.97/0.96, Ground
+0.94/0.82, Threshold 3, Exp), and feedback now uses
+ACTUAL velocity sampled from position change, which
+includes the split-velocity layers client velocity
+excludes, so layers can neither die unseen nor stack
+unseen. Exact scrap values stay individual chicken.json
+keys, no item. Console logs actual velocity/target/
+delta every 2s while fluttering. Pull, mvn package,
+replace jar, restart, boot FIRST, join lobby FIRST,
+chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Risks first: (1) From a height hold Space — forward
+glide builds toward scrap speed, fall slows to the
+cap, flap sound; send the flutter actualVel console
+line either way. (2) Look down dive, look up slow/
+climb, release normal fall. (3) Wall hold slides
+down, no upward fling; double jump then hold flows in.
+
+## Previous retest — flexible exact-scrap server flutter (2026-12-29)
 
 Alayna's log proved it: scrap values printed, nothing
 happened in game. No-item ToggleGlider does nothing
