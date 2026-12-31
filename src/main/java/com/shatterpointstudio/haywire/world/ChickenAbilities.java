@@ -1234,6 +1234,12 @@ public final class ChickenAbilities {
                 boolean risingNow = clientVel != null
                         && clientVel.y() > 1.0;
                 if (!holdingJump || risingNow) {
+                    // Release: cancel the glide layer at
+                    // once so normal fall resumes instead
+                    // of coasting on the decaying layer.
+                    if (state.flutterActiveSinceMs > 0) {
+                        setVelocityLayer(store, ref, 0, 0, 0);
+                    }
                     state.flutterHoldSinceMs = 0;
                     state.flutterActiveSinceMs = 0;
                     state.lastFlutterSoundAtMs = 0;
@@ -1296,7 +1302,13 @@ public final class ChickenAbilities {
                             state.flutterSampleAtMs = tickNow;
                         }
                     }
-                    if (!wallBlocked) {
+                    if (wallBlocked) {
+                        // Cancel the glide layer so she
+                        // slides down the wall instead of
+                        // hovering on the fall-cancel layer.
+                        state.lastFlutterAtMs = tickNow;
+                        setVelocityLayer(store, ref, 0, 0, 0);
+                    } else {
                         playFlutterSound(store, ref, state, tickNow);
                         // Exact scrap values, now flexible
                         // chicken.json keys (Alayna
@@ -1333,7 +1345,7 @@ public final class ChickenAbilities {
                                 ? state.actualVelZ : clientVel.z();
                         double alongNow = feedVx * dirX
                                 + feedVz * dirZ;
-                        if (pitch < -0.2) {
+                        if (pitch < -0.35) {
                             state.flutterEnergy = Math.min(100.0,
                                     state.flutterEnergy + Math.max(0.0,
                                             alongNow - baseSpeed)
@@ -1341,37 +1353,53 @@ public final class ChickenAbilities {
                                             * 0.05 * 10.0);
                         }
                         double climb = 0.0;
-                        if (pitch > 0.2 && state.flutterEnergy > 0) {
+                        if (pitch > 0.35 && state.flutterEnergy > 0) {
                             climb = Math.min(
                                     cfg.flutterEnergyClimbRate / 10.0,
                                     state.flutterEnergy);
                             state.flutterEnergy = Math.max(0.0,
                                     state.flutterEnergy - climb * 0.05 * 10.0);
                         }
-                        double[] delta = flutterDelta(feedVx,
-                                feedVy, feedVz,
+                        // Split velocity is a LAYER on top
+                        // of client velocity, and each
+                        // instruction replaces that layer
+                        // (live log 2026-12-30: Add delta
+                        // 2.4 every 50ms never accumulated,
+                        // actual forward decayed 4 -> 1.2,
+                        // Y delta 0 while client fall ran
+                        // unchecked = shooting down). So
+                        // the layer must be target MINUS
+                        // CLIENT velocity, refreshed as a
+                        // Set every 50ms. Computing it
+                        // against actual velocity (which
+                        // already includes the layer)
+                        // double-counted and left the
+                        // layer tiny.
+                        double[] layer = flutterLayer(
+                                clientVel.x(), clientVel.y(),
+                                clientVel.z(), alongNow,
                                 dirX, dirZ, pitch,
                                 baseFall, baseSpeed, diveSpeed,
-                                diveFall,
-                                cfg.flutterFallSpeedMultiplier,
-                                cfg.flutterDiveFallSpeedMultiplier,
-                                climb);
-                        if (delta != null) {
-                            state.lastFlutterAtMs = tickNow;
-                            addVelocityDelta(store, ref,
-                                    delta[0], delta[1], delta[2]);
-                            if (tickNow - state.lastFlutterLogMs >= 2000) {
-                                state.lastFlutterLogMs = tickNow;
-                                log.accept("Haywire chicken: flutter actualVel=("
-                                        + Math.round(feedVx * 10) / 10.0 + ","
-                                        + Math.round(feedVy * 10) / 10.0 + ","
-                                        + Math.round(feedVz * 10) / 10.0
-                                        + ") targetSpeed=" + Math.round(baseSpeed * 10) / 10.0
-                                        + " fallCap=" + baseFall
-                                        + " delta=(" + Math.round(delta[0] * 100) / 100.0
-                                        + "," + Math.round(delta[1] * 100) / 100.0
-                                        + "," + Math.round(delta[2] * 100) / 100.0 + ")");
-                            }
+                                diveFall, climb);
+                        state.lastFlutterAtMs = tickNow;
+                        setVelocityLayer(store, ref,
+                                layer[0], layer[1], layer[2]);
+                        if (tickNow - state.lastFlutterLogMs >= 2000) {
+                            state.lastFlutterLogMs = tickNow;
+                            log.accept("Haywire chicken: flutter actualVel=("
+                                    + Math.round(feedVx * 10) / 10.0 + ","
+                                    + Math.round(feedVy * 10) / 10.0 + ","
+                                    + Math.round(feedVz * 10) / 10.0
+                                    + ") clientVel=("
+                                    + Math.round(clientVel.x() * 10) / 10.0 + ","
+                                    + Math.round(clientVel.y() * 10) / 10.0 + ","
+                                    + Math.round(clientVel.z() * 10) / 10.0
+                                    + ") pitch=" + Math.round(pitch * 100) / 100.0
+                                    + " targetSpeed=" + Math.round(baseSpeed * 10) / 10.0
+                                    + " fallCap=" + baseFall
+                                    + " layer=(" + Math.round(layer[0] * 100) / 100.0
+                                    + "," + Math.round(layer[1] * 100) / 100.0
+                                    + "," + Math.round(layer[2] * 100) / 100.0 + ")");
                         }
                     }
                 }
@@ -1505,14 +1533,19 @@ public final class ChickenAbilities {
                                         double diveFallMultiplier,
                                         double climbSpeed) {
         double p = Math.max(-1.0, Math.min(1.0, pitch));
-        double fallCap = p < 0
-                ? baseFallCap + (-p)
-                        * Math.max(0.0, diveFallCap - baseFallCap)
-                : baseFallCap * (1.0 - 0.5 * p);
-        double glideSpeed = p < 0
-                ? baseGlideSpeed + (-p)
-                        * Math.max(0.0, diveGlideSpeed - baseGlideSpeed)
-                : baseGlideSpeed * (1.0 - 0.4 * p);
+        // Deadband: normal third-person look is already
+        // pitched down ~0.3, and treating that as a dive
+        // raised the fall cap so Y correction was 0 in
+        // Alayna's 2026-12-30 log. Dive/climb only past
+        // a deliberate steep look.
+        double dive = Math.max(0.0, (-p - 0.35) / 0.65);
+        double up = Math.max(0.0, (p - 0.35) / 0.65);
+        double fallCap = baseFallCap
+                + dive * Math.max(0.0, diveFallCap - baseFallCap);
+        fallCap *= (1.0 - 0.5 * up);
+        double glideSpeed = baseGlideSpeed
+                + dive * Math.max(0.0, diveGlideSpeed - baseGlideSpeed);
+        glideSpeed *= (1.0 - 0.4 * up);
         // Cap is finite (wall stacking) but must beat
         // gravity between 100ms corrections: the 1.0
         // cap shipped 2026-12-29 could not hold the
@@ -1549,6 +1582,69 @@ public final class ChickenAbilities {
         }
         if (dy == 0.0 && horizontal < 0.05) return null;
         return new double[] {dx, dy, dz};
+    }
+
+    // Pure flutter LAYER (harness-tested): the split-
+    // velocity layer that, added to CLIENT velocity,
+    // gives the scrap-glider target total. Target
+    // forward = glide speed (dive-adjusted, momentum
+    // along heading preserved), target vy = -fall cap
+    // (or +climb when spending dive energy). Pitch
+    // deadband 0.35 both ways (see flutterDelta).
+    public static double[] flutterLayer(double clientVx,
+                                        double clientVy,
+                                        double clientVz,
+                                        double actualAlong,
+                                        double dirX, double dirZ,
+                                        double pitch,
+                                        double baseFallCap,
+                                        double baseGlideSpeed,
+                                        double diveGlideSpeed,
+                                        double diveFallCap,
+                                        double climbSpeed) {
+        double p = Math.max(-1.0, Math.min(1.0, pitch));
+        double dive = Math.max(0.0, (-p - 0.35) / 0.65);
+        double up = Math.max(0.0, (p - 0.35) / 0.65);
+        double fallCap = (baseFallCap
+                + dive * Math.max(0.0, diveFallCap - baseFallCap))
+                * (1.0 - 0.5 * up);
+        double glideSpeed = (baseGlideSpeed
+                + dive * Math.max(0.0, diveGlideSpeed - baseGlideSpeed))
+                * (1.0 - 0.4 * up);
+        double targetSpeed = Math.max(glideSpeed, actualAlong);
+        double targetVy = climbSpeed > 0 ? climbSpeed : -fallCap;
+        double lx = dirX * targetSpeed - clientVx;
+        double lz = dirZ * targetSpeed - clientVz;
+        double horizontal = Math.hypot(lx, lz);
+        double maxLayer = 20.0;
+        if (horizontal > maxLayer) {
+            lx = lx / horizontal * maxLayer;
+            lz = lz / horizontal * maxLayer;
+        }
+        double ly = Math.max(-10.0, Math.min(30.0,
+                targetVy - clientVy));
+        return new double[] {lx, ly, lz};
+    }
+
+    // Set the split-velocity layer (replaces the
+    // previous layer) with the vanilla VelocityConfig
+    // shape. See addVelocityDelta for why threshold 0 /
+    // AirResistanceMax 0 must never be used.
+    private void setVelocityLayer(Store<EntityStore> store,
+                                  Ref<EntityStore> ref,
+                                  double x, double y, double z) {
+        Velocity velocity = store.getComponent(ref,
+                Velocity.getComponentType());
+        if (velocity == null) return;
+        VelocityConfig config = new VelocityConfig();
+        config.setAirResistance(0.97f);
+        config.setAirResistanceMax(0.96f);
+        config.setGroundResistance(0.94f);
+        config.setGroundResistanceMax(0.82f);
+        config.setThreshold(3.0f);
+        config.setStyle(VelocityThresholdStyle.Exp);
+        velocity.addInstruction(new org.joml.Vector3d(x, y, z),
+                config, ChangeVelocityType.Set);
     }
 
     // Add a velocity delta (split-velocity layer) instead

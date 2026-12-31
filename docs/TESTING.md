@@ -3,7 +3,39 @@
 You do not need 3 friends online to test the lobby. This page explains
 how to test it alone, using test dummies.
 
-## Latest retest — flutter correction layers were dying at once (2026-12-30)
+## Latest retest — flutter layer vs client velocity (2026-12-30)
+
+Alayna: flutter shot almost directly down. Her log:
+actualVel (-1.1,-1.8,4) then (0.2,-2.7,1.2), delta
+(0.53,0,2.34) / (0.25,0,2.39), target 11, fall cap 2.
+Cause: split velocity is a layer ON TOP of client
+velocity and each instruction replaces that layer, so
+Add deltas never accumulated; computing the delta
+against actual velocity (already including the layer)
+double-counted, the layer stayed ~2.4, forward decayed,
+and Y delta was 0 while client fall ran unchecked.
+Normal third-person look also counted as a dive,
+raising the fall cap. Fix: layer = scrap target MINUS
+client velocity, Set-refreshed every 50ms; pitch
+deadband 0.35 both ways; release/wall cancels the
+layer. No item, exact scrap keys unchanged. Log now
+shows actualVel, clientVel, pitch and layer. Pull,
+mvn package, replace jar, restart, boot FIRST, join
+lobby FIRST, chicken run:
+```
+/haywire dummy add --role=farmer --count=1
+/haywire dummy add --role=animal --count=7
+/haywire skip
+```
+Risks first: (1) From a height hold Space — forward
+glide builds toward 11, fall slows to cap 2, flap
+sound; send the flutter actualVel/clientVel/layer
+console line either way. (2) Steep look down dive,
+steep up slow/climb, release normal fall at once.
+(3) Wall hold slides down; double jump then hold
+flows in.
+
+## Previous retest — flutter correction layers were dying at once (2026-12-30)
 
 Alayna: rebuilt flutter fell very quickly, no forward
 glide. Cause: flutter corrections used VelocityConfig
